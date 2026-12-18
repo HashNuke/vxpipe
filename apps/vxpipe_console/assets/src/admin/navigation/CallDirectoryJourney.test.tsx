@@ -1,7 +1,9 @@
+import { CallDetailsStory } from "../CallDetailsStory";
+import { callContext } from "../callFixtures";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { tenants } from "../authentication/fixtures";
-import { CallsPageStory } from "../stories/ResourceStories";
+import { CallsPageStory, FlowsPageStory } from "../stories/ResourceStories";
 import { NavigationJourney } from "./NavigationJourney";
 
 const path = `/t/${tenants[0].key}/calls`;
@@ -86,4 +88,66 @@ test.each(["standalone", "journey"])("%s restores calls page two on Back after f
   expect(screen.getAllByRole("link", { name: /Open call/ })).toHaveLength(2);
   window.history.back();
   expect(await screen.findByText("10–18 of 27")).toBeVisible();
+});
+
+test.each(["populated", "paginated"] as const)("%s links resolve to the displayed calls across all three pages", scenario => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<CallsPageStory scenario={scenario} theme="dark" />);
+  const seen = new Set<string>();
+  for (const page of [1, 2, 3]) {
+    const links = screen.getAllByRole("link", { name: /Open call/ });
+    for (const link of links) {
+      const id = link.getAttribute("href")!.split("/").at(-1)!;
+      const context = callContext(id);
+      expect(context?.call.id).toBe(id);
+      expect(seen.has(id)).toBe(false);
+      seen.add(id);
+      if (scenario === "paginated") expect(context?.flow.name).toMatch(/International priority/);
+    }
+    if (page < 3) fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  }
+  expect(seen.size).toBe(scenario === "paginated" ? 12 : 27);
+});
+
+test.each(["delivery-rescheduling-p2", "international-priority-delivery-rescheduling-and-exception-resolution"])(
+  "the %s flow count opens calls with matching detail contexts", flowId => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    render(<NavigationJourney initialPath={`${path}?flow_id=${flowId}`} />);
+    const links = screen.getAllByRole("link", { name: /Open call/ });
+    for (const link of links) {
+      const id = link.getAttribute("href")!.split("/").at(-1)!;
+      expect(callContext(id)?.flow.id).toBe(flowId);
+    }
+  },
+);
+
+test.each(["populated", "paginated", "journey"] as const)("the %s detail and flow round trip keeps tenant and call", scenario => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  const list = render(scenario === "journey"
+    ? <NavigationJourney initialPath={path} theme="light" />
+    : <CallsPageStory scenario={scenario} theme="light" />);
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  const call = screen.getAllByRole("link", { name: /Open call/ })[0];
+  const hash = new URL(call.getAttribute("href")!, location.href).hash;
+  list.unmount();
+  history.replaceState({}, "", hash);
+  const detail = render(<CallDetailsStory scenario="ongoing" theme="light" />);
+  const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
+  expect(crumbs.getByRole("link", { name: "Tenants" })).toBeVisible();
+  const name = scenario === "journey" ? "Acme" : "Demo workspace";
+  const tenantLink = crumbs.getByRole("link", { name });
+  const tenantHash = new URL(tenantLink.getAttribute("href")!, location.href).hash;
+  const flow = crumbs.getByRole("link", { name: /Delivery rescheduling|International priority/ });
+  const href = new URL(flow.getAttribute("href")!, location.href);
+  expect(href.searchParams.get("args")).toBe("theme:light");
+  detail.unmount();
+  history.replaceState({}, "", tenantHash);
+  const flows = render(<FlowsPageStory scenario="populated" theme="light" />);
+  expect(screen.getAllByText(name).length).toBeGreaterThan(0);
+  flows.unmount();
+  history.replaceState({}, "", href.hash);
+  render(<CallsPageStory scenario="populated" theme="light" />);
+  expect(screen.getAllByText(name).length).toBeGreaterThan(0);
+  expect(screen.getAllByRole("link", { name: /Open call/ }).some(link =>
+    new URL(link.getAttribute("href")!, location.href).hash === hash)).toBe(true);
 });

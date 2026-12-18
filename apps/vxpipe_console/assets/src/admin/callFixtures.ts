@@ -5,7 +5,7 @@ import type {
   FlowCallsPageState,
   FlowContext,
 } from "./callTypes";
-import { flows, demoTenant } from "./flowFixtures";
+import { flows, demoTenant, longFlow, pagedFlow } from "./flowFixtures";
 
 export const demoFlow: FlowContext = {
   id: flows[0].id,
@@ -115,21 +115,6 @@ const flowCalls: Record<string, CallSummary[]> = {
   ],
 };
 
-function flowContext(flowId: string): FlowContext | null {
-  const flow = flows.find(
-    (candidate) => candidate.id === flowId,
-  );
-
-  return flow
-    ? {
-        id: flow.id,
-        name: flow.name,
-        latestRevision: flow.latestRevision,
-        publishedRevision: flow.publishedRevision,
-      }
-    : null;
-}
-
 function directoryItem(call: CallSummary): CallDirectoryItem {
   const phone = callPhone[call.id] ?? { direction: "unknown", phoneNumber: null };
   return {
@@ -161,33 +146,76 @@ const callPhone: Record<string, { direction: CallDirection; phoneNumber: string 
   "018f2677-b50a-75d7-9267-bd72827f4aa2": { direction: "outgoing", phoneNumber: "+15550001005" },
 };
 
-export function callsForFlow(flowId: string): CallDirectoryItem[] {
-  return (flowCalls[flowId] ?? []).map(directoryItem);
+function shiftTimestamp(value: string, days: number): string;
+function shiftTimestamp(value: string | null, days: number): string | null;
+function shiftTimestamp(value: string | null, days: number): string | null {
+  if (!value) return null;
+
+  const timestamp = new Date(value);
+  timestamp.setUTCDate(timestamp.getUTCDate() + days);
+  return timestamp.toISOString();
+}
+
+// Build list rows and detail links from the same deterministic call records.
+// Keep the original nine calls separate so dashboard and page-one totals stay fixed.
+const originals = Object.values(flowCalls).flat()
+  .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
+const otherFlows = [2, 3].flatMap(page => flows.map((flow, index) => ({
+  ...pagedFlow(flow, page, index), sourceId: flow.id,
+})));
+export const searchableFlows = [...flows, ...otherFlows, longFlow];
+
+function copyCall(source: CallSummary, suffix: string, days: number, flow?: FlowContext): CallSummary {
+  const id = flow
+    ? suffix + source.id.slice(suffix.length)
+    : source.id.slice(0, -suffix.length) + suffix;
+  callPhone[id] = callPhone[source.id];
+  return {
+    ...source, id,
+    flowId: flow ? flow.id : source.flowId,
+    flowName: flow ? flow.name : source.flowName,
+    createdAt: shiftTimestamp(source.createdAt, days),
+    startedAt: shiftTimestamp(source.startedAt, days),
+    endedAt: shiftTimestamp(source.endedAt, days),
+  };
+}
+
+const pages = [originals, ...[2, 3].map(page => originals.map((call, index) =>
+  copyCall(call, `${page}${index}`, -28 * (page - 1)),
+))];
+const longPages = [1, 2, 3].map(page => originals.slice(0, 4).map((call, index) =>
+  copyCall(call, `a${page}${index}`, -28 * (page - 1), longFlow),
+));
+const otherCalls = otherFlows.flatMap((flow, index) => flowCalls[flow.sourceId].map((call, row) =>
+  copyCall(call, `b${index}${row}`, 0, flow),
+));
+const detailCalls = [...pages.flat(), ...longPages.flat(), ...otherCalls];
+
+export function directoryPage(page: number, longNames: boolean): CallDirectoryItem[] {
+  return (longNames ? longPages : pages)[page - 1].map(directoryItem);
+}
+
+export function callsForFlow(flowId: string, page = 1): CallDirectoryItem[] {
+  return [...pages[page - 1], ...otherCalls, ...longPages[page - 1]]
+    .filter(call => call.flowId === flowId)
+    .map(directoryItem);
 }
 
 export function callsForTenant(): CallDirectoryItem[] {
-  return Object.values(flowCalls)
-    .flat()
-    .map(directoryItem)
-    .sort(
-      (left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt),
-    );
+  return originals.map(directoryItem);
 }
 
 export function callContext(callId: string): {
   flow: FlowContext;
-  calls: CallSummary[];
+  page: number;
+  call: CallSummary;
 } | null {
-  for (const [flowId, flowCallList] of Object.entries(
-    flowCalls,
-  )) {
-    if (flowCallList.some((call) => call.id === callId)) {
-      const flow = flowContext(flowId);
-      return flow ? { flow, calls: flowCallList } : null;
-    }
-  }
-
-  return null;
+  const selected = detailCalls.find(call => call.id === callId);
+  const flow = searchableFlows.find(item => item.id === selected?.flowId);
+  if (!flow || !selected) return null;
+  const source = flow.id === longFlow.id ? longPages : pages;
+  const page = source.findIndex(rows => rows.includes(selected)) + 1 || 1;
+  return { flow, page, call: selected };
 }
 
 export type CallFixtureScenario =
@@ -262,12 +290,7 @@ export function callFixture(
           name: "International customer experience and delivery operations",
           timezone: "America/New_York",
         },
-        flows: [
-          {
-            id: "international-priority-delivery-rescheduling-and-exception-resolution",
-            name: "International priority delivery rescheduling and exception resolution",
-          },
-        ],
+        flows: [longFlow],
         selectedFlowId: null,
         calls: callsForTenant().slice(0, 4),
         pagination: null,
@@ -276,15 +299,7 @@ export function callFixture(
       return {
         status: "ready",
         ...context,
-        calls: callsForTenant()
-          .slice(0, 4)
-          .map((call) => ({
-            ...call,
-            flowId:
-              "international-priority-delivery-rescheduling-and-exception-resolution",
-            flowName:
-              "International priority delivery rescheduling and exception resolution",
-          })),
+        calls: directoryPage(1, true),
         pagination: {
           label: "1–4 of 12",
           hasPrevious: false,

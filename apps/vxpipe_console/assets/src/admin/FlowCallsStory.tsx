@@ -2,22 +2,18 @@ import { useEffect, useState } from "react";
 
 import {
   callFixture,
+  directoryPage,
+  searchableFlows,
   callsForFlow,
   type CallFixtureScenario,
 } from "./callFixtures";
-import { flows, pagedFlow } from "./flowFixtures";
 import type { TenantContext } from "./flowTypes";
 import { FlowCallsPage } from "./FlowCallsPage";
 import { callDetailsStoryHref } from "./adminStoryHref";
 import { adminStoryRoute } from "./adminStoryRoute";
 
-// Other directory pages are alternate presentations of the same fixture calls.
-const pagedOptions = [2, 3].flatMap(page => flows.map((flow, index) => ({
-  ...pagedFlow(flow, page, index), sourceId: flow.id,
-})));
-const searchable = [...flows, ...pagedOptions];
 const searchFlows: import("./flowSearch").FlowSearch = async (query, page) => {
-  const options = searchable.filter(option =>
+  const options = searchableFlows.filter(option =>
     `${option.name ?? ""} ${option.id}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
   return { options: options.slice((page - 1) * 25, page * 25), hasMore: options.length > page * 25 };
@@ -29,18 +25,8 @@ function callsPage() {
 }
 
 function hashFilter() {
-  const route = adminStoryRoute(window.location.hash.replace(/\?page=[123]$/, ""));
+  const route = adminStoryRoute(window.location.hash);
   return route.page === "calls" ? route.flowId ?? null : undefined;
-}
-
-function shiftTimestamp(value: string, days: number): string;
-function shiftTimestamp(value: string | null, days: number): string | null;
-function shiftTimestamp(value: string | null, days: number): string | null {
-  if (!value) return null;
-
-  const timestamp = new Date(value);
-  timestamp.setUTCDate(timestamp.getUTCDate() + days);
-  return timestamp.toISOString();
 }
 
 export function FlowCallsStory({
@@ -77,11 +63,7 @@ export function FlowCallsStory({
     pagedScenario && baseState.status === "ready" && page > 1
       ? {
           ...baseState,
-          calls: baseState.calls.map((call, index) => ({
-            ...call,
-            id: `${call.id.slice(0, -2)}${page}${index}`,
-            createdAt: shiftTimestamp(call.createdAt, -28 * (page - 1)),
-          })),
+          calls: directoryPage(page, scenario === "paginated"),
           pagination: {
             label:
               scenario !== "paginated"
@@ -100,18 +82,15 @@ export function FlowCallsStory({
     selectedOverride === undefined
       ? pagedState.selectedFlowId
       : selectedOverride;
-  const extra = pagedOptions.find(option => option.id === selectedFlowId);
   const options = selectedFlowId && !pagedState.flows.some(flow => flow.id === selectedFlowId)
-    ? [...pagedState.flows, ...searchable.filter(flow => flow.id === selectedFlowId)]
+    ? [...pagedState.flows, ...searchableFlows.filter(flow => flow.id === selectedFlowId)]
     : pagedState.flows;
   const state = pagedState.status === "ready" && selectedOverride != null
     ? {
         ...pagedState,
         flows: options,
         selectedFlowId,
-        calls: scenario === "empty" ? [] : extra
-          ? callsForFlow(extra.sourceId).map(call => ({ ...call, flowId: extra.id, flowName: extra.name }))
-          : callsForFlow(selectedOverride),
+        calls: scenario === "empty" ? [] : callsForFlow(selectedOverride, page),
         pagination: null,
       }
     : { ...pagedState, selectedFlowId };

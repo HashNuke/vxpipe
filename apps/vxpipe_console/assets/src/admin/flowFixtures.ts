@@ -45,6 +45,15 @@ export const flows: FlowSummary[] = [
   },
 ];
 
+export const longFlow: FlowSummary = {
+  id: "international-priority-delivery-rescheduling-and-exception-resolution",
+  name: "International priority delivery rescheduling and exception resolution",
+  latestRevision: 128,
+  publishedRevision: 127,
+  callCount: 12_480,
+  updatedAt: "2026-09-16T08:40:00.000Z",
+};
+
 export type FlowFixtureScenario =
   | "populated"
   | "loading"
@@ -81,14 +90,7 @@ export function flowFixture(
           name: "International customer experience and delivery operations",
         },
         flows: [
-          {
-            id: "international-priority-delivery-rescheduling-and-exception-resolution",
-            name: "International priority delivery rescheduling and exception resolution",
-            latestRevision: 128,
-            publishedRevision: 127,
-            callCount: 12_480,
-            updatedAt: "2026-09-16T08:40:00.000Z",
-          },
+          longFlow,
           ...flows.slice(0, 2),
         ],
         pagination: null,
