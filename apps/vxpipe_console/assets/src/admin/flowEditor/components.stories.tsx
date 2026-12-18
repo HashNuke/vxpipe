@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ReactFlow } from "@xyflow/react";
 import { FlowNode } from "./flow-node";
 import { canvasGraph } from "./flow-layout";
@@ -87,8 +87,9 @@ export const NodeCards: Story = {
   </div></StoryProviders>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    for (const label of ["Entry", "intake", "specialist"]) await expect(await canvas.findByText(label, { exact: true })).toBeVisible();
-    await expect(await canvas.findByText("2 tools")).toBeVisible();
+    for (const label of ["Entry", "intake", "specialist", "2 tools"]) {
+      await waitFor(() => expect(canvas.getByText(label, { exact: true })).toBeVisible());
+    }
   },
 };
 
