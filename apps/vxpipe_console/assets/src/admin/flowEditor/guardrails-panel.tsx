@@ -23,14 +23,21 @@ export function GuardrailsPanel({ document, onChange, participantKey }: Inspecto
     ? "Speech-to-speech does not expose a reliable turn boundary."
     : turnSupport === "missing_capability" ? "Select an LLM and a text-to-speech model to use this check." : undefined;
   const guardrails = participant.guardrails ?? {};
+  return <GuardrailsPanelView sections={guardrailEvents.map(event => ({
+    key: participantKey + ":" + event,
+    title: guardrailEventTitles[event],
+    timing: event === "before_outgoing_transfer" ? `Before ${participantKey} transfers to any destination.` : timing[event],
+    unavailable: event === "before_outgoing_transfer" ? undefined : turnUnavailable,
+    questions: guardrails[event] ?? [],
+    disabled: document.readOnly,
+    onChange: next => onChange(setGuardrailQuestions(document, participantKey, event, next)),
+  }))} />;
+}
+
+export function GuardrailsPanelView({ sections }: {
+  sections: Array<React.ComponentProps<typeof QuestionSection> & { key: string }>;
+}) {
   return <div className="space-y-7">
-    {guardrailEvents.map((event) => {
-      const unavailable = event === "before_outgoing_transfer" ? undefined : turnUnavailable;
-      const questions = guardrails[event] ?? [];
-      return <QuestionSection key={`${participantKey}:${event}`} title={guardrailEventTitles[event]}
-        timing={event === "before_outgoing_transfer" ? `Before ${participantKey} transfers to any destination.` : timing[event]}
-        unavailable={unavailable} questions={questions} disabled={document.readOnly}
-        onChange={(next) => onChange(setGuardrailQuestions(document, participantKey, event, next))} />;
-    })}
+    {sections.map(({ key, ...section }) => <QuestionSection key={key} {...section} />)}
   </div>;
 }

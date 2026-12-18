@@ -23,6 +23,40 @@ function QuestionDialog({ title, initial, save, close, remove }: {
   const [response, setResponse] = useState(initial.response ?? "");
   const [error, setError] = useState<string | null>(null);
   const parsed = parseThreshold(threshold);
+  function submit() {
+    if (!text.trim()) { setError("Write the question to check."); return; }
+    if (required !== "yes" && required !== "no") { setError("Choose whether Yes or No is the passing answer."); return; }
+    if (parsed === null) { setError("Use a threshold from 0.00 to 1.00 in hundredth increments, or leave it blank for 0.70."); return; }
+    save({
+      ...(initial.id === undefined ? {} : { id: initial.id }),
+      question: text.trim(),
+      required_answer: required,
+      ...(parsed === undefined ? {} : { probability_threshold: parsed }),
+      ...(response.trim() ? { response } : {}),
+    });
+  }
+  return <QuestionDialogView {...{ title, close, remove, text, setText, required, setRequired, threshold,
+    setThreshold, response, setResponse, error, submit }}
+    preview={passPreview(parsed === null || parsed === undefined ? undefined : parsed, required === "" ? undefined : required)} />;
+}
+
+export function QuestionDialogView({ title, close, remove, text, setText, required, setRequired, threshold,
+  setThreshold, response, setResponse, error, submit, preview }: {
+  title: string;
+  close: () => void;
+  remove?: () => void;
+  text: string;
+  setText: (value: string) => void;
+  required: "yes" | "no" | "";
+  setRequired: (value: "yes" | "no") => void;
+  threshold: string;
+  setThreshold: (value: string) => void;
+  response: string;
+  setResponse: (value: string) => void;
+  error: string | null;
+  submit: () => void;
+  preview: string;
+}) {
   return <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
     <DialogContent>
       <DialogHeader><DialogTitle>{title}</DialogTitle>
@@ -30,16 +64,7 @@ function QuestionDialog({ title, initial, save, close, remove }: {
       </DialogHeader>
       <form className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
-        if (!text.trim()) { setError("Write the question to check."); return; }
-        if (required !== "yes" && required !== "no") { setError("Choose whether Yes or No is the passing answer."); return; }
-        if (parsed === null) { setError("Use a threshold from 0.00 to 1.00 in hundredth increments, or leave it blank for 0.70."); return; }
-        save({
-          ...(initial.id === undefined ? {} : { id: initial.id }),
-          question: text.trim(),
-          required_answer: required,
-          ...(parsed === undefined ? {} : { probability_threshold: parsed }),
-          ...(response.trim() ? { response } : {}),
-        });
+        submit();
       }}>
         <div className="grid gap-1.5">
           <Label htmlFor="guardrail-question-text">Question</Label>
@@ -59,7 +84,7 @@ function QuestionDialog({ title, initial, save, close, remove }: {
           <Input id="guardrail-question-threshold" type="number" min="0" max="1" step="0.01" placeholder="0.70" value={threshold}
             aria-describedby="guardrail-question-threshold-help" onChange={(event) => setThreshold(event.target.value)} />
           <p id="guardrail-question-threshold-help" className="text-xs text-muted-foreground">
-            Optional. Defaults to 0.70. {passPreview(parsed === null || parsed === undefined ? undefined : parsed, required === "" ? undefined : required)}
+            Optional. Defaults to 0.70. {preview}
           </p>
         </div>
         <div className="grid gap-1.5">
@@ -84,6 +109,35 @@ export function QuestionSection({ title, timing, unavailable, questions, disable
   const draft: DraftQuestion | null = editing === null ? null
     : editing.index === null ? { question: "" }
     : { ...questions[editing.index]! };
+  return <QuestionSectionView {...{ title, timing, unavailable, questions, disabled }}
+    onEdit={index => setEditing({ index })}
+    onMove={(index, direction) => onChange(moveGuardrailQuestion(questions, index, direction))}
+    onRemove={index => onChange(questions.filter((_, candidate) => candidate !== index))}
+    dialog={draft && editing && <QuestionDialog title={editing.index === null ? "Add question" : "Edit question"} initial={draft} close={() => setEditing(null)}
+      remove={editing.index === null ? undefined : () => {
+        onChange(questions.filter((_, index) => index !== editing.index));
+        setEditing(null);
+      }}
+      save={(question) => {
+        onChange(editing.index === null
+          ? [...questions, question]
+          : questions.map((entry, index) => index === editing.index ? keepSubmittedRow(entry, question) : entry));
+        setEditing(null);
+      }} />}
+  />;
+}
+
+export function QuestionSectionView({ title, timing, unavailable, questions, disabled, onEdit, onMove, onRemove, dialog }: {
+  title: string;
+  timing: string;
+  unavailable?: string;
+  questions: GuardrailQuestion[];
+  disabled?: boolean;
+  onEdit: (index: number | null) => void;
+  onMove: (index: number, direction: -1 | 1) => void;
+  onRemove: (index: number) => void;
+  dialog?: React.ReactNode;
+}) {
   return <section aria-label={title} className="space-y-3">
     <header className="flex items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-1">
@@ -93,7 +147,7 @@ export function QuestionSection({ title, timing, unavailable, questions, disable
           <PopoverContent aria-label={`About ${title}`} align="start" collisionPadding={12} className="w-64 max-w-[calc(100vw-2rem)] p-3 text-sm">{unavailable ?? timing}</PopoverContent>
         </Popover>
       </div>
-      {!unavailable && !disabled && <Button size="sm" variant="outline" onClick={() => setEditing({ index: null })}>
+      {!unavailable && !disabled && <Button size="sm" variant="outline" onClick={() => onEdit(null)}>
         <Plus />Add question
       </Button>}
     </header>
@@ -111,27 +165,17 @@ export function QuestionSection({ title, timing, unavailable, questions, disable
             </ItemContent>
             {!disabled && <ItemActions>
               <Button variant="ghost" size="icon-sm" aria-label={`Move question up: ${question.question}`} disabled={index === 0}
-                onClick={() => onChange(moveGuardrailQuestion(questions, index, -1))}><ArrowUp /></Button>
+                onClick={() => onMove(index, -1)}><ArrowUp /></Button>
               <Button variant="ghost" size="icon-sm" aria-label={`Move question down: ${question.question}`} disabled={index === questions.length - 1}
-                onClick={() => onChange(moveGuardrailQuestion(questions, index, 1))}><ArrowDown /></Button>
-              <Button variant="ghost" size="icon-sm" aria-label={`Edit question: ${question.question}`} onClick={() => setEditing({ index })}><Pencil /></Button>
+                onClick={() => onMove(index, 1)}><ArrowDown /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label={`Edit question: ${question.question}`} onClick={() => onEdit(index)}><Pencil /></Button>
               <Button variant="ghost" size="icon-sm" aria-label={`Delete question: ${question.question}`}
-                onClick={() => onChange(questions.filter((_, candidate) => candidate !== index))}><Trash2 /></Button>
+                onClick={() => onRemove(index)}><Trash2 /></Button>
             </ItemActions>}
           </Item>
         </div>)}
       </ItemGroup>}
     </>}
-    {draft && editing && <QuestionDialog title={editing.index === null ? "Add question" : "Edit question"} initial={draft} close={() => setEditing(null)}
-      remove={editing.index === null ? undefined : () => {
-        onChange(questions.filter((_, index) => index !== editing.index));
-        setEditing(null);
-      }}
-      save={(question) => {
-        onChange(editing.index === null
-          ? [...questions, question]
-          : questions.map((entry, index) => index === editing.index ? keepSubmittedRow(entry, question) : entry));
-        setEditing(null);
-      }} />}
+    {dialog}
   </section>;
 }
