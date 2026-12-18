@@ -162,3 +162,10 @@ test.each(["?page=10", "?flow_id=delivery-rescheduling&page=10"])(
     );
   },
 );
+
+test("the filtered Calls story shows the remote number and local SIP line in both directions", () => {
+  window.history.replaceState({}, "", "#/admin/tenants/library/calls?flow_id=delivery-rescheduling&page=10");
+  render(<CallsPageStory scenario="populated" theme="light" />);
+  expect(screen.getByRole("link", { name: /Incoming call, \+15550001001, To Library desk · 101/ })).toBeVisible();
+  expect(screen.getByRole("link", { name: /Outgoing call, \+15550001002, From Library desk · 101/ })).toBeVisible();
+});
