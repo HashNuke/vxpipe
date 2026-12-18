@@ -59,7 +59,12 @@ defmodule Vxpipe.CallEngine.SpeechRuntimeOptions do
     do: Keyword.put_new(settings, :media_ingress, @media_ingress)
 
   defp defaults(settings, :text_to_speech),
-    do: Keyword.put_new(settings, :maximum_requests, 4)
+    do:
+      Keyword.put_new(
+        settings,
+        :maximum_requests,
+        Vxpipe.CallEngine.Capability.TextToSpeech.default_maximum_requests()
+      )
 
   defp defaults(settings, _kind), do: settings
 
