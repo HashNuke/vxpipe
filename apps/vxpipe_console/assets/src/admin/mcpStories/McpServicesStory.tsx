@@ -17,7 +17,7 @@ export function McpServicesStory({ scenario, theme = "dark", canManagePlatform =
     {navigate => <DirectoryRouter path={path + initialCategory(scenario)} onNavigate={navigate}>
       <IntegrationsApp key={handoff} scope={{ kind: "tenant", tenantKey: fixtureTenant.key, tenantName: fixtureTenant.name }}
         canEdit={canEdit && canManagePlatform} canEditApplications={canEdit} canManageMcps={canEdit} csrfToken="fixture"
-        fetchImpl={fetchImpl} onNavigate={navigate} onAuthorizationRedirect={() => setHandoff(value => value + 1)} />
+        fetchImpl={fetchImpl} onNavigate={navigate} onAuthorizationRedirect={() => { fetchImpl.completeAuthorization(); setHandoff(value => value + 1); }} />
     </DirectoryRouter>}
   </StoryWorkspace>;
 }

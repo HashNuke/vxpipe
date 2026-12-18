@@ -62,6 +62,9 @@ test("listed OAuth remains manageable after the handoff and appears once in sear
   const calendar = await (await request("/integrations?category=calendar")).json();
   const { listing } = calendar.page.items[0];
   const { connection_id } = await (await request("/mcp-oauth", post({ listing, revision: "0" }))).json();
+  const before = await (await request("/integrations?category=connected")).json();
+  expect(before.mcp_connections).toHaveLength(0);
+  request.completeAuthorization();
   const { connection } = await (await request("/mcp-connections/" + connection_id)).json();
   const { discovery } = await (await request("/mcp-discovery", post({ connection_id, generation: connection.generation, revision: "0" }))).json();
   const search = await (await request("/integrations?q=Cal.com")).json();
@@ -69,4 +72,12 @@ test("listed OAuth remains manageable after the handoff and appears once in sear
   expect.soft(discovery).toMatchObject({ connection_id, endpoint: connection.endpoint, outcome: "oauth", generation: connection.generation });
   expect(search.page.items).toHaveLength(1);
   expect(search.page.items[0].mcp_connections[0].id).toBe(connection_id);
+});
+
+test("the loading preview remains pending for review until cancelled", async () => {
+  const request = directoryFixture("directory-loading", true);
+  const controller = new AbortController();
+  const response = request("/integrations?category=calendar", { signal: controller.signal });
+  controller.abort();
+  await expect(response).rejects.toMatchObject({ name: "AbortError" });
 });
