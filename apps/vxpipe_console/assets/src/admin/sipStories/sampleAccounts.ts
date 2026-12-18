@@ -17,3 +17,26 @@ export function nextAccountId(accounts: SampleAccount[]) {
 function id(index: number) {
   return "11111111-1234-4321-8000-" + String(index).padStart(12, "0");
 }
+
+export function sampleAccountResponse(id: string, accounts: SampleAccount[], init?: RequestInit, onSave?: (rows: SampleAccount[]) => void) {
+  if (!init?.method || init.method === "GET") {
+    return Response.json({ accounts: accounts.map(account => ({
+      ...account, service: "asterisk_" + account.id, port: Number(account.port), status: "registered",
+    })) });
+  }
+  if (!onSave) return Response.json({ error: { code: "sip_server_not_allowed" } }, { status: 422 });
+  const current = accounts.find(row => row.id === id);
+  if (init.method === "DELETE") {
+    onSave(accounts.filter(row => row.id !== id));
+  } else {
+    // Keep only display fields in the fixture, including after an edit.
+    const { name, server, port, username, extension, auth } = JSON.parse(String(init.body));
+    const updated: SampleAccount = {
+      id: current?.id ?? nextAccountId(accounts), version: (current?.version ?? 0) + 1,
+      flows: current?.flows ?? 0, name, server, port: String(port), username,
+      extension: extension ?? "", auth: auth ?? "",
+    };
+    onSave(current ? accounts.map(row => row.id === id ? updated : row) : [updated, ...accounts]);
+  }
+  return Response.json({});
+}
