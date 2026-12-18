@@ -150,7 +150,7 @@ def _drift(x, y):
     return None
 
 
-def compare(source: Audio, output: Audio):
+def compare(source: Audio, output: Audio, *, narrowband=False):
     a, b = source.samples, output.samples
     unknown = {"status": "inconclusive", "issues": []}
     if not len(a) or not len(b):
@@ -164,11 +164,11 @@ def compare(source: Audio, output: Audio):
     ):
         return {"status": "changed", "issues": [{"kind": "byte_order"}]}
     # Compare only the shared passband. Keep the unfiltered clips for listening.
-    if min(source.rate, output.rate) == 8000 and source.rate != output.rate:
+    if narrowband or min(source.rate, output.rate) == 8000:
         if source.rate > 8000:
-            source = Audio(source.resample(8000), 8000)
-        else:
-            output = Audio(output.resample(8000), 8000)
+            source = Audio(source.resample(8000)[-80000:], 8000)
+        if output.rate > 8000:
+            output = Audio(output.resample(8000)[-80000:], 8000)
     x, y = (audio.resample(16000).astype(float) for audio in (source, output))
     if min(len(x), len(y)) < 320 or np.mean(x * x) < 32**2:
         return unknown
@@ -219,13 +219,13 @@ def compare(source: Audio, output: Audio):
     }
 
 
-def locate(stages: dict[str, Audio | None]):
+def locate(stages: dict[str, Audio | None], *, sip=False):
     observed = [(k, v) for k, v in stages.items() if v is not None]
     missing = [k for k, v in stages.items() if v is None]
     comparisons = []
     first = None
     for (a, x), (b, y) in itertools.pairwise(observed):
-        result = compare(x, y)
+        result = compare(x, y, narrowband=sip and (a == "sent" or b == "playout"))
         comparisons.append({"from": a, "to": b, **result})
         if first is None and result["status"] == "changed":
             first = [a, b]

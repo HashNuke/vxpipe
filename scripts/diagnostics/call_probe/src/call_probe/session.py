@@ -22,7 +22,7 @@ class Session:
         self.log = deque(maxlen=1024)
         self.changed = asyncio.Event()
         self.terminated = asyncio.Event()
-        self.capture = Evidence()
+        self.capture = Evidence(sip=getattr(api, "sip", False))
 
         async def listener(pcm):
             self.capture.add("playout", pcm, 16000)

@@ -93,7 +93,7 @@ def _recent_segment(packets, window):
     return packets[start:]
 
 
-def _compare_path(stages, names, epochs, complete):
+def _compare_path(stages, names, epochs, complete, sip):
     observed = {name: stages.get(name) for name in names}
     observed_epochs = set().union(*(epochs.get(name, set()) for name in names))
     if None in observed_epochs or len(observed_epochs) > 1:
@@ -105,7 +105,7 @@ def _compare_path(stages, names, epochs, complete):
             "comparisons": [],
         }
 
-    report = locate(observed)
+    report = locate(observed, sip=sip)
     # Independent rolling windows may end at different times. Their common
     # samples can still reveal damage, but a shorter edge alone proves nothing.
     first = None
@@ -123,7 +123,7 @@ def _compare_path(stages, names, epochs, complete):
     return report
 
 
-def _endpoints(names, stages, metadata, epochs, complete, report, capture):
+def _endpoints(names, stages, metadata, epochs, complete, report, capture, sip):
     source, target = names[0], names[-1]
     unknown = {"status": "inconclusive", "from": source, "to": target}
     if (
@@ -147,12 +147,13 @@ def _endpoints(names, stages, metadata, epochs, complete, report, capture):
     # When intermediates are absent, reuse the existing endpoint comparison.
     if len(report["comparisons"]) == 1:
         return report["comparisons"][0]
-    direct = _compare_path(stages, [source, target], epochs, complete)
+    direct = _compare_path(stages, [source, target], epochs, complete, sip)
     return direct["comparisons"][0]
 
 
 class Evidence:
-    def __init__(self):
+    def __init__(self, *, sip=False):
+        self.sip = sip
         self.local = {}
         self.enabled = False
         self._clips = {}
@@ -266,7 +267,7 @@ class Evidence:
             ],
         }
         for direction, names in paths.items():
-            report = _compare_path(stages, names, epochs, complete)
+            report = _compare_path(stages, names, epochs, complete, self.sip)
             if (
                 capture.get("observer_dropped")
                 or any(
@@ -278,7 +279,7 @@ class Evidence:
             if capture.get("observer_dropped"):
                 report["first_change"] = None
             report["end_to_end"] = _endpoints(
-                names, stages, metadata, epochs, complete, report, capture
+                names, stages, metadata, epochs, complete, report, capture, self.sip
             )
             result[direction] = report
         if not self.enabled:
