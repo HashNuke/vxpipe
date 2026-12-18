@@ -14,8 +14,6 @@ type Props = { value: VariableSchema; onChange: (value: VariableSchema) => void;
 /** Schema controls retain omitted keywords and every unedited nested schema. */
 export function VariableSchemaFields({ value, onChange, label, path, disabled, issues, root, required, onRequiredChange, hideProperties, onRenameProperty, onRemoveProperty }: Props) {
   const base = variableType(value);
-  const enumHint = useId();
-  const enumDisabled = base === "boolean" || base === "object";
   function changeType(type: string) {
     const next = { ...value };
     if (type) next.type = type as VariableType;
@@ -40,6 +38,53 @@ export function VariableSchemaFields({ value, onChange, label, path, disabled, i
       onChange({ ...value, properties, ...(value.required ? { required: value.required.filter((name) => name !== key) } : {}) });
     }
   }
+  function addProperty() {
+    let index = 1;
+    while (Object.hasOwn(value.properties ?? {}, `field_${index}`)) index++;
+    patch({ properties: { ...value.properties, [`field_${index}`]: { type: "string" } } });
+  }
+  return <VariableSchemaFieldsView {...common} {...{ label, path, root, required, onRequiredChange, base, changeType }}
+    enumValues={value.enum} onEnum={values => values === undefined ? remove("enum") : patch({ enum: values })}
+    properties={!hideProperties && (base === "object" || value.properties !== undefined || root) ? {
+      add: addProperty,
+      rows: Object.entries(value.properties ?? {}).map(([key, schema]) => ({
+        key,
+        rename: next => renameProperty(key, next),
+        remove: () => removeProperty(key),
+        field: (
+          <VariableSchemaFields {...common} label={`${label} / ${key}`} path={[...path, "properties", key]} value={schema} onChange={(next) => patch({ properties: { ...value.properties, [key]: next } })}
+            required={value.required?.includes(key) ?? false} onRequiredChange={(checked) => patch({ required: checked ? [...(value.required ?? []).filter((name) => name !== key), key] : (value.required ?? []).filter((name) => name !== key) })} />
+        ),
+      })),
+    } : undefined}
+    undeclared={(value.required ?? []).filter(key => !Object.hasOwn(value.properties ?? {}, key)).map(key => ({
+      key,
+      rename: next => patch({ required: value.required!.map(name => name === key ? next : name) }),
+      remove: () => patch({ required: value.required!.filter(name => name !== key) }),
+    }))}
+    items={base === "array" || value.items !== undefined ? {
+      defined: value.items !== undefined,
+      toggle: () => value.items === undefined ? patch({ items: {} }) : remove("items"),
+      field: value.items && <VariableSchemaFields {...common} label={`${label} / items`} path={[...path, "items"]} value={value.items} onChange={(items) => patch({ items })} />,
+    } : undefined} />;
+}
+
+type FieldActions = { key: string; rename: (name: string) => void; remove: () => void };
+
+export function VariableSchemaFieldsView({ label, path, disabled, issues, root, required, onRequiredChange,
+  base, changeType, enumValues, onEnum, properties, undeclared, items }:
+  Pick<Props, "label" | "path" | "disabled" | "issues" | "root" | "required" | "onRequiredChange"> & {
+    base: ReturnType<typeof variableType>;
+    changeType: (type: string) => void;
+    enumValues?: VariableSchema["enum"];
+    onEnum: (values: VariableSchema["enum"]) => void;
+    properties?: { add: () => void; rows: Array<FieldActions & { field: React.ReactNode }> };
+    undeclared: FieldActions[];
+    items?: { defined: boolean; toggle: () => void; field: React.ReactNode };
+  }) {
+  const common = { disabled, issues };
+  const enumHint = useId();
+  const enumDisabled = base === "boolean" || base === "object";
   return <div className="min-w-0 space-y-4 empty:hidden">
     {!root && <>
       <ChoiceField {...common} layout="responsive-inline" labelClassName="sm:w-24" label={`${label} type`} displayLabel="Type" path={[...path, "type"]} value={base ?? ""}
@@ -47,27 +92,26 @@ export function VariableSchemaFields({ value, onChange, label, path, disabled, i
         onChange={changeType} />
       <div className="space-y-4">
         {onRequiredChange && <Label className="gap-3 text-sm"><span className="w-24">Required?</span><Checkbox disabled={disabled} checked={required} aria-label={`${label} required`} onCheckedChange={(checked) => onRequiredChange(checked === true)} /></Label>}
-        <Label className="gap-3 text-sm"><span className="w-24">Enum?</span><Checkbox disabled={disabled || enumDisabled} aria-describedby={enumDisabled ? enumHint : undefined} checked={value.enum !== undefined} aria-label={`${label} enum`} onCheckedChange={(checked) => checked ? patch({ enum: [] }) : remove("enum")} /></Label>
+        <Label className="gap-3 text-sm"><span className="w-24">Enum?</span><Checkbox disabled={disabled || enumDisabled} aria-describedby={enumDisabled ? enumHint : undefined} checked={enumValues !== undefined} aria-label={`${label} enum`} onCheckedChange={(checked) => onEnum(checked ? [] : undefined)} /></Label>
         {enumDisabled && <p className="text-xs text-muted-foreground" id={enumHint}>{base === "boolean" ? "Boolean variables already have two possible values." : "Object variables define their values through fields."} Enum is unavailable.</p>}
       </div>
-      {!enumDisabled && value.enum !== undefined && <VariableEnumInput {...common} key={base ?? "any"} label={label} path={[...path, "enum"]} type={base} value={value.enum} onChange={(values) => patch({ enum: values })} />}
+      {!enumDisabled && enumValues !== undefined && <VariableEnumInput {...common} key={base ?? "any"} label={label} path={[...path, "enum"]} type={base} value={enumValues} onChange={onEnum} />}
     </>}
-    {!hideProperties && (base === "object" || value.properties !== undefined || root) && <div className="space-y-3">
-      {Object.entries(value.properties ?? {}).map(([key, schema]) => <div key={key} className="space-y-3 rounded-md border border-border/70 bg-card p-3">
-        <div className="flex items-end gap-2"><div className="min-w-0 flex-1"><RenameField layout="responsive-inline" labelClassName="sm:w-24" name={key} label={`${label} / ${key} name`} displayLabel="Name" path={[...path, "properties", key, "$name"]} disabled={disabled} onRename={(next) => renameProperty(key, next)} /></div>
-          <Button variant="ghost" size="icon" disabled={disabled} aria-label={`Remove ${label} / ${key}`} onClick={() => removeProperty(key)}><Trash2 /></Button></div>
-        <VariableSchemaFields {...common} label={`${label} / ${key}`} path={[...path, "properties", key]} value={schema} onChange={(next) => patch({ properties: { ...value.properties, [key]: next } })}
-          required={value.required?.includes(key) ?? false} onRequiredChange={(checked) => patch({ required: checked ? [...(value.required ?? []).filter((name) => name !== key), key] : (value.required ?? []).filter((name) => name !== key) })} />
+    {properties && <div className="space-y-3">
+      {properties.rows.map(({ key, field, rename, remove }) => <div key={key} className="space-y-3 rounded-md border border-border/70 bg-card p-3">
+        <div className="flex items-end gap-2"><div className="min-w-0 flex-1"><RenameField layout="responsive-inline" labelClassName="sm:w-24" name={key} label={`${label} / ${key} name`} displayLabel="Name" path={[...path, "properties", key, "$name"]} disabled={disabled} onRename={rename} /></div>
+          <Button variant="ghost" size="icon" disabled={disabled} aria-label={`Remove ${label} / ${key}`} onClick={remove}><Trash2 /></Button></div>
+        {field}
       </div>)}
-      <Button variant="outline" size="sm" disabled={disabled} aria-label={`Add ${label} field`} onClick={() => { let index = 1; while (Object.hasOwn(value.properties ?? {}, `field_${index}`)) index++; patch({ properties: { ...value.properties, [`field_${index}`]: { type: "string" } } }); }}><Plus />Add field</Button>
+      <Button variant="outline" size="sm" disabled={disabled} aria-label={`Add ${label} field`} onClick={properties.add}><Plus />Add field</Button>
     </div>}
-    {(value.required ?? []).filter((key) => !Object.hasOwn(value.properties ?? {}, key)).map((key, index) => <div key={index} className="flex items-end gap-2">
-      <TextField {...common} label={`${label} undeclared required field ${index + 1}`} path={[...path, "required"]} value={key} onChange={(next) => patch({ required: value.required!.map((name) => name === key ? next : name) })} />
-      <Button variant="ghost" size="icon" disabled={disabled} aria-label={`Remove required ${key}`} onClick={() => patch({ required: value.required!.filter((name) => name !== key) })}><Trash2 /></Button>
+    {undeclared.map(({ key, rename, remove }, index) => <div key={index} className="flex items-end gap-2">
+      <TextField {...common} label={`${label} undeclared required field ${index + 1}`} path={[...path, "required"]} value={key} onChange={rename} />
+      <Button variant="ghost" size="icon" disabled={disabled} aria-label={`Remove required ${key}`} onClick={remove}><Trash2 /></Button>
     </div>)}
-    {(base === "array" || value.items !== undefined) && <section className="space-y-3 border-t pt-3"><div className="flex items-center justify-between gap-2"><h3 className="text-sm font-medium">Array items</h3>
-      <Button variant="ghost" size="sm" disabled={disabled} onClick={() => value.items === undefined ? patch({ items: {} }) : remove("items")}>{value.items === undefined ? "Define items" : "Clear items"}</Button></div>
-      {value.items && <VariableSchemaFields {...common} label={`${label} / items`} path={[...path, "items"]} value={value.items} onChange={(items) => patch({ items })} />}
+    {items && <section className="space-y-3 border-t pt-3"><div className="flex items-center justify-between gap-2"><h3 className="text-sm font-medium">Array items</h3>
+      <Button variant="ghost" size="sm" disabled={disabled} onClick={items.toggle}>{!items.defined ? "Define items" : "Clear items"}</Button></div>
+      {items.field}
     </section>}
   </div>;
 }
