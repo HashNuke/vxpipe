@@ -24,76 +24,102 @@ export function DeviceControls({
     }
   };
   return (
+    <DeviceControlsView
+      microphone={snapshot.microphone}
+      speakerMuted={snapshot.speakerMuted}
+      devices={snapshot.devices}
+      inputDevice={snapshot.inputDevice}
+      outputDevice={snapshot.outputDevice}
+      error={error}
+      theme={theme}
+      onToggleMicrophone={active && snapshot.microphone !== "denied"
+        ? () => act(() => controls.setMicrophone(snapshot.microphone !== "on"))
+        : undefined}
+      onToggleSpeaker={() => act(() => controls.setSpeakerMuted(!snapshot.speakerMuted))}
+      onSelectInput={(value) => act(() => controls.selectDevice("input", value))}
+      onSelectOutput={(value) => act(() => controls.selectDevice("output", value))}
+    />
+  );
+}
+
+type DeviceControlsViewProps = Pick<ConsoleSnapshot,
+  "microphone" | "speakerMuted" | "devices" | "inputDevice" | "outputDevice"
+> & {
+  theme: "light" | "dark";
+  error?: string;
+  onToggleMicrophone?: () => void;
+  onToggleSpeaker: () => void;
+  onSelectInput: (value: string) => void;
+  onSelectOutput: (value: string) => void;
+};
+
+export function DeviceControlsView({
+  microphone, speakerMuted, devices, inputDevice, outputDevice, theme, error,
+  onToggleMicrophone, onToggleSpeaker, onSelectInput, onSelectOutput,
+}: DeviceControlsViewProps) {
+  return (
     <div className="vx-devices">
       <div className="vx-device-row">
         <div className="vx-device-group" role="group" aria-label="Input audio">
           <button
             className="vx-button vx-icon-button"
             aria-label={
-              snapshot.microphone === "on"
+              microphone === "on"
                 ? "Mute microphone"
                 : "Enable microphone"
             }
-            aria-pressed={snapshot.microphone === "on"}
+            aria-pressed={microphone === "on"}
             title={
-              snapshot.microphone === "on"
+              microphone === "on"
                 ? "Mute microphone"
                 : "Enable microphone"
             }
-            disabled={!active || snapshot.microphone === "denied"}
-            onClick={() =>
-              void act(() => controls.setMicrophone(snapshot.microphone !== "on"))
-            }
+            disabled={!onToggleMicrophone}
+            onClick={onToggleMicrophone}
           >
             <Icon name="mic" />
-            {snapshot.microphone !== "on" && (
+            {microphone !== "on" && (
               <span className="vx-mute-slash" aria-hidden="true" />
             )}
           </button>
           <DeviceMenu
-            devices={snapshot.devices.inputs}
-            disabled={!active || snapshot.microphone === "denied"}
+            devices={devices.inputs}
+            disabled={!onToggleMicrophone}
             label="Input device"
-            onSelect={(value) =>
-              void act(() => controls.selectDevice("input", value))
-            }
+            onSelect={onSelectInput}
             theme={theme}
-            value={snapshot.inputDevice}
+            value={inputDevice}
           />
         </div>
         <div className="vx-device-group" role="group" aria-label="Output audio">
           <button
             className="vx-button vx-icon-button"
             aria-label={
-              snapshot.speakerMuted ? "Unmute speaker" : "Mute speaker"
+              speakerMuted ? "Unmute speaker" : "Mute speaker"
             }
-            aria-pressed={snapshot.speakerMuted}
-            title={snapshot.speakerMuted ? "Unmute speaker" : "Mute speaker"}
-            onClick={() =>
-              void act(() => controls.setSpeakerMuted(!snapshot.speakerMuted))
-            }
+            aria-pressed={speakerMuted}
+            title={speakerMuted ? "Unmute speaker" : "Mute speaker"}
+            onClick={onToggleSpeaker}
           >
             <Icon name="speaker" />
-            {snapshot.speakerMuted && (
+            {speakerMuted && (
               <span className="vx-mute-slash" aria-hidden="true" />
             )}
           </button>
           <DeviceMenu
-            devices={snapshot.devices.outputs}
-            disabled={!snapshot.devices.outputSelection}
+            devices={devices.outputs}
+            disabled={!devices.outputSelection}
             label="Output device"
-            onSelect={(value) =>
-              void act(() => controls.selectDevice("output", value))
-            }
+            onSelect={onSelectOutput}
             theme={theme}
-            value={snapshot.outputDevice}
+            value={outputDevice}
           />
         </div>
       </div>
-      {snapshot.microphone === "denied" && (
+      {microphone === "denied" && (
         <p>Microphone access is blocked. You can still type.</p>
       )}
-      {!snapshot.devices.outputSelection && (
+      {!devices.outputSelection && (
         <p>This browser uses your system output device.</p>
       )}
       {error && (
