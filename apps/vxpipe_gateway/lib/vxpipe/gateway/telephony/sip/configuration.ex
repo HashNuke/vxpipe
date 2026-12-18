@@ -2,7 +2,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Configuration do
   @moduledoc "Operator-owned SIP bindings. Cleartext is confined to a local server."
   alias Vxpipe.Gateway.HTTP.TelephonyIngressConfig
   alias Vxpipe.Gateway.Telephony.SIP.MediaNetwork
-  alias Vxpipe.Gateway.Telephony.SIP.Trunk
+  alias Vxpipe.Gateway.Telephony.SIP.{TelnyxRegistrar, Trunk}
 
   def children([], _), do: []
 
@@ -28,6 +28,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Configuration do
   def children(_, _), do: invalid!()
 
   def trunk!(trunk) do
+    trunk = TelnyxRegistrar.defaults(trunk)
+
     allowed =
       ~w(profile tenant service trunk domain bind peers numbers media_ip media_ports remote_media_ips remote_media_ports advertised advertised_media_ip)
 
@@ -87,9 +89,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Configuration do
   end
 
   def telnyx?(options) do
-    options[:domain] == "sip.telnyx.eu" and options[:transport] == :tls and
-      options[:media] == :srtp and options[:peers] != [] and
-      Enum.all?(options[:peers], &match?({{185, 246, 41, n}, 5061} when n in [140, 141], &1))
+    options[:transport] == :tls and options[:media] == :srtp and
+      TelnyxRegistrar.valid?(options[:domain], options[:peers])
   end
 
   @loopback {127, 0, 0, 1}

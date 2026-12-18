@@ -4,13 +4,26 @@ defmodule Vxpipe.Gateway.TestSIPCarrier do
   import ExUnit.Callbacks, only: [start_supervised!: 1]
   alias Vxpipe.CallEngine.Telephony.Dial
   alias Vxpipe.Gateway.Telephony.MediaBinding
-  alias Vxpipe.Gateway.Telephony.SIP.{Adapter, Configuration}
+  alias Vxpipe.Gateway.Telephony.SIP.{Adapter, Configuration, TelnyxRegistrar}
   alias Vxpipe.Gateway.TestSIPCall
 
   @behaviour Sipper.CredentialResolver
   @impl true
   def fetch_password(id) do
     Agent.get(__MODULE__, &Map.fetch(&1, id), 500)
+  end
+
+  def registrar(input) do
+    region = Map.get(input, "region", "eu")
+    [first, second] = TelnyxRegistrar.peers(region)
+
+    peers =
+      case Map.get(input, "role", "primary") do
+        "primary" -> [first, second]
+        "secondary" -> [second]
+      end
+
+    {TelnyxRegistrar.domain(region), peers}
   end
 
   def credential(input, id) do
@@ -24,12 +37,13 @@ defmodule Vxpipe.Gateway.TestSIPCarrier do
     login = Map.fetch!(input, "login")
     username = Map.fetch!(login, "username")
     Agent.update(__MODULE__, &Map.put(&1, id, login["password"]))
-    service = "sip:sip.telnyx.eu"
+    {domain, _} = registrar(input)
+    service = "sip:" <> domain
 
     Sipper.Credential.new!(
       scope: :origin,
       service: service,
-      realm: "sip.telnyx.eu",
+      realm: domain,
       username: username,
       source: {:resolver, __MODULE__, id}
     )
@@ -65,15 +79,17 @@ defmodule Vxpipe.Gateway.TestSIPCarrier do
     } = input = JSON.decode!(setup)
 
     assert origin != destination, "the two QA numbers must be distinct"
-    # Telnyx Europe signaling and published RTP networks from https://sip.telnyx.com/
+    {domain, peers} = registrar(input)
+    # Telnyx signaling and published RTP networks from https://sip.telnyx.com/
     config = %{
       "tenant" => tenant,
       "service" => service,
       "profile" => "telnyx_tls",
       "trunk" => trunk,
-      "domain" => "sip.telnyx.eu",
+      "region" => Map.get(input, "region", "eu"),
+      "domain" => domain,
       "bind" => [ip, 25061],
-      "peers" => [["185.246.41.140", 5061], ["185.246.41.141", 5061]],
+      "peers" => Enum.map(peers, fn {ip, port} -> [to_string(:inet.ntoa(ip)), port] end),
       "numbers" => [destination],
       "media_ip" => ip,
       "media_ports" => [28000, 28019],

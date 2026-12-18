@@ -6,9 +6,9 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
   alias Vxpipe.Gateway.Telephony.SIP.Asterisk.Login
 
   @domain "sip.telnyx.eu"
-  @service "sip:" <> @domain
 
-  def credential(tenant, name, id, options) do
+  def credential(tenant, name, id, options, domain \\ @domain)
+      when domain in ["sip.telnyx.eu", "sip.telnyx.com"] do
     Registry.unregister(LegRegistry, {__MODULE__, id})
 
     with {:ok, %SIPCredentials{username: username}} <-
@@ -17,8 +17,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
            Registry.register(LegRegistry, {__MODULE__, id}, {tenant, name, username, options}) do
       Sipper.Credential.new(
         scope: :origin,
-        service: @service,
-        realm: @domain,
+        service: "sip:" <> domain,
+        realm: domain,
         username: username,
         source: {:resolver, __MODULE__, id}
       )
@@ -59,19 +59,20 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
   def require_pong?(:asterisk), do: false
   def require_pong?(_), do: true
 
-  def listen(pid, peers, provider) do
+  def listen(pid, peers, provider, timeout \\ 8000) do
     with {:ok, binding} <- Sipper.register(pid, options(provider)),
-         :ok <- await_grant(binding),
+         :ok <- await_grant(binding, timeout),
          {:ok, port} <-
            Sipper.listen(pid, self(), binding: binding, peers: peers, routing: :loose_proxy) do
       {:ok, binding, port}
     else
       {:error, :rejected} -> {:error, :rejected}
+      {:error, :network} when provider == :telnyx -> {:error, :network}
       _ -> {:error, :unreachable}
     end
   end
 
-  defp await_grant(binding) do
+  defp await_grant(binding, timeout) do
     receive do
       {:sipper_registration, ^binding, {:registered, _}} ->
         :ok
@@ -82,7 +83,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
       {:sipper_registration, ^binding, _} ->
         :error
     after
-      8000 -> :error
+      timeout -> {:error, :network}
     end
   end
 
@@ -91,6 +92,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
       do: :rejected
 
   def failure(%Sipper.Error{status: status}) when status in [401, 403, 407], do: :rejected
+  def failure(%Sipper.Error{status: 503}), do: :network
+  def failure(%Sipper.Error{kind: kind}) when kind in [:transport, :timer_f], do: :network
   def failure(_), do: :unreachable
 
   def retry?(:rejected), do: false
@@ -113,11 +116,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
   def settings(%{provider: :asterisk} = config, credential),
     do: Login.settings(config, credential)
 
-  def settings(%{domain: @domain, peers: [peer | _]} = config, credential) do
+  def settings(%{domain: domain, peers: [peer | _]} = config, credential)
+      when domain in ["sip.telnyx.eu", "sip.telnyx.com"] do
     account = [
-      aor: "sip:#{credential.username}@#{@domain}",
-      registrar: @service,
-      outbound_proxy: @service,
+      aor: "sip:#{credential.username}@#{domain}",
+      registrar: "sip:" <> domain,
+      outbound_proxy: "sip:" <> domain,
       dialog_routing: :pinned_proxy,
       transport: :tls,
       profile: :digest_md5_tls,

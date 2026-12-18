@@ -1,6 +1,27 @@
+# Only published registrar sockets can select the host route.
+sip_registrar() {
+  case "$1:$2" in
+    eu:primary) echo 185.246.41.140 ;;
+    eu:secondary) echo 185.246.41.141 ;;
+    us:primary) echo 192.76.120.10 ;;
+    us:secondary) echo 64.16.250.10 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Explicit split-pool mode. The caller stays on its existing connection.
+# Only the QA receiver uses the normal route journal.
+sip_split_pair() {
+  telnyx_number_inventory | jq -ce --arg machine "$telnyx_machine_tag" --arg test "$telnyx_test_tag" --arg app "$1" --arg source "$2" '
+    map(select(.status=="active" and ((.tags // [])|contains([$machine,$test])))) |
+    select(length==2) | {caller:map(select(.connection_name==$source and .connection_id!=$app))|first,
+    receiver:map(select(.connection_id==$app))|first} |
+    select(.caller.id and .receiver.id and .caller.id!=.receiver.id and (.caller.connection_id|test("^[0-9]+$")))'
+}
+
 # Sourced by bin/livetests. Only bind a directly attached, public IPv4 address.
 sip_local_ip() {
-  ip -j -4 route get 185.246.41.140 | python3 -c '
+  ip -j -4 route get "$1" | python3 -c '
 import ipaddress, json, sys
 route, = json.load(sys.stdin)
 address = ipaddress.IPv4Address(route["prefsrc"])
@@ -185,6 +206,34 @@ sip_interrupt() {
   exit "$1"
 }
 
+sip_udp_remove() {
+  cleanup_request telnyx DELETE "/credential_connections/$1" >/dev/null || return 1
+  cleanup_request telnyx GET "/credential_connections?filter[connection_name][contains]=$telnyx_machine_tag-udp-&page[size]=250" |
+    jq -e --arg prefix "$telnyx_machine_tag-udp-" --arg id "$1" '
+      ((.meta.total_pages // 1) <= 1) and (.data|type=="array") and
+      all(.data[]; .id != $id and (.connection_name | startswith($prefix) | not))' >/dev/null
+}
+
+# A dedicated, short-lived login without a voice profile or numbers. Never
+# reuse the encrypted connection or expose the generated secret to argv.
+sip_udp_test() (
+  set -e
+  local body id
+  body="$(python3 - "$telnyx_machine_tag" "$telnyx_test_tag" <<'PY'
+import json, secrets, sys
+print(json.dumps(dict(connection_name=sys.argv[1]+"-udp-"+secrets.token_hex(8),
+                      tags=[sys.argv[2]], active=True, encrypted_media="SRTP",
+                      user_name="vx"+secrets.token_hex(10),password=secrets.token_hex(24))))
+PY
+)"
+  id="$(cleanup_request telnyx POST /credential_connections -H 'Content-Type: application/json' \
+        --data-binary @/dev/fd/3 3<<< "$body" | jq -er '.data.id | strings | select(test("^[0-9]+$"))')" || die "could not create isolated UDP fixture"
+  trap 'sip_udp_remove "$id" || die "verify removal of temporary UDP credential connections"' EXIT
+  jq -c --arg ip "$ip" --arg region "$region" --arg role "$role" --arg id "$id" \
+    '{trunk:$id,ip:$ip,region:$region,role:$role,login:{username:.user_name,password:.password}}' <<< "$body" |
+    "$mix_bin" test --only live_sip_udp apps/vxpipe_gateway/test/integration/sip/carrier_test.exs 9>&-
+)
+
 run_sip() (
   set -e
   source "$repo_root/bin/lib/livetests-call-cleanup.sh"
@@ -200,22 +249,38 @@ run_sip() (
   [[ "$1" != restore ]] || exit 0
   command -v setsid >/dev/null || die "live SIP requires setsid"
 
-  ip="$(sip_local_ip)" || die "cannot select public SIP address"
+  region="${VXPIPE_SIP_TEST_REGION:-eu}"
+  role="${VXPIPE_SIP_TEST_REGISTRAR:-primary}"
+  registrar="$(sip_registrar "$region" "$role")" || die "expected eu or us and primary or secondary"
+  ip="$(sip_local_ip "$registrar")" || die "cannot select public SIP address"
+  if [[ "$1" == udp ]]; then
+    sip_udp_test
+    exit 0
+  fi
   profile="$(ensure_telnyx_profile check)" || die "missing machine outbound voice profile"
   login="$(sip_connection "$profile")" || die "could not confirm dedicated encrypted SIP connection"
   trunk="$(jq -er .trunk <<< "$login")" || die "missing credential connection"
 
   # No number may move before TLS registration and the requested listener are verified.
   report telnyx SIP 'checking TLS registration and removal without a call'
-  setup="$(jq -ce --arg ip "$ip" --arg mode "$1" '. + {ip:$ip,mode:$mode}' <<< "$login")"
+  setup="$(jq -ce --arg ip "$ip" --arg mode "$1" --arg region "$region" --arg role "$role" '. + {ip:$ip,mode:$mode,region:$region,role:$role}' <<< "$login")"
   "$mix_bin" test --only live_sip_registration apps/vxpipe_gateway/test/integration/sip/carrier_test.exs 9>&- <<< "$setup"
-  [[ "$1" != register && "$1" != intervals ]] || exit 0
-  for name in "$telnyx_test_app" "$telnyx_qa_app"; do
-    app="$(switch_application_id "$name")" || continue
-    if pair="$(ensure_telnyx_numbers check false "$app" 3>/dev/null)"; then break; fi
-    pair=''
-  done
-  [[ -n "${pair:-}" ]] || die "SIP needs two tagged numbers on the machine test or QA application"
+  [[ "$1" != register && "$1" != intervals && "$1" != compatible && "$1" != failover ]] || exit 0
+  if [[ -n "${VXPIPE_SIP_TEST_CALLER_CONNECTION:-}" ]]; then
+    [[ "$1" != mixed && ! -e "$node_dir/number-switch.json" ]] || die "split SIP pair unavailable"
+    name="$telnyx_qa_app"
+    app="$(switch_application_id "$name")" || die "QA application missing"
+    pair="$(sip_split_pair "$app" "$VXPIPE_SIP_TEST_CALLER_CONNECTION")" || die "expected one tagged QA receiver and one tagged caller on the selected connection"
+    caller_app="$(jq -er .caller.connection_id <<< "$pair")"
+  else
+    for name in "$telnyx_test_app" "$telnyx_qa_app"; do
+      app="$(switch_application_id "$name")" || continue
+      if pair="$(ensure_telnyx_numbers check false "$app" 3>/dev/null)"; then break; fi
+      pair=''
+    done
+    [[ -n "${pair:-}" ]] || die "SIP needs two tagged numbers on the machine test or QA application"
+    caller_app="$app"
+  fi
   origin="$(jq -er .caller.phone_number <<< "$pair")"
   destination="$(jq -er .receiver.phone_number <<< "$pair")"
   id="$(jq -er .receiver.id <<< "$pair")"
@@ -236,7 +301,7 @@ run_sip() (
   trap 'sip_interrupt 130' INT
   trap 'sip_interrupt 143' TERM
   mv "$temp" "$journal"
-  [[ "$(sip_number_route "$(jq -r .caller.id <<< "$pair")" "$origin")" == "$app" ]] || die "caller changed"
+  [[ "$(sip_number_route "$(jq -r .caller.id <<< "$pair")" "$origin")" == "$caller_app" ]] || die "caller changed"
   sip_route "$id" "$destination" "$app" "$trunk" || die "SIP route not confirmed"
   local test_file=apps/vxpipe_gateway/test/integration/sip/carrier_test.exs
   if [[ "$1" == room ]]; then
@@ -261,7 +326,7 @@ run_sip() (
     tag=live_sip
     report telnyx SIP 'checking caller ID, two-way media, interruption and hangup'
   fi
-  setup="$(jq -ce --slurpfile run "$journal" --arg stop "$node_dir/sip-stop-$token" '$run[0]+{stop:$stop,login:.login}' <<< "$login")"
+  setup="$(jq -ce --arg region "$region" --arg role "$role" --slurpfile run "$journal" --arg stop "$node_dir/sip-stop-$token" '$run[0]+{stop:$stop,login:.login,region:$region,role:$role}' <<< "$login")"
   # A terminal interrupt must reach the runner without taking down the BEAM.
   setsid --wait "$mix_bin" test --only "$tag" "$test_file" 9>&- <<< "$setup" &
   wait "$!"
