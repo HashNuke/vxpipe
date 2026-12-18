@@ -7,7 +7,7 @@ type Connection = {
   id: string; server_name: string; endpoint: string; status: string;
 };
 
-export function tenantDirectoryFixture({ inherited = false, readOnly = false, inventoryDelay = 0 } = {}) {
+export function tenantDirectoryFixture({ inherited = false, readOnly = false, inventoryDelay = 0, outage = false, platform = false } = {}) {
   const tenant = fixtureTenant;
   let accounts: SampleAccount[] = [];
   let refreshed = false;
@@ -22,9 +22,9 @@ export function tenantDirectoryFixture({ inherited = false, readOnly = false, in
     }
     if (init?.method && init.method !== "GET") return Response.json({}, { status: 422 });
     if (path.endsWith("/telnyx-connection")) return Response.json({
-      tenant, platform_application_id: null, credential: null, applications: [],
+      tenant: platform ? null : tenant, platform_application_id: null, credential: null, applications: [],
       webhook_urls: { platform: "https://calls.example.test/webhooks/platform/telnyx",
-        tenant: "https://calls.example.test/webhooks/tenants/fixture/telnyx" },
+        tenant: platform ? null : "https://calls.example.test/webhooks/tenants/fixture/telnyx" },
     });
     if (path.endsWith("/categories")) {
       if (new Headers(init?.headers).get("x-directory-mode") === "refresh") {
@@ -33,27 +33,28 @@ export function tenantDirectoryFixture({ inherited = false, readOnly = false, in
       }
       return Response.json({ categories: refreshed ? [{ id: "calendar", name: "Calendar", integration_count: 0 }] : [] });
     }
-    if (!path.endsWith("/integrations")) return Response.json({ tenant, bindings, model_catalog: modelCatalogFixture,
+    if (!path.endsWith("/integrations")) return Response.json({ tenant: platform ? null : tenant, bindings, model_catalog: modelCatalogFixture,
       provider_capabilities: { google: ["credential", "llm"], telnyx: ["credential", "telephony"] } });
     if (inventoryDelay) await new Promise(resolve => setTimeout(resolve, inventoryDelay));
     const category = url.searchParams.get("category");
     const search = url.searchParams.get("q")?.trim().toLowerCase();
+    const fallback = outage && !search && !["connected", "ai", "telephony"].includes(category ?? "");
     const providers = [
       { category: "ai", provider: "google", name: "Google AI Studio", capabilities: ["llm"], connections: bindings },
       { category: "telephony", provider: "telnyx", name: "Telnyx", capabilities: ["telephony"], connections: [] },
-    ].filter(item => search ? item.name.toLowerCase().includes(search)
-      : category === "connected" ? item.connections.length : item.category === category)
+    ].filter(item => fallback || (search ? item.name.toLowerCase().includes(search)
+      : category === "connected" ? item.connections.length : item.category === category))
       .map(({ provider, name, capabilities, connections }) => ({ id: "provider-" + provider, kind: "provider", name, capabilities,
         connection: { provider_id: provider }, connections, can_connect: !readOnly && !connections.length }));
     const tools = connections.filter(item => item.status === "connected" &&
-      (search ? item.server_name.toLowerCase().includes(search) : category === "connected"))
+      (fallback || (search ? item.server_name.toLowerCase().includes(search) : category === "connected")))
       .map(item => ({ id: "mcp-" + item.id, kind: "mcp", name: item.server_name, connection: { endpoint: item.endpoint },
         connections: [], mcp_connections: [item], can_connect: false }));
     const local = category === "connected";
     const items = [...providers, ...tools];
-    return Response.json({ tenant, installation_version: "0.1.0", directory_status: local ? "local" : "available", connections: bindings,
-      mcp_connections: connections, fallback_items: [], local_items: local ? items : [],
-      page: local ? null : { items, pagination: { total_items: items.length, start_index: items.length ? 1 : 0,
+    return Response.json({ tenant: platform ? null : tenant, installation_version: "0.1.0", directory_status: local ? "local" : outage ? "unavailable" : "available", connections: bindings,
+      mcp_connections: connections, fallback_items: !local && outage ? items : [], local_items: local ? items : [],
+      page: local || outage ? null : { items, pagination: { total_items: items.length, start_index: items.length ? 1 : 0,
         end_index: items.length, next_cursor: null, previous_cursor: null } } });
   };
 }
