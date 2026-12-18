@@ -4,23 +4,21 @@ import { Dialog } from "radix-ui";
 import { shouldInterceptNavigation } from "../shouldInterceptNavigation";
 import { AdminOverlayContext } from "../AdminLayoutContext";
 import { AdminShell } from "../AdminShell";
-import type { Role, Tenant, Theme, User } from "../authentication/types";
-import { navigationItems, type NavigationItem } from "./navigationPolicy";
+import type { Tenant, Theme } from "../authentication/types";
+import type { NavigationItem } from "./navigationPolicy";
 import { TenantPicker } from "./TenantPicker";
 import "./navigation.css";
 const icons = { "API Keys": KeyRound, Calls: Phone, "Flows": FileCode2, Services: Plug, Integrations: Plug, "Platform Integrations": Plug, Tenants: Building2, Roles: ShieldCheck, Users, "Tenant Settings": Settings, Installation: Settings };
-export function NavigationShell({ children, role, user, tenants, selected, path, onNavigate, onLogout, theme, pickerState, onRetry, projectedItems, directoryPath, picker, realLinks = false, email, external = false, previewIntegrations = false }: {
-  previewIntegrations?: boolean;
-  children: ReactNode; role?: Role; user?: User; tenants: Tenant[]; selected?: Tenant; path: string;
+export function NavigationShell({ children, tenants, selected, path, onNavigate, onLogout, theme, pickerState, onRetry, projectedItems: items, directoryPath, picker, realLinks = false, email, external = false }: {
+  children: ReactNode; tenants: Tenant[]; selected?: Tenant; path: string;
   onNavigate: (path: string) => void; onLogout: () => void; theme: Theme;
-  projectedItems?: { tenant: NavigationItem[]; platform: NavigationItem[] }; directoryPath?: string; picker?: ReactNode; realLinks?: boolean; email?: string; external?: boolean;
+  projectedItems: { tenant: NavigationItem[]; platform: NavigationItem[] }; directoryPath?: string; picker?: ReactNode; realLinks?: boolean; email?: string; external?: boolean;
   pickerState?: "ready" | "loading" | "unavailable"; onRetry: () => void;
 }) {
   const [overlay, setOverlay] = useState(false);
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
   const main = useRef<HTMLDivElement>(null);
-  const items = projectedItems ?? (role && user ? navigationItems(role, user, selected) : { tenant: [], platform: [] });
   const settings = /^\/(api-keys|roles|users|platform)(\/|$)/.test(path) || /^\/account(\/|$)/.test(path);
   const href = (path: string) => realLinks ? path : `#${path}`;
   function navigate(next: string) { setOpen(false); onNavigate(next); requestAnimationFrame(() => main.current?.focus()); }
@@ -36,7 +34,7 @@ export function NavigationShell({ children, role, user, tenants, selected, path,
       {!settings ? <nav aria-label="Tenants"><a href={href("/tenants")} aria-current={path === "/tenants" || path === "/tenants/new" ? "page" : undefined} onClick={event => { if (!shouldInterceptNavigation(event)) return; event.preventDefault(); navigate("/tenants"); }}><Building2 size={17} aria-hidden />Tenants</a></nav> : null}
       {(settings ? items.platform : items.tenant).length ? <nav aria-label={settings ? "Settings" : "Tenant"}>
         {!settings ? <h2>Tenant</h2> : null}
-        {(settings ? items.platform : items.tenant).map(item => { const Icon = icons[item.label as keyof typeof icons]; return <a key={item.href} href={href(item.href)} aria-current={path === item.href || path.startsWith(`${item.href}/`) ? "page" : undefined} onClick={event => { if (!shouldInterceptNavigation(event)) return; event.preventDefault(); navigate(item.href); }}><Icon size={17} aria-hidden />{previewIntegrations && item.href.endsWith("/services") ? (settings ? "Platform Integrations" : "Integrations") : item.label}</a>; })}
+        {(settings ? items.platform : items.tenant).map(item => { const Icon = icons[item.label as keyof typeof icons]; return <a key={item.href} href={href(item.href)} aria-current={path === item.href || path.startsWith(`${item.href}/`) ? "page" : undefined} onClick={event => { if (!shouldInterceptNavigation(event)) return; event.preventDefault(); navigate(item.href); }}><Icon size={17} aria-hidden />{item.href.endsWith("/services") ? (settings ? "Platform Integrations" : "Integrations") : item.label}</a>; })}
       </nav> : null}
       {settings ? <nav aria-label="For you">
         <h2>For you</h2>
@@ -45,7 +43,7 @@ export function NavigationShell({ children, role, user, tenants, selected, path,
       </nav> : null}
     </div>
     {!settings ? <nav aria-label="Workspace settings" className="navigation-workspace-settings"><a href={href(items.platform[0]?.href ?? "/account")} onClick={event => { if (!shouldInterceptNavigation(event)) return; event.preventDefault(); navigate(items.platform[0]?.href ?? "/account"); }}><Settings size={17} aria-hidden />Settings</a></nav> : null}
-    <div className="navigation-account"><span title={email ?? user?.email}>{email ?? user?.email}</span>
+    <div className="navigation-account"><span title={email}>{email}</span>
       <button onClick={onLogout}><LogOut size={17} aria-hidden />Logout</button>
     </div>
   </>;
