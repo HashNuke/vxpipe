@@ -9,11 +9,13 @@ from pathlib import Path
 import numpy as np
 
 from .sip import SipConfig, SipPeer
-from .sip_media import Media, parse_answer
+from .sip_media import Media
+from .sip_sdp import negotiate
+from .sip_sdp import offer as render
 from .sip_signaling import authorization, response
 
 
-def fixture(root, *, caller=False):
+def fixture(root, *, caller=False, codec="pcmu"):
     user = "1001" if caller else "1002"
     return SipConfig(
         "pbx.vxpipe.test",
@@ -24,6 +26,7 @@ def fixture(root, *, caller=False):
         user,
         root / f"{user}.password",
         "1002",
+        codec=codec,
     )
 
 
@@ -50,7 +53,7 @@ def accepted_offer(cfg, message, origin):
         if selected:
             sdp = "\r\n".join(row for row in lines if not row.startswith("a=crypto:"))
             sdp += f"\r\na=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:{selected[2]}\r\n"
-            parse_answer(cfg, sdp)
+            negotiate(cfg, sdp, incoming=True)
             return selected[1], sdp
     raise ValueError("no compatible private media offer")
 
@@ -96,13 +99,13 @@ class Registration:
 
 
 class Answer:
-    def __init__(self, root, *, local_test=False, accept=False):
+    def __init__(self, root, *, local_test=False, accept=False, codec="pcmu"):
         if local_test and accept:
             raise ValueError("keypad acceptance requires the approved transfer source")
         self.confirm_requested = accept
         self.quiet_samples = 0
         self.origin = "1001" if local_test else "2001"
-        self.cfg = fixture(root)
+        self.cfg = fixture(root, codec=codec)
         self.heard = asyncio.Event()
         self.registered = asyncio.Event()
         self.removed = False
@@ -146,7 +149,12 @@ class Answer:
         msg = await response(d.reader, d.writer)
         tag, offer = accepted_offer(self.cfg, msg, self.origin)
         self.peer.media = Media(self.peer)
-        answer = self.peer.media.offer().replace("a=crypto:1 ", f"a=crypto:{tag} ")
+        media = self.peer.media
+        result = negotiate(self.cfg, offer, incoming=True)
+        codec = "g722" if result.speech == (9,) else "pcmu"
+        answer = render(
+            self.cfg.bind, media.audio.getsockname()[1], media.key, codec, result.event
+        ).replace("a=crypto:1 ", f"a=crypto:{tag} ")
         d.target = msg.headers["from"]
         d.origin = msg.headers["to"] + ";tag=" + secrets.token_hex(10)
         d.call_id = msg.headers["call-id"]
@@ -165,7 +173,7 @@ class Answer:
         d.writer.write(("\r\n".join(headers) + "\r\n\r\n" + answer).encode("ascii"))
         await d.writer.drain()
         d.connected = True
-        self.peer.start_media(offer)
+        self.peer.start_media(offer, incoming=True)
         tone = (np.sin(np.arange(24000) * 0.075) * 6000).astype("<i2").tobytes()
         self.peer.mic.put("answered", tone)
         print("Private transfer answered", flush=True)
@@ -196,8 +204,10 @@ async def main():
     parser.add_argument(
         "--accept", action="store_true", help="press 1 after the test briefing"
     )
+    parser.add_argument("--codec", choices=["pcmu", "prefer", "g722"], default="pcmu")
+    args = parser.parse_args()
     answer = Answer(
-        Path.home() / ".local/state/vxpipe/qa-pbx", accept=parser.parse_args().accept
+        Path.home() / ".local/state/vxpipe/qa-pbx", accept=args.accept, codec=args.codec
     )
     try:
         await answer.run()

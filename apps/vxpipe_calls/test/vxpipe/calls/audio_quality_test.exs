@@ -39,6 +39,20 @@ defmodule Vxpipe.Calls.AudioQualityTest do
     %{access: access}
   end
 
+  test "G722 and PCMU share an RTP clock but retain separate quality reports", c do
+    rows =
+      for codec <- ["g722", "pcmu"],
+          do: %{
+            observed_at: DateTime.utc_now(),
+            snapshot: %{@snapshot | codec: codec, stream_epoch: codec}
+          }
+
+    assert {:ok, %{streams: streams}} =
+             Calls.fetch_audio_quality(c.access, "call", options(true, rows))
+
+    assert length(streams) == 2
+  end
+
   test "read access pins the tenant, and old calls have no fabricated streams", c do
     options = options(false, [])
 

@@ -1,15 +1,15 @@
-"""One negotiated PCMU stream, using libsrtp and aiortc's G.711 codec."""
+"""Negotiated G.722 and PCMU audio, using libsrtp and aiortc's G.711 codec."""
 
 import asyncio
-import base64
-import re
 import secrets
 import socket
 from collections import deque
+from fractions import Fraction
 
 import av
 import pylibsrtp
 from aiortc.codecs.g711 import PcmuDecoder, PcmuEncoder
+from aiortc.codecs.g722 import G722Decoder, G722Encoder
 from aiortc.jitterbuffer import JitterFrame
 from aiortc.rtcrtpreceiver import StreamStatistics
 from aiortc.rtp import RtcpReceiverInfo, RtcpRrPacket, RtpPacket
@@ -18,75 +18,14 @@ from aiortc.utils import uint16_gt
 from .media import tick
 from .network import Link
 from .recovery import bridge
+from .sip_sdp import (
+    negotiate,
+    offer,
+)
 
 
 def clock():
     return asyncio.get_running_loop().time()
-
-
-def offer(ip, port, key):
-    return (
-        f"v=0\r\no=- {secrets.randbits(48)} 1 IN IP4 {ip}\r\ns=-\r\nc=IN IP4 {ip}\r\nt=0 0\r\n"
-        f"m=audio {port} RTP/SAVP 0 101\r\na=rtpmap:0 PCMU/8000\r\n"
-        f"a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:{base64.b64encode(key).decode()}\r\n"
-        "a=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\na=ptime:20\r\na=sendrecv\r\n"
-    )
-
-
-def parse_answer(cfg, sdp):
-    lines = sdp.splitlines()
-    try:
-        [media] = [line for line in lines if line.startswith("m=")]
-        match = re.fullmatch(r"m=audio ([0-9]{1,5}) RTP/SAVP 0(?: 101)?", media)
-        if not match:
-            raise ValueError
-        port = int(match[1])
-        addresses = [line for line in lines if line.startswith("c=")]
-        if not addresses or any(line != f"c=IN IP4 {cfg.ip}" for line in addresses):
-            raise ValueError
-        if not cfg.remote_ports[0] <= port < cfg.remote_ports[1] or port % 2:
-            raise ValueError
-        [crypto] = [line for line in lines if line.startswith("a=crypto:")]
-        prefix = "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:"
-        if not crypto.startswith(prefix):
-            raise ValueError
-        key = base64.b64decode(crypto[len(prefix) :], validate=True)
-        if len(key) != 30:
-            raise ValueError
-        for line in lines:
-            if line.startswith(
-                (
-                    "a=rtcp",
-                    "a=inactive",
-                    "a=sendonly",
-                    "a=recvonly",
-                    "a=ice-",
-                    "a=candidate",
-                    "k=",
-                )
-            ):
-                raise ValueError
-            if line.startswith("a=ptime:") and line != "a=ptime:20":
-                raise ValueError
-            if (
-                line.startswith("a=rtpmap:0 ")
-                and line.upper() != "A=RTPMAP:0 PCMU/8000"
-            ):
-                raise ValueError
-        return port, key
-    except ValueError:
-        raise ValueError("unapproved PBX media answer") from None
-
-
-def digit_one_available(sdp, port):
-    lines = sdp.lower().splitlines()
-    mappings = [line for line in lines if line.startswith("a=rtpmap:101 ")]
-    sets = [line for line in lines if line.startswith("a=fmtp:101 ")]
-    return (
-        f"m=audio {port} rtp/savp 0 101" in lines
-        and mappings == ["a=rtpmap:101 telephone-event/8000"]
-        and sets in ([], ["a=fmtp:101 0-15"], ["a=fmtp:101 0-16"])
-    )
 
 
 def bind_pair(ip):
@@ -104,6 +43,32 @@ def bind_pair(ip):
             audio.close()
             control.close()
     raise OSError("no local media pair available")
+
+
+class PlayoutDecoder:
+    def __init__(self):
+        self.pcmu = PcmuDecoder()
+        self.g722 = None
+        self.pt = 0
+
+    def frame(self, packet, index):
+        if packet is not None:
+            self.pt, data = packet
+        if self.pt == 0:
+            return self.pcmu.decode(
+                JitterFrame(data if packet else bytes([255]) * 160, index)
+            )[0]
+        if packet is not None:
+            if self.g722 is None:
+                self.g722 = G722Decoder()
+            return self.g722.decode(JitterFrame(data, index))[0]
+        frame = av.AudioFrame(format="s16", layout="mono", samples=320)
+        for plane in frame.planes:
+            plane.update(bytes(plane.buffer_size))
+        frame.sample_rate = 16000
+        frame.time_base = Fraction(1, 16000)
+        frame.pts = 2 * index
+        return frame
 
 
 class Media:
@@ -133,6 +98,9 @@ class Media:
         self.first = asyncio.Event()
         self.remote_ssrc = None
         self.telephone_events = False
+        self.speech = (0,)
+        self.event = 101
+        self.payload_types = {}
         self._accept_tick = None
         self.next = None
         self.empty_ticks = 0
@@ -169,12 +137,21 @@ class Media:
         }
 
     def offer(self):
-        return offer(self.owner.cfg.bind, self.audio.getsockname()[1], self.key)
+        return offer(
+            self.owner.cfg.bind,
+            self.audio.getsockname()[1],
+            self.key,
+            self.owner.cfg.codec,
+        )
 
-    def start(self, answer):
+    def start(self, answer, *, incoming=False):
         cfg = self.owner.cfg
-        port, remote_key = parse_answer(cfg, answer)
-        self.telephone_events = digit_one_available(answer, port)
+        agreement = negotiate(cfg, answer, incoming=incoming)
+        port, remote_key = agreement.port, agreement.key
+        self.speech = agreement.speech
+        self.event = agreement.event
+        self.telephone_events = self.event is not None
+        self.conceal = self.conceal and self.speech == (0,)
         self.audio.connect((cfg.ip, port))
         self.control.connect((cfg.ip, port + 1))
         self.sender = pylibsrtp.Session(
@@ -193,13 +170,13 @@ class Media:
         # RFC 4733 shares the audio sequence and clock. Repeat the final
         # event twice for loss recovery, keeping its onset and duration.
         step = self._accept_tick
-        kind = 0
+        kind = self.speech[0]
         if step is not None and step <= 8:
             self._accept_tick += 1
             if step == 8:
                 marker = 1
             else:
-                kind = 101
+                kind = self.event
                 marker = int(step == 0)
                 timestamp -= 160 * step
                 duration = min(step + 1, 6) * 160
@@ -211,7 +188,7 @@ class Media:
         )
 
     async def send(self):
-        encoder = PcmuEncoder()
+        encoder = G722Encoder() if self.speech[0] == 9 else PcmuEncoder()
         sequence = secrets.randbits(16)
         start = secrets.randbits(32)
         marker = 1
@@ -238,7 +215,7 @@ class Media:
             self.links["reply"].submit(await loop.sock_recv(self.audio, 2048))
 
     async def receive(self):
-        decoder = PcmuDecoder()
+        decoder = PlayoutDecoder()
         while True:
             if link := self.links.get("reply"):
                 data = await link.receive()
@@ -258,7 +235,7 @@ class Media:
             self.stats.add(packet)
             if previous is not None and uint16_gt(previous, packet.sequence_number):
                 self.reordered += 1
-            if packet.payload_type != 0 or len(packet.payload) != 160:
+            if packet.payload_type not in self.speech or len(packet.payload) != 160:
                 self.non_voice.append(packet.sequence_number)
                 continue
             self.owner.received += 1
@@ -269,10 +246,10 @@ class Media:
                 self.jitter += (abs(delta) - self.jitter) / 16
             self.transit = transit
             if tap := getattr(self.owner, "tap", None):
-                for frame in decoder.decode(
-                    JitterFrame(packet.payload, packet.timestamp)
-                ):
-                    tap("sip_received", frame.to_ndarray().tobytes(), 8000)
+                frame = decoder.frame(
+                    (packet.payload_type, packet.payload), packet.timestamp
+                )
+                tap("sip_received", frame.to_ndarray().tobytes(), frame.sample_rate)
             if self.next is None:
                 self.next = packet.timestamp
                 self.first.set()
@@ -310,6 +287,7 @@ class Media:
                 self.discarded += len(self.packets)
                 self.owner.drops += len(self.packets)
                 self.packets.clear()
+                self.payload_types.clear()
                 self.positions.clear()
                 self.previous = None
                 self.next = packet.timestamp
@@ -319,6 +297,7 @@ class Media:
                     packet.sequence_number,
                     packet.marker,
                 )
+            self.payload_types[packet.timestamp] = packet.payload_type
             self.packets[packet.timestamp] = packet.payload
             self.max_depth = max(self.max_depth, len(self.packets))
 
@@ -367,12 +346,13 @@ class Media:
         return replacement
 
     async def playout(self):
-        decoder = PcmuDecoder()
+        decoder = PlayoutDecoder()
         resampler = av.AudioResampler(
             format="s16", layout="mono", rate=16000, frame_size=320
         )
         await self.first.wait()
         deadline = clock() + 0.04
+        rate = 8000
         index = 0
         while True:
             due = deadline
@@ -422,20 +402,26 @@ class Media:
             else:
                 self.empty_ticks = 0
                 self.owner.played += 1
-            for frame in decoder.decode(JitterFrame(data or b"\xff" * 160, index)):
-                if tap := getattr(self.owner, "tap", None):
-                    tap("sip_buffered", frame.to_ndarray().tobytes(), 8000)
-                if self.conceal:
-                    frame = self.recover(frame, position)
-                for mono in resampler.resample(frame):
-                    if self.owner.output.full():
-                        self.listener_discarded += 1
-                        self.owner.output.get_nowait()
-                        self.owner.emit("listener_gap", 20)
-                    self.owner.output.put_nowait(mono.to_ndarray().tobytes())
-                    self.listener_high_water = max(
-                        self.listener_high_water, self.owner.output.qsize()
-                    )
+            pt = self.payload_types.pop((self.next - 160) & 0xFFFFFFFF, self.speech[0])
+            frame = decoder.frame((pt, data) if data else None, index)
+            if frame.sample_rate != rate:
+                rate = frame.sample_rate
+                resampler = av.AudioResampler(
+                    format="s16", layout="mono", rate=16000, frame_size=320
+                )
+            if tap := getattr(self.owner, "tap", None):
+                tap("sip_buffered", frame.to_ndarray().tobytes(), frame.sample_rate)
+            if self.conceal:
+                frame = self.recover(frame, position)
+            for mono in resampler.resample(frame):
+                if self.owner.output.full():
+                    self.listener_discarded += 1
+                    self.owner.output.get_nowait()
+                    self.owner.emit("listener_gap", 20)
+                self.owner.output.put_nowait(mono.to_ndarray().tobytes())
+                self.listener_high_water = max(
+                    self.listener_high_water, self.owner.output.qsize()
+                )
             index += 160
 
     def close(self):

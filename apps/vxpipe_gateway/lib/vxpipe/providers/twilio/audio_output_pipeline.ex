@@ -30,7 +30,10 @@ defmodule Vxpipe.Providers.Twilio.AudioOutputPipeline do
   def handle_init(_context, options) do
     format = RoomFormat.from_options(options)
 
+    raw = Keyword.get(options, :raw_output, false)
+
     state = %{
+      children: if(raw, do: MapSet.new([:source, :realtimer, :sink]), else: @children),
       format: format,
       pipeline_id: Keyword.fetch!(options, :pipeline_id),
       owner: Keyword.fetch!(options, :owner),
@@ -38,10 +41,15 @@ defmodule Vxpipe.Providers.Twilio.AudioOutputPipeline do
       playing_children: MapSet.new()
     }
 
+    source = child(:source, %PCMSource{sample_rate: format.sample_rate})
+
+    audio =
+      if raw,
+        do: source,
+        else: source |> child(:downsampler, Downsampler) |> child(:encoder, Encoder)
+
     specification =
-      child(:source, %PCMSource{sample_rate: format.sample_rate})
-      |> child(:downsampler, Downsampler)
-      |> child(:encoder, Encoder)
+      audio
       |> child(:realtimer, Membrane.Realtimer)
       |> child(
         :sink,
@@ -59,7 +67,7 @@ defmodule Vxpipe.Providers.Twilio.AudioOutputPipeline do
   def handle_child_playing(child, _context, state) do
     playing_children = MapSet.put(state.playing_children, child)
 
-    if MapSet.equal?(playing_children, @children) do
+    if MapSet.equal?(playing_children, state.children) do
       send(state.owner, {:vxpipe_audio_output_pipeline_ready, state.pipeline_id})
     end
 

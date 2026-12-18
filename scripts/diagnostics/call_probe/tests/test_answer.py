@@ -52,14 +52,15 @@ def test_private_transfer_only_accepts_approved_origin_and_sdes():
 )
 async def test_real_private_transfer_answer_and_both_media_directions():
     root = Path(os.environ["VXPIPE_PRIVATE_TRANSFER"])
-    answer = Answer(root, local_test=True)
+    codec = os.environ.get("VXPIPE_PRIVATE_CODEC", "pcmu")
+    answer = Answer(root, local_test=True, codec=codec)
     heard = asyncio.Event()
 
     async def playback(pcm):
         if np.max(np.frombuffer(pcm, "<i2")) > 500:
             heard.set()
 
-    caller = SipPeer(playback, lambda *_: None, fixture(root, caller=True))
+    caller = SipPeer(playback, lambda *_: None, fixture(root, caller=True, codec=codec))
 
     async def grant(_):
         return {"sip_extension": "1002", "sip_nonce": "a" * 32}
@@ -176,7 +177,7 @@ async def test_staff_keypad_waits_for_the_end_of_a_late_briefing():
 
 
 def test_witness_requires_one_unambiguous_keypad_mapping():
-    from call_probe.sip_media import digit_one_available
+    from call_probe.sip_sdp import digit_one_available
 
     sdp = "m=audio 18002 RTP/SAVP 0 101\r\na=rtpmap:101 telephone-event/8000\r\n"
     assert digit_one_available(sdp, 18002)
@@ -196,3 +197,16 @@ async def test_staff_without_negotiated_keypad_remains_passive(capsys):
     await answer.playback(bytes(48000))
     answer.peer.media.accept_transfer.assert_not_called()
     assert capsys.readouterr().out.count("keypad unavailable") == 1
+
+
+def test_staff_selects_offered_codec_and_event_intersection():
+    from dataclasses import replace
+
+    from call_probe.sip_media import negotiate, offer
+
+    cfg = replace(fixture(Path("/test")), codec="prefer")
+    body = offer(cfg.ip, 18002, bytes(30), "prefer").replace("101", "110")
+    media = negotiate(cfg, body.replace("9 0", "0 9"), incoming=True)
+    assert media.speech == (9,)
+    assert media.event == 110
+    assert negotiate(cfg, body.replace("0-15", "2-9"), incoming=True).event is None

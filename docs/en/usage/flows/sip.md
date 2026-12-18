@@ -115,7 +115,19 @@ cannot move between connections. The listed numbers restrict incoming calls.
 Use an even first media port and an odd last port for RTP and RTCP pairs.
 Check the [Telnyx network ranges](https://sip.telnyx.com/) before enabling
 traffic. Restart the Gateway after changing the trunk configuration.
-The tested media profile uses PCMU with encrypted SRTP and SRTCP.
+The default media profile uses PCMU with encrypted SRTP and SRTCP.
+Set `VXPIPE_TELNYX_SIP_G722=true` to prefer G.722 for Telnyx SIP.
+This setting leaves Call Control WebSocket audio unchanged. Verify
+[HD Voice eligibility](https://support-v2.telnyx.com/en/articles/8394071-hd-voice-number-feature)
+for the inbound number and for the outbound caller ID, including any
+override. Allow G.722 followed by G711U on the inbound SIP connection.
+Check the region, carrier and destination device. A PSTN segment can
+remove upper frequencies even on a negotiated G.722 call.
+
+G.722 delivers 16 kHz mono audio using an 8 kHz RTP clock. Both codecs
+use 20 ms frames. The Gateway falls back to offered PCMU and rejects a
+dialog with no common supported codec. Drain calls, clear the flag and
+restart Gateway to return to PCMU. No credential change is needed.
 
 Vxpipe requests a ten-minute registration and renews it after 90% of the
 lifetime Telnyx grants. It sends a keepalive over the same TLS connection

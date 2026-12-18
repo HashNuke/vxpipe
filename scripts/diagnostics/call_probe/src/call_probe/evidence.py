@@ -10,6 +10,7 @@ from collections import deque
 import av
 import numpy as np
 from aiortc.codecs.g711 import PcmuDecoder
+from aiortc.codecs.g722 import G722Decoder
 from aiortc.codecs.opus import OpusDecoder
 from aiortc.jitterbuffer import JitterFrame
 
@@ -101,6 +102,10 @@ def decode(packets):
         return None
     if codec == "pcmu" and rate == 8000:
         decoder = PcmuDecoder()
+    elif codec == "g722" and (rate, clock, channels) == (16000, 8000, 1):
+        if packets[0].get("stream_start") is not True:
+            return None
+        decoder = G722Decoder()
     elif codec == "opus" and rate == 48000:
         decoder = OpusDecoder()
     elif codec == "s16le" and channels == 1:
@@ -112,8 +117,10 @@ def decode(packets):
     mono = av.AudioResampler(format="s16", layout="mono", rate=rate)
     for packet in packets:
         data = base64.b64decode(packet["data_b64"], validate=True)
+        if codec == "g722" and (len(data) != 160 or packet.get("samples") != 320):
+            return None
         if decoder:
-            for frame in decoder.decode(JitterFrame(data, size // 2)):
+            for frame in decoder.decode(JitterFrame(data, size * clock // (2 * rate))):
                 for f in mono.resample(frame):
                     pcm = f.to_ndarray().tobytes()
                     raw.append(pcm)

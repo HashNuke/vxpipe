@@ -44,3 +44,18 @@ Allow a registration lifetime of 120 seconds. Vxpipe requests a refresh halfway 
 If a transfer rings and disconnects about 30 seconds after answer, check the PBX Contact in the successful INVITE response. For a numeric TLS Contact, advertise the approved private IPv4 address and TLS port. The gateway continues to verify the configured server name against the certificate.
 
 If calls connect with one-way audio, verify the addresses in the SDP, the allowed media ranges on both hosts and the selected codec. Check each direction in **Call details → Audio Quality** before attributing missing speech to the network.
+
+## Wideband audio
+
+To prefer G.722, allow `g722,ulaw` on both Asterisk endpoints, check
+the PBX's translation capabilities and set `VXPIPE_ASTERISK_G722=true`
+on Gateway. The default is PCMU. Registration tests credentials. Each
+dialog independently negotiates audio, including a new staff leg.
+Check the read and write formats on both PBX channels. A narrowband
+endpoint can limit the whole call even if Gateway reports G722.
+
+The build needs Rust and Cargo. Gateway checks its packaged encoder and
+decoder before offering G.722. It can fall back to offered PCMU when
+wideband is unavailable. A failed active codec ends the call. To roll
+back, drain calls, unset the flag and restart Gateway. Keep the updated
+report readers because older versions can reject mixed call histories.

@@ -8,6 +8,14 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudioTest do
 
   @target %{codec: :linear16, sample_rate: 16_000, channels: 1}
 
+  test "decoded SIP wideband is resampled once for speech" do
+    pcm = frame(:linear16, 16000, sine(5100, 16000, 320))
+    assert {:ok, normalizer} = IncomingAudio.new_normalizer(pcm, %{@target | sample_rate: 24000})
+
+    assert {:ok, %{sample_rate: 24000, payload: <<_::7680>>}} =
+             IncomingAudio.speech_frame(pcm, normalizer, false)
+  end
+
   test "early private destination packets drop while their input routes are unallocated" do
     attachment = %ConnectionAttachment{
       room_monitor: make_ref(),

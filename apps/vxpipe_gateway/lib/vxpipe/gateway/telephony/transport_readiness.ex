@@ -51,7 +51,14 @@ defmodule Vxpipe.Gateway.Telephony.TransportReadiness do
   end
 
   defp projection(state) do
-    input_track = input_track(state.binding, state.stream_id)
+    input_track =
+      case state do
+        %{rtp: %{codec: :g722}} ->
+          %{codec: :linear16, sample_rate: 16_000, channels: 1, track_id: state.stream_id}
+
+        _ ->
+          input_track(state.binding, state.stream_id)
+      end
 
     resource = %{
       state.readiness_resource

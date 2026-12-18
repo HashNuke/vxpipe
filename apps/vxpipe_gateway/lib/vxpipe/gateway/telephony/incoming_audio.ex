@@ -20,7 +20,8 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
         {:ok, track}
 
       {source, source_rate, %{codec: :linear16, sample_rate: rate, channels: 1}}
-      when (source == :opus or (source == :pcmu and source_rate == 8_000)) and
+      when (source == :opus or (source == :linear16 and source_rate == 16_000) or
+              (source == :pcmu and source_rate == 8_000)) and
              is_integer(rate) and rate > 0 ->
         {:ok, %{track | codec: :linear16, sample_rate: rate}}
 
@@ -36,6 +37,9 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
       case {frame.codec, frame.sample_rate, target.codec, target.sample_rate} do
         {codec, rate, codec, rate} ->
           {:ok, :passthrough}
+
+        {:linear16, 16_000, :linear16, rate} ->
+          {:ok, {:wideband_pcm, rate}}
 
         {:opus, source, :linear16, rate} when rate in @opus_rates ->
           with {:ok, decoder} <- OpusDecoder.new(rate),
@@ -66,6 +70,16 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
       result ->
         result
     end
+  end
+
+  defp convert_frame(
+         %AudioFrame{codec: :linear16, sample_rate: 16000} = frame,
+         {:wideband_pcm, rate}
+       ) do
+    {payload, _} = PCMResampler.resample(frame.payload, frame.timestamp * 16, 16000, rate)
+
+    {:ok,
+     %{frame | sample_rate: rate, timestamp: div(frame.timestamp * rate, 16000), payload: payload}}
   end
 
   defp convert_frame(%AudioFrame{} = frame, :passthrough), do: {:ok, frame}

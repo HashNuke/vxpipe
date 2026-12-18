@@ -23,6 +23,8 @@ defmodule Vxpipe.CallEngine.ProbeCaptureLawsTest do
       expects: ProbePort.timing(:webrtc, :stt_accepted, 16000, 320) === {16000, 320}
     )
 
+    law(g722_inbound(), expects: ProbePort.timing(:sip, :caller_rtp, 16000, 160) === {8000, 160})
+    law(g722_outbound(), expects: ProbePort.timing(:sip, :egress_rtp, 16000, 320) === {8000, 320})
     law(pbx_egress(), expects: ProbePort.timing(:sip, :egress_pcm, 48000, 160) === {8000, 160})
     law(pbx_input(), expects: ProbePort.timing(:sip, :native_accepted, 16000, 40) === {2000, 40})
 

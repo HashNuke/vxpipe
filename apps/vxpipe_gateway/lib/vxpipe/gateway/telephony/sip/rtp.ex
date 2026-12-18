@@ -1,7 +1,8 @@
 defmodule Vxpipe.Gateway.Telephony.SIP.RTP do
-  @moduledoc "One negotiated PCMU stream with independent inbound and outbound RTP clocks."
+  @moduledoc "One negotiated audio stream with independent inbound and outbound RTP clocks."
 
   alias ExRTP.Packet
+  alias Vxpipe.Gateway.Telephony.SIP.SDP
   alias Vxpipe.CallEngine.Telephony.MediaPacket
   alias Vxpipe.Gateway.AudioQuality.Observer
 
@@ -14,10 +15,14 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTP do
 
     %{
       peer: peer,
+      codec: Map.get(peer, :codec, :pcmu),
+      receive_pts: Map.get(peer, :receive_pts, [SDP.payload(Map.get(peer, :codec, :pcmu))]),
+      pt: SDP.payload(Map.get(peer, :codec, :pcmu)),
       source: nil,
       sequence: nil,
       timestamp: nil,
       elapsed: 0,
+      speech?: false,
       digit: nil,
       tx: %{at: nil, ssrc: ssrc, sequence: sequence, timestamp: timestamp, packets: 0}
     }
@@ -30,6 +35,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTP do
 
     packet =
       Packet.new(audio,
+        payload_type: state.pt,
         ssrc: tx.ssrc,
         sequence_number: tx.sequence,
         timestamp: tx.timestamp,
@@ -57,8 +63,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTP do
     with {:ok, packet} <- Packet.decode(raw),
          true <- state.source in [nil, packet.ssrc] do
       # Comfort noise, telephone events and other payload types still
-      # consume sequence numbers. Only negotiated PCMU informs jitter.
-      timestamp = if packet.payload_type == 0, do: packet.timestamp
+      # consume sequence numbers. Only negotiated audio informs jitter.
+      timestamp =
+        if packet.payload_type in state.receive_pts and byte_size(packet.payload) == 160,
+          do: packet.timestamp
+
       Observer.packet(observer, packet.ssrc, packet.sequence_number, timestamp, arrival)
     end
   end
@@ -86,23 +95,25 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTP do
     if delta > 0 and delta < div(modulus, 2), do: {:ok, previous + delta}, else: :stale
   end
 
-  defp deliver(%Packet{payload_type: 0, payload: <<_::1280>> = audio} = packet, state, old) do
-    case advance(state.timestamp, packet.timestamp, @clock) do
+  defp deliver(%Packet{payload_type: pt, payload: <<_::1280>> = audio} = packet, state, old) do
+    codec = if pt == 9, do: :g722, else: :pcmu
+
+    case pt in state.receive_pts && advance(state.timestamp, packet.timestamp, @clock) do
       {:ok, timestamp} ->
         elapsed = state.elapsed + timestamp - (state.timestamp || timestamp)
 
         frame = %MediaPacket{
-          codec: :pcmu,
-          sample_rate: 8000,
+          codec: codec,
+          sample_rate: if(codec == :g722, do: 16_000, else: 8000),
           channels: 1,
           timestamp: div(elapsed, 8),
           sequence_number: state.sequence,
           payload: audio
         }
 
-        {:audio, frame, %{state | timestamp: timestamp, elapsed: elapsed}}
+        {:audio, frame, %{state | timestamp: timestamp, elapsed: elapsed, speech?: true}}
 
-      :stale ->
+      _ ->
         {:drop, old}
     end
   end
@@ -117,6 +128,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTP do
          _
        )
        when event < 16 and duration > 0 do
+    state = %{state | speech?: false}
+
     if state.digit == {ts, event} do
       {:drop, state}
     else

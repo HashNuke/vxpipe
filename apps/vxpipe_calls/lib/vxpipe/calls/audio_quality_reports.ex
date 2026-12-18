@@ -7,7 +7,7 @@ defmodule Vxpipe.Calls.AudioQualityReports do
   @stale_ms 5_000
   @enum_fields [:transport, :direction, :observation, :codec]
   @enum_values Map.new(
-                 ~w(sip webrtc websocket inbound outbound local remote pcmu opus)a,
+                 ~w(sip webrtc websocket inbound outbound local remote pcmu g722 opus)a,
                  &{Atom.to_string(&1), &1}
                )
 

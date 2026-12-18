@@ -649,6 +649,17 @@ if Code.ensure_loaded?(Vxpipe.Gateway.HTTP.PublicOrigin) do
     ]
 end
 
+config :vxpipe_gateway,
+       :sip_wideband,
+       for(
+         {provider, variable} <- [
+           asterisk: "VXPIPE_ASTERISK_G722",
+           telnyx: "VXPIPE_TELNYX_SIP_G722"
+         ],
+         System.get_env(variable) == "true",
+         do: provider
+       )
+
 if trunks = nonempty_env.("VXPIPE_SIP_TRUNKS") do
   case JSON.decode(trunks) do
     {:ok, entries} when is_list(entries) ->
