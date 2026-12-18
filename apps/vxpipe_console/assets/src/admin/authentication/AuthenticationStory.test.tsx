@@ -175,3 +175,50 @@ test.each([AuthenticationStory, NavigationJourney])("logout does not carry a dir
   fireEvent.click(screen.getByRole("button", { name: "Logout" }));
   expect(screen.getByLabelText("Password")).toBeEnabled();
 });
+
+describe.each([AuthenticationStory, NavigationJourney])("%s account", Host => {
+  test.each(["loading", "unavailable"] as const)("the %s account hides credentials", state => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    render(<Host initialPath="/account" state={state} />);
+    expect(screen.getByText(state === "loading" ? "Loading account…" : "Account unavailable")).toBeVisible();
+    expect(screen.queryByLabelText("Current password")).toBeNull();
+  });
+
+  test("a password change explains session revocation on the login page", async () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    render(<Host initialPath="/account" />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Change password" }));
+    for (const label of ["Current password", "New password", "Confirm password"]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: label === "Current password" ? "old example" : "another example passphrase" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/sessions were signed out/i)).toBeVisible();
+    expect(location.hash).toBe("#/auth/login");
+    expect(screen.getByLabelText("Password")).toHaveValue("");
+  });
+});
+
+test.each([AuthenticationStory, NavigationJourney])("a loading directory does not block account navigation", Host => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<Host initialPath={Host === AuthenticationStory ? "/users" : "/tenants"} state="loading" />);
+  if (Host === NavigationJourney) fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("link", { name: "Your account" }));
+  expect(screen.getByLabelText("Current password")).toBeVisible();
+});
+
+test("signing back in after a password change clears the old tenant selection", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<NavigationJourney initialPath="/t/acme_demo_000001/dashboard" />);
+  fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("link", { name: "Your account" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Change password" }));
+  for (const label of ["Current password", "New password", "Confirm password"]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: label === "Current password" ? "old example" : "another example passphrase" } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  fireEvent.change(await screen.findByLabelText("Email"), { target: { value: users[0].email } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "another example passphrase" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("heading", { name: "Tenants" })).toBeVisible();
+  expect(screen.queryByRole("navigation", { name: "Tenant" })).toBeNull();
+});

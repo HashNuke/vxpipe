@@ -1,3 +1,5 @@
+import { AccessStatus } from "./admin/authentication/AccessStatus";
+import { accountStatus, passwordChangedNotice } from "./admin/authentication/accountMessages";
 import { createCallLatencyLoader } from "./callLatencyApi";
 import { ApiKeysRoute } from "./admin/apiKeys/ApiKeysRoute";
 import { flowSearch } from "./admin/flowSearch";
@@ -424,15 +426,13 @@ function AccountRoute(props: AppProps) {
       session={session}
       sessionState={sessionState}
       path="/account"
-      statusLabel="Loading account…"
-      unavailableTitle="Account unavailable"
-      unavailableMessage="Your account could not be loaded. Try again shortly."
+      {...accountStatus}
     >
       {({ user, role }) => (
         <AccountPage
           key={user.id}
-          user={user}
-          role={role}
+          initialEmail={user.email}
+          role={{ name: role.name, kind: role.kind }}
           onSave={async (email, currentPassword, newPassword, confirmation) => {
             try {
               await api.updateAccount(email, currentPassword, newPassword, confirmation);
@@ -441,10 +441,7 @@ function AccountRoute(props: AppProps) {
                 // this one. Explain the sign-out and redirect to sign-in
                 // instead of leaving a dead session on the account page.
                 navigate("/auth/login", {
-                  state: {
-                    notice:
-                      "Password changed. Your sessions were signed out. Sign in again with your new password.",
-                  },
+                  state: { notice: passwordChangedNotice },
                 });
               }
               return {};
@@ -1070,12 +1067,9 @@ function AccessShell({
       {logoutError ? <div className="access-page"><FormMessage error>{logoutError}</FormMessage></div> : null}
       {session && sessionState === "ready" ? (
         children(session)
-      ) : sessionState === "unavailable" ? (
-        <main className="access-page">
-          <PageNotice kind="unavailable" title={unavailableTitle} message={unavailableMessage} />
-        </main>
       ) : (
-        <main className="access-page" role="status">{statusLabel}</main>
+        <AccessStatus unavailable={sessionState === "unavailable"} statusLabel={statusLabel}
+          unavailableTitle={unavailableTitle} unavailableMessage={unavailableMessage} />
       )}
     </AccessFrame>
   );
