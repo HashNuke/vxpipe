@@ -43,6 +43,11 @@ class LibraryTest(unittest.TestCase):
                     "tools/call", name="search_books", arguments={"query": query}
                 )["content"][0]["text"]
 
+            self.assertEqual(search("Emma by Jane Austen"), search("Emma"))
+            self.assertIn("C31", search("Emma BY Jane Austen"))
+            self.assertIn("No matches", search("Emma by Charles Dickens"))
+            self.assertIn("No matches", search("Jane Austen by Emma"))
+            self.assertNotIn("Emma", search("by"))
             self.assertIn("Bleak House", search("Dickens"))
             self.assertIn("Resurrection", search("Tolstoy"))
             self.assertIn("Middlemarch", search("Eliot"))

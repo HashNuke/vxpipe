@@ -35,11 +35,18 @@ mcp = FastMCP("Library", stateless_http=True, json_response=True, log_level="WAR
 def search_books(query: str) -> str:
     """Search by title, author or genre. Returns title, author, genre, availability and shelf."""
     terms = query.casefold().split()
-    matches = [
-        book
-        for book in BOOKS
-        if terms and all(word in book.casefold() for word in terms)
-    ]
+    title, _, author = " ".join(terms).rpartition(" by ")
+
+    def matches_book(book):
+        record = book.casefold()
+        if title and author:
+            name, writer, *_ = record.split(" | ")
+            return all(word in name for word in title.split()) and all(
+                word in writer for word in author.split()
+            )
+        return terms and all(word in record for word in terms)
+
+    matches = [book for book in BOOKS if matches_book(book)]
     return "\n".join(matches) or "No matches."
 
 

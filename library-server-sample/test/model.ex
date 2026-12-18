@@ -1,4 +1,7 @@
 defmodule Library.Model do
+  def book?(true, true), do: true
+  def book?(_, _), do: false
+
   def open?(true, true), do: true
   def open?(_, _), do: false
 
