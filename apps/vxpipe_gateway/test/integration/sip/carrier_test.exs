@@ -196,7 +196,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   # The only destination is the one dedicated inbound DID on this QA trunk.
   @tag :live_sip
   test "the QA trunk routes an outbound call back through its dedicated inbound DID" do
-    carrier(carrier_mode(:answer, System.get_env("VXPIPE_SIP_TEST_CODEC", "pcmu")))
+    carrier(carrier_mode(System.get_env("VXPIPE_SIP_TEST_CODEC", "pcmu")))
   end
 
   @tag :live_sip_cancel
@@ -206,17 +206,18 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
 
   @tag :live_sip_loss
   test "a registration expiry notification drains both active encrypted dialogs" do
+    carrier_mode("pcmu")
     carrier(:loss)
   end
 
-  defp carrier_mode(:answer, "g722") do
-    old = Application.get_env(:vxpipe_gateway, :sip_wideband, [])
-    Application.put_env(:vxpipe_gateway, :sip_wideband, [:telnyx])
+  # Byte-for-byte PCMU controls must not depend on the deployment preference.
+  defp carrier_mode(codec) when codec in ["g722", "pcmu"] do
+    old = Application.fetch_env!(:vxpipe_gateway, :sip_wideband)
+    enabled = if codec == "g722", do: [:telnyx], else: []
+    Application.put_env(:vxpipe_gateway, :sip_wideband, enabled)
     on_exit(fn -> Application.put_env(:vxpipe_gateway, :sip_wideband, old) end)
-    :wideband
+    if codec == "g722", do: :wideband, else: :answer
   end
-
-  defp carrier_mode(:answer, "pcmu"), do: :answer
 
   defp carrier(mode) do
     %{config: options, origin: origin, destination: destination, stop: stop} =
@@ -232,7 +233,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   test "loopback plays the replacement turn after interruption and releases both owners", %{
     tmp_dir: dir
   } do
-    loopback(dir, :answer)
+    loopback(dir, carrier_mode("pcmu"))
   end
 
   @tag :integration
@@ -244,13 +245,13 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
   @tag :integration
   @tag :tmp_dir
   test "loopback SIP owners require SRTP in both directions", %{tmp_dir: dir} do
-    loopback(dir, :answer, :srtp)
+    loopback(dir, carrier_mode("pcmu"), :srtp)
   end
 
   @tag :integration
   @tag :tmp_dir
   test "encrypted G722 dialog preserves upper-band audio both ways", %{tmp_dir: dir} do
-    loopback(dir, carrier_mode(:answer, "g722"), :srtp)
+    loopback(dir, carrier_mode("g722"), :srtp)
   end
 
   @tag :integration
@@ -262,7 +263,7 @@ defmodule Vxpipe.Gateway.Integration.SIP.CarrierTest do
     [a, b] = Vxpipe.Gateway.TestSIPCaller.ports(2)
     {caller, _} = local_trunk("caller", origin, a, b, :srtp)
     {receiver, _} = local_trunk("receiver", destination, b, a, :srtp)
-    :wideband = carrier_mode(:answer, "g722")
+    :wideband = carrier_mode("g722")
     check_call(caller, receiver, origin, destination, Path.join(dir, "first"), :rollback)
     stop_supervised!(TestSIPCall)
     check_call(caller, receiver, origin, destination, Path.join(dir, "second"), :answer)
