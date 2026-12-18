@@ -26,28 +26,57 @@ export function WaitSoundsPanel({ document, onChange, issues }: InspectorProps) 
     if (value === undefined) delete sounds[slot]; else sounds[slot] = value;
     onChange(setWaitSounds(document, Object.keys(sounds).length ? sounds : undefined));
   }
-  return <div className="space-y-3">
-    <p className="text-xs text-muted-foreground">Choose what callers hear while the call or a transfer is being prepared.</p>
-    {slots.map(([slot, label]) => <WaitSoundRow key={slot} slot={slot} label={label}
-      value={document.source.wait_sounds === null ? null : document.source.wait_sounds?.[slot]}
-      readOnly={document.readOnly} issues={issues} preview={preview} onChange={(value) => change(slot, value)}
-      onEdit={() => { preview.stop(); setEditing(slot); }} />)}
-    {editing && <WaitSoundUrlDialog label={slots.find(([slot]) => slot === editing)![1]} initial={document.source.wait_sounds?.[editing] ?? ""}
+  return <WaitSoundsPanelView readOnly={document.readOnly} issues={issues}
+    rows={slots.map(([slot, label]) => {
+      const value = document.source.wait_sounds === null ? null : document.source.wait_sounds?.[slot];
+      const ring = slot === "call_setup" || slot === "transfer_to_human";
+      return {
+        slot, label, value, ring,
+        active: preview.active === slot,
+        error: preview.error?.id === slot ? preview.error.message : undefined,
+        preview: { state: preview.state, progress: preview.progress, hasDuration: preview.hasDuration },
+        onChange: value => change(slot, value),
+        onEdit: () => { preview.stop(); setEditing(slot); },
+        onPreview: () => preview.toggle(slot, value ?? (ring ? builtIn.ring : builtIn.bossa)),
+      };
+    })}
+    dialog={editing && <WaitSoundUrlDialog label={slots.find(([slot]) => slot === editing)![1]} initial={document.source.wait_sounds?.[editing] ?? ""}
       validate={(url) => validateSource({ ...document.source, wait_sounds: { [editing]: url } }).find((issue) => issue.path[0] === "wait_sounds")?.reason}
       onCancel={() => setEditing(null)} onSave={(url) => { change(editing, url); setEditing(null); }} />}
+  />;
+}
+
+type SoundRow = {
+  slot: WaitSoundSlot;
+  label: string;
+  value: string | null | undefined;
+  ring: boolean;
+  active: boolean;
+  error?: string;
+  preview: React.ComponentProps<typeof WaitSoundPreviewButton>["preview"];
+  onChange: (value: null | undefined) => void;
+  onEdit: () => void;
+  onPreview: () => void;
+};
+
+export function WaitSoundsPanelView({ rows, readOnly, issues, dialog }: {
+  rows: SoundRow[];
+  readOnly: boolean;
+  issues?: SourceIssue[];
+  dialog?: React.ReactNode;
+}) {
+  return <div className="space-y-3">
+    <p className="text-xs text-muted-foreground">Choose what callers hear while the call or a transfer is being prepared.</p>
+    {rows.map(row => <WaitSoundRow key={row.slot} {...row} readOnly={readOnly} issues={issues} />)}
+    {dialog}
   </div>;
 }
 
-function WaitSoundRow({ slot, label, value, readOnly, issues, preview, onChange, onEdit }: {
-  slot: WaitSoundSlot; label: string; value: string | null | undefined; readOnly?: boolean; issues?: SourceIssue[];
-  preview: ReturnType<typeof useWaitSoundPreview>; onChange: (value: null | undefined) => void; onEdit: () => void;
-}) {
+function WaitSoundRow({ slot, label, value, ring, active, error, readOnly, issues, preview, onChange, onEdit, onPreview }:
+  SoundRow & { readOnly: boolean; issues?: SourceIssue[] }) {
   const id = useId();
   const { ref, errors } = useIssueField(["wait_sounds", slot], issues);
-  const ring = slot === "call_setup" || slot === "transfer_to_human";
   const mode = value === undefined ? "default" : value === null ? "silence" : "url";
-  const active = preview.active === slot;
-  const error = preview.error?.id === slot ? preview.error.message : undefined;
   return <div ref={ref} tabIndex={-1} data-field-path={JSON.stringify(["wait_sounds", slot])} className="grid grid-cols-[8.5rem_minmax(0,1fr)_2.25rem] items-center gap-x-2 gap-y-1 outline-none focus-visible:ring-2 focus-visible:ring-ring">
     <label htmlFor={id} className="text-sm font-medium leading-snug">{label}</label>
     <div className="flex min-w-0 items-center rounded-md border border-input bg-input/30" title={typeof value === "string" ? value : undefined}>
@@ -62,7 +91,7 @@ function WaitSoundRow({ slot, label, value, readOnly, issues, preview, onChange,
       {typeof value === "string" && <Button type="button" variant="ghost" size="icon-sm" disabled={readOnly} aria-label={`Edit ${label} audio URL`} title="Edit audio URL" onClick={onEdit}><Pencil className="size-3.5" /></Button>}
     </div>
     <WaitSoundPreviewButton label={label} silent={value === null} disabled={value === null || value === ""} active={active} preview={preview}
-      onClick={() => preview.toggle(slot, value ?? (ring ? builtIn.ring : builtIn.bossa))} />
+      onClick={onPreview} />
     {(errors.length > 0 || error) && <div id={`${id}-error`} className="col-span-3 text-xs text-destructive" role="alert">{errors.map((issue, index) => <p key={index}>{issue.reason}</p>)}{error && <p>{error}</p>}</div>}
   </div>;
 }

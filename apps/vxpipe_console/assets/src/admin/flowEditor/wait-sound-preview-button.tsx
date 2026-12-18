@@ -4,7 +4,7 @@ import type { useWaitSoundPreview } from "./wait-sound-preview";
 
 export function WaitSoundPreviewButton({ label, silent, disabled, active, preview, onClick }: {
   label: string; silent: boolean; disabled: boolean; active: boolean;
-  preview: ReturnType<typeof useWaitSoundPreview>; onClick: () => void;
+  preview: Pick<ReturnType<typeof useWaitSoundPreview>, "state" | "progress" | "hasDuration">; onClick: () => void;
 }) {
   const state = active ? preview.state : "idle";
   const playing = state === "playing";
