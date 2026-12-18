@@ -5,6 +5,7 @@ import base64
 import re
 import secrets
 import socket
+from collections import deque
 
 import av
 import pylibsrtp
@@ -16,6 +17,7 @@ from aiortc.utils import uint16_gt
 
 from .media import tick
 from .network import Link
+from .recovery import bridge
 
 
 def clock():
@@ -118,6 +120,11 @@ class Media:
         self.audio, self.control = bind_pair(owner.cfg.bind)
         self.stats = StreamStatistics(8000)
         self.packets = {}
+        self.conceal = getattr(owner.cfg, "conceal", False)
+        self.positions = {}
+        self.non_voice = deque(maxlen=12)
+        self.previous = None
+        self.concealed = 0
         self.first = asyncio.Event()
         self.remote_ssrc = None
         self.telephone_events = False
@@ -133,6 +140,7 @@ class Media:
 
     def playback_report(self):
         return {
+            "concealed_ms": 20 * self.concealed,
             "empty_ms": 20 * self.empty_slots,
             "late": self.late,
             "overflow_discarded": self.discarded,
@@ -242,6 +250,7 @@ class Media:
             if previous is not None and uint16_gt(previous, packet.sequence_number):
                 self.reordered += 1
             if packet.payload_type != 0 or len(packet.payload) != 160:
+                self.non_voice.append(packet.sequence_number)
                 continue
             self.owner.received += 1
             # Signed modular transit deltas in the 8 kHz RTP clock (RFC 3550).
@@ -278,8 +287,15 @@ class Media:
                 self.discarded += len(self.packets)
                 self.owner.drops += len(self.packets)
                 self.packets.clear()
+                self.positions.clear()
+                self.previous = None
                 self.next = packet.timestamp
                 self.owner.emit("receiver_overflow", self.owner.drops)
+            if self.conceal:
+                self.positions[packet.timestamp] = (
+                    packet.sequence_number,
+                    packet.marker,
+                )
             self.packets[packet.timestamp] = packet.payload
             self.max_depth = max(self.max_depth, len(self.packets))
 
@@ -300,6 +316,33 @@ class Media:
             data = self.sender.protect_rtcp(bytes(RtcpRrPacket(self.ssrc, [report])))
             await asyncio.get_running_loop().sock_sendall(self.control, data)
 
+    def recover(self, frame, position):
+        previous, self.previous = self.previous, None
+        if position is not None:
+            self.previous = (position[0], frame.to_ndarray().ravel())
+            return frame
+        if previous is None or self.next not in self.positions:
+            return frame
+        seq, marker = self.positions[self.next]
+        if (
+            marker
+            or (seq - previous[0]) % 65536 != 2
+            or (seq - 1) % 65536 in self.non_voice
+        ):
+            return frame
+        following = PcmuDecoder().decode(JitterFrame(self.packets[self.next], 0))[0]
+        pcm = bridge(previous[1], following.to_ndarray().ravel())
+        if pcm is None:
+            return frame
+        replacement = av.AudioFrame.from_ndarray(
+            pcm[None, :], format="s16", layout="mono"
+        )
+        replacement.sample_rate = frame.sample_rate
+        replacement.pts = frame.pts
+        replacement.time_base = frame.time_base
+        self.concealed += 1
+        return replacement
+
     async def playout(self):
         decoder = PcmuDecoder()
         resampler = av.AudioResampler(
@@ -315,6 +358,7 @@ class Media:
             self.max_late_ms = max(self.max_late_ms, late_ms)
             if late_ms >= 20:
                 self.missed += 1
+            position = self.positions.pop(self.next, None)
             data = self.packets.pop(self.next, None)
             self.next = (self.next + 160) & 0xFFFFFFFF
             if data is None:
@@ -327,6 +371,8 @@ class Media:
             for frame in decoder.decode(JitterFrame(data or b"\xff" * 160, index)):
                 if tap := getattr(self.owner, "tap", None):
                     tap("sip_buffered", frame.to_ndarray().tobytes(), 8000)
+                if self.conceal:
+                    frame = self.recover(frame, position)
                 for mono in resampler.resample(frame):
                     if self.owner.output.full():
                         self.listener_discarded += 1
@@ -339,6 +385,9 @@ class Media:
             index += 160
 
     def close(self):
+        self.previous = None
+        self.positions.clear()
+        self.packets.clear()
         for link in self.links.values():
             link.close()
         self.audio.close()
