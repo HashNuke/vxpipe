@@ -34,7 +34,7 @@ function fixture(configured: boolean) {
 }
 
 const meta = {
-  title: "Vxpipe/Console/Flow editor/components/Data request",
+  title: "Vxpipe/Console/Flow Editor/components/Data request",
   component: page.component,
   decorators: page.decorators,
   parameters: page.parameters,

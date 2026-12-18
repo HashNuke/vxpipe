@@ -33,7 +33,7 @@ const header = {
   onShowIssues: () => {},
 };
 const meta = {
-  title: "Vxpipe/Console/Flow editor/components/Canvas controls",
+  title: "Vxpipe/Console/Flow Editor/components/Canvas controls",
   parameters: { layout: "fullscreen" },
 } satisfies Meta;
 export default meta;

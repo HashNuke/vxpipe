@@ -21,7 +21,7 @@ function ErrorPresentationStory({ theme, initial, result }: Props) {
 }
 
 const meta = {
-  title: "Vxpipe/Console/Flow editor/components/Error presentation",
+  title: "Vxpipe/Console/Flow Editor/components/Error presentation",
   component: ErrorPresentationStory,
   parameters: editor.parameters,
   decorators: editor.decorators,

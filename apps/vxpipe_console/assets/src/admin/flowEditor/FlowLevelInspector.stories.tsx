@@ -42,7 +42,7 @@ function CallSettingsStory({ theme, initial = editorFixture, initialTab = "conne
     <FlowLevelInspector document={document} onChange={onChange} issues={validateSource(document.source)} catalog={modelCatalogFixture} lookups={{ asteriskAccounts: [], phoneNumbers, telephonyServices: noPhoneServices ? [] : [storyTelnyx] }} tab={tab} onTabChange={onTabChange} />
   </div></main></EditorTheme>;
 }
-const meta = { decorators: [withStoryVoiceCatalog], title: "Vxpipe/Console/Flow editor/components/Call settings inspector", component: CallSettingsStory, parameters: { layout: "fullscreen" }, args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } } } satisfies Meta<typeof CallSettingsStory>;
+const meta = { decorators: [withStoryVoiceCatalog], title: "Vxpipe/Console/Flow Editor/components/Call settings inspector", component: CallSettingsStory, parameters: { layout: "fullscreen" }, args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } } } satisfies Meta<typeof CallSettingsStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
