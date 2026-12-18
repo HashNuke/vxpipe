@@ -187,11 +187,7 @@ defmodule Vxpipe.Console.RoutePermission do
   def for_request("POST", ["admin", "api", "onboarding", "demo-tenant"]),
     do: {:installation, "tenants.write"}
 
-  def for_request("POST", ["api", "onboarding", "demo-tenant", action])
-      when action in ["samples", "complete"],
-      do: {:installation, "tenants.write"}
-
-  def for_request("POST", ["admin", "api", "onboarding", "demo-tenant", "samples"]),
+  def for_request("POST", ["api", "onboarding", "demo-tenant", "complete"]),
     do: {:installation, "tenants.write"}
 
   def for_request("GET", ["admin", "api", "platform", "services"]),

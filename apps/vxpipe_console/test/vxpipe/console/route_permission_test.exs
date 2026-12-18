@@ -85,6 +85,11 @@ defmodule Vxpipe.Console.RoutePermissionTest do
   end
 
   test "does not grant unknown or sample routes by a prefix" do
+    for prefix <- [["api"], ["admin", "api"]] do
+      path = prefix ++ ["onboarding", "demo-tenant", "samples"]
+      assert RoutePermission.for_request("POST", path) == :unknown
+    end
+
     assert RoutePermission.for_request("POST", ["admin", "api", "users", "guess"]) == :unknown
 
     # The configured sample workflow checks the actual actor's call and flow authority.
