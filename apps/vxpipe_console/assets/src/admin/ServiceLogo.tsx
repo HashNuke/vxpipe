@@ -1,4 +1,4 @@
-import { Plug } from "lucide-react";
+import { ConnectionIcon } from "./ConnectionIcon";
 import { useState } from "react";
 
 import sonioxIcon from "./assets/icons/soniox.png";
@@ -76,7 +76,7 @@ export function ServiceLogo({
           src={favicon}
         />
       ) : (
-        <Plug aria-hidden="true" size={20} strokeWidth={1.5} />
+        <ConnectionIcon size={20} />
       )}
     </span>
   );
