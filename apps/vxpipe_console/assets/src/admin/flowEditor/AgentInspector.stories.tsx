@@ -1,3 +1,4 @@
+import { withStoryVoiceCatalog } from "./withStoryVoiceCatalog";
 import { toolCatalogFixture } from "./toolCatalogFixture";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -50,6 +51,7 @@ delete emptyVariables.source.call_variables;
 const intake = emptyVariables.source.participants.intake;
 if (intake?.type === "agent") delete intake.variable_permissions;
 const meta = {
+  decorators: [withStoryVoiceCatalog],
   title: "Vxpipe/Console/Flow editor/components/Agent inspector",
   component: AgentInspectorStory,
   parameters: { layout: "fullscreen" },

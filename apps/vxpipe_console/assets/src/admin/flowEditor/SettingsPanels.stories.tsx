@@ -1,8 +1,7 @@
+import { withStoryVoiceCatalog } from "./withStoryVoiceCatalog";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
-import { VoiceCatalogContext } from "../voiceCatalog";
-import { storyVoiceCatalog } from "../voiceCatalogFixtures";
 import { EditorTheme } from "./EditorTheme";
 import { InspectorShell } from "./inspector-primitives";
 import { EntryHandlerField } from "./entry-handler-field";
@@ -32,6 +31,7 @@ function SettingsPanelStory({ panel, theme, initial = editorFixture, catalog = m
   </div></main></EditorTheme>;
 }
 const meta = {
+  decorators: [withStoryVoiceCatalog],
   title: "Vxpipe/Console/Flow editor/components/Call settings panels",
   component: SettingsPanelStory,
   parameters: { layout: "fullscreen" },
@@ -93,7 +93,6 @@ export const StructuredOptionsFixture: Story = { args: { panel: "defaults", init
 
 
 export const ZenMux: Story = {
-  decorators: [(Story) => <VoiceCatalogContext value={storyVoiceCatalog}><Story /></VoiceCatalogContext>],
   args: {
     panel: "defaults",
     initial: { ...editorFixture, source: { ...editorFixture.source, conversation_languages: ["es-MX", "en-US"],
