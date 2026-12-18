@@ -106,3 +106,38 @@ test.each(["/roles", "/roles/new", "/users/new", `/roles/${roles[2].id}`, `/user
     expect(screen.queryByRole("textbox")).toBeNull();
   },
 );
+
+test.each(["loading", "unavailable"] as const)("the %s role directory hides role actions", state => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<AuthenticationStory initialPath="/roles" state={state} />);
+  expect(screen.getByText(state === "loading" ? "Loading roles…" : "Roles unavailable")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Create role" })).toBeNull();
+});
+
+test("role links and page totals keep the selected actor and theme", () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<AuthenticationStory initialPath="/roles" actor="admin" theme="light" />);
+  expect(screen.getByRole("navigation", { name: "Role pagination" })).toHaveTextContent(`${roles.length} roles · Page 1 of 1`);
+  const link = screen.getByRole("link", { name: /Tenant Manager/ });
+  expect(link.getAttribute("href")).toContain(`args=actor:admin;theme:light#/roles/${roles[2].id}`);
+  fireEvent.click(link);
+  expect(screen.getByRole("heading", { name: "Tenant Manager" })).toBeVisible();
+});
+
+test("the management journey resolves a paginated roles hash", () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  history.replaceState({}, "", "#/roles?page=2");
+  render(<AuthenticationStory />);
+  expect(screen.getByRole("navigation", { name: "Role pagination" })).toHaveTextContent("Page 1 of 1");
+});
+
+test("browser Back and Forward restore a standalone role directory and editor", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<AuthenticationStory initialPath="/roles" followLocation={false} />);
+  fireEvent.click(screen.getByRole("link", { name: /Tenant Manager/ }));
+  expect(screen.getByRole("heading", { name: "Tenant Manager" })).toBeVisible();
+  history.back();
+  expect(await screen.findByRole("heading", { name: "Roles" })).toBeVisible();
+  history.forward();
+  expect(await screen.findByRole("heading", { name: "Tenant Manager" })).toBeVisible();
+});

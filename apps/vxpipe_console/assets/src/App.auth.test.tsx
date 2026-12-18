@@ -816,3 +816,13 @@ test("role directory pages explicitly and only fetches counts for the visible pa
   expect(window.location.search).toBe("?page=2");
   expect(screen.queryByText("Users: 7")).not.toBeInTheDocument();
 });
+
+test("the role directory distinguishes missing counts from zero users", async () => {
+  window.history.replaceState({}, "", "/roles");
+  const fetcher = sessionFetch();
+  render(<App csrfToken="fixture" fetchImpl={(input, init) =>
+    String(input) === "/api/roles/role-member" ? response({}, 503) : fetcher(input, init)
+  } />);
+  expect(await screen.findByText("Users: see details")).toBeVisible();
+  expect(screen.getAllByText("Users: 0")).toHaveLength(2);
+});
