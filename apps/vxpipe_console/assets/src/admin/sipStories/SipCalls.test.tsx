@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { SipReview } from "./SipReview";
-import { CallDirectory } from "./SipProduction.stories";
+import { CallDirectory } from "./SipCalls.stories";
 
 afterEach(() => {
   cleanup();
@@ -19,7 +19,7 @@ test.each(["calls", "directory"])("%s opens SIP details and returns to a filtere
   expect(links[0]).toHaveAttribute("target", "_blank");
   const url = new URL(links[0].getAttribute("href")!, location.href);
   expect(url.searchParams.get("id")).toBe(scenario === "calls"
-    ? "vxpipe-console-asterisk-sip--calls" : "vxpipe-console-sip-examples--call-directory");
+    ? "vxpipe-console-calls-sip-calls--calls" : "vxpipe-console-calls-sip-calls--call-directory");
   list.unmount();
   history.replaceState({}, "", url.hash);
   const detail = render(story);
