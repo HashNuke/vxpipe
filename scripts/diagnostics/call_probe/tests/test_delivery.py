@@ -196,3 +196,73 @@ def test_direct_comparison_requires_known_consistent_epochs(epoch, expected):
     }
     result = capture.analyze(data)["reply"]
     assert result["end_to_end"]["status"] == expected
+
+
+@pytest.mark.asyncio
+async def test_playback_report_separates_clock_stall_from_listener_overflow(
+    monkeypatch,
+):
+    import asyncio
+    from types import SimpleNamespace
+
+    from call_probe import sip_media
+
+    monkeypatch.setattr(sip_media, "bind_pair", lambda _: (None, None))
+    peer = SimpleNamespace(
+        cfg=SimpleNamespace(bind=None),
+        played=0,
+        emit=lambda *_: None,
+        output=asyncio.Queue(1),
+    )
+    media = sip_media.Media(peer)
+    media.packets = {k * 160: b"\x80" * 160 for k in (0, 1, 3, 4)}
+    media.first.set()
+    media.next = 0
+    now = iter([20.0, 20.06, 20.06, 20.114, 20.134, 20.154])
+    monkeypatch.setattr(sip_media, "clock", lambda: next(now))
+
+    async def tick(deadline):
+        if media.next == 800:
+            raise StopAsyncIteration
+        return deadline + 0.02 if media.next != 320 else 20.134
+
+    monkeypatch.setattr(sip_media, "tick", tick)
+    with pytest.raises(StopAsyncIteration):
+        await media.playout()
+    stats = media.playback_report()
+    assert stats["empty_ms"] == 20
+    assert stats["missed_deadlines"] == 2
+    assert stats["max_late_ms"] == 34
+    assert stats["listener_discarded"] == 3
+    assert stats["listener_high_water"] == 1
+
+
+@pytest.mark.asyncio
+async def test_jitter_uses_wrapping_rtp_time(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from aiortc.rtp import RtpPacket
+
+    from call_probe import sip_media
+
+    monkeypatch.setattr(sip_media, "bind_pair", lambda _: (None, None))
+    peer = SimpleNamespace(cfg=SimpleNamespace(bind=None), received=0)
+    media = sip_media.Media(peer)
+    media.receiver = SimpleNamespace(unprotect=lambda wire: wire)
+    arrivals = iter([10.0, 10.02, 10.04])
+    monkeypatch.setattr(sip_media, "clock", lambda: next(arrivals))
+    indexes = iter(range(3))
+
+    async def read(*_):
+        i = next(indexes, None)
+        if i is None:
+            raise StopAsyncIteration
+        return RtpPacket(
+            sequence_number=i, timestamp=(i * 160 - 160) % 2**32, payload=b"\x80" * 160
+        ).serialize()
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "sock_recv", read)
+    with pytest.raises(StopAsyncIteration):
+        await media.receive()
+    assert media.playback_report()["jitter_ms"] == 0

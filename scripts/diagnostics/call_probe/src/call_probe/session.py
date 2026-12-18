@@ -286,6 +286,8 @@ class Session:
                     for k in ("received", "played", "drops")
                 }
                 media = getattr(self.peer, "media", None)
+                if playback := getattr(media, "playback_report", None):
+                    report["receiver"]["playback"] = playback()
                 if links := getattr(media, "links", None):
                     report["receiver"]["network"] = {
                         lane: link.report() for lane, link in links.items()
