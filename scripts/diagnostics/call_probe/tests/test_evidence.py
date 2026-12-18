@@ -306,3 +306,113 @@ def test_only_current_segment_can_measure_overlap_after_exclusion(
         assert result["issues"] == []
     else:
         assert "similarity" not in result
+
+
+def test_sip_gap_measures_one_contiguous_run_without_splicing_or_passing():
+    samples = np.random.default_rng(42).integers(-3000, 3000, 16000, dtype=np.int16)
+    packets = [
+        packet(samples[i * 320 : (i + 1) * 320])
+        | {
+            "samples": 320,
+            "timestamp": i * 160,
+            "clock_rate": 8000,
+            "sequence": i,
+            "at_us": i * 20000,
+        }
+        for i in range(50)
+        if i not in (15, 16, 17)
+    ]
+    evidence = Evidence(sip=True)
+    evidence.enable(True)
+    evidence.add("sent", samples.tobytes(), 16000)
+    stage = {"stage": "stt_accepted", "coverage": "observed", "windows": packets}
+    capture = {"recording": True, "stages": [stage]}
+    result = evidence.analyze({"recording": True, "evidence": capture})
+    assert result["stages"]["stt_accepted"]["discontinuities"] == 1
+    assert result["stages"]["stt_accepted"]["retained_frames"] == 32
+    assert result["stages"]["stt_accepted"]["coverage"] == "partial"
+    assert result["clips"]["stt_accepted"]["duration_ms"] == 640
+    match = result["caller"]["end_to_end"]
+    assert match["status"] == "inconclusive"
+    assert match["overlap"]["source_start_ms"] == pytest.approx(360, abs=1)
+    assert match["similarity"] > 0.99
+    assert match["issues"] == []
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"clock_rate": None},
+        {"rate": "16000"},
+        {"codec": None},
+        {"sequence": "bad"},
+        {"epoch": []},
+        {"rate": 2**40},
+        {"at_us": None},
+        {"samples": 319, "clock_rate": 8000},
+        {"sequence": None},
+    ],
+)
+def test_bad_stream_metadata_does_not_break_other_stages(bad):
+    evidence = Evidence(sip=True)
+    evidence.enable(True)
+    frame = packet(bytes(640)) | {"samples": 320, "timestamp": 0, "sequence": 0}
+    stages = [
+        {
+            "stage": "stt_accepted",
+            "coverage": "observed",
+            "windows": [frame, frame | bad, frame | bad],
+        },
+        {"stage": "provider_reply", "coverage": "observed", "windows": [frame]},
+    ]
+    report = evidence.analyze(
+        {"recording": True, "evidence": {"recording": True, "stages": stages}}
+    )
+    assert report["clips"]["provider_reply"]["duration_ms"] == 20
+    assert "stt_accepted" not in report["clips"]
+
+
+def test_corrupt_encoded_frame_does_not_invent_an_epoch_change():
+    evidence = Evidence(sip=True)
+    evidence.enable(True)
+    stage = {
+        "stage": "stt_accepted",
+        "coverage": "observed",
+        "windows": [packet(bytes(640)) | {"data_b64": "!"}],
+    }
+    result = evidence.analyze(
+        {"recording": True, "evidence": {"recording": True, "stages": [stage]}}
+    )
+    assert result["caller"].get("reason") != "mixed_epochs"
+    assert result["stages"]["stt_accepted"]["epochs"] == 1
+    assert "stt_accepted" in result["caller"]["missing"]
+
+
+def test_equal_length_runs_retain_the_earliest_audio():
+    evidence = Evidence(sip=True)
+    evidence.enable(True)
+    frame = packet(bytes(640)) | {"samples": 320}
+    stage = {
+        "stage": "stt_accepted",
+        "coverage": "observed",
+        "windows": [frame | {"sequence": i, "at_us": i * 20000} for i in (0, 1, 3, 4)],
+    }
+    result = evidence.analyze(
+        {"recording": True, "evidence": {"recording": True, "stages": [stage]}}
+    )
+    assert result["stages"]["stt_accepted"]["first_us"] == 0
+    assert result["stages"]["stt_accepted"]["retained_frames"] == 2
+
+
+def test_malformed_native_stage_does_not_switch_to_parallel_transcription():
+    evidence = Evidence(sip=True)
+    evidence.enable(True)
+    stage = {
+        "stage": "native_accepted",
+        "coverage": "observed",
+        "windows": [packet(bytes(640)) | {"data_b64": "!"}],
+    }
+    result = evidence.analyze(
+        {"recording": True, "evidence": {"recording": True, "stages": [stage]}}
+    )
+    assert "native_accepted" in result["caller"]["missing"]
