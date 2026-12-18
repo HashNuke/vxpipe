@@ -222,3 +222,29 @@ def test_witness_advertises_only_the_offered_event_intersection():
     assert "a=fmtp:101 1,3,4,5" in offer(
         cfg.bind, 30002, bytes(30), "pcmu", result.event, result.digits
     )
+
+
+async def test_keypad_slots_do_not_advance_the_g722_predictor(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+
+    from call_probe import sip_media
+
+    monkeypatch.setattr(sip_media, "bind_pair", lambda _: (None, None))
+    encoder = Mock()
+    encoder.encode.return_value = ([bytes(160)], 0)
+    monkeypatch.setattr(sip_media, "G722Encoder", lambda: encoder)
+    mic = SimpleNamespace(recv=AsyncMock(side_effect=range(9)))
+    media = sip_media.Media(SimpleNamespace(cfg=fixture(Path("/test")), mic=mic))
+    media.speech = (9,)
+    media.sender = SimpleNamespace(protect=lambda packet: packet)
+    media.telephone_events = True
+    sent = []
+    media.links["caller"] = SimpleNamespace(submit=sent.append)
+    media.accept_transfer()
+    with pytest.raises(StopAsyncIteration):
+        await media.send()
+    packets = [sip_media.RtpPacket.parse(data) for data in sent]
+    assert [p.payload_type for p in packets] == [101] * 8 + [9]
+    encoder.encode.assert_called_once_with(8)
+    assert packets[-1].timestamp == (packets[0].timestamp + 8 * 160) % (1 << 32)
