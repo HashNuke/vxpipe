@@ -1,3 +1,4 @@
+import { TenantFormLoading } from "./NavigationStatus";
 import { TenantFormError } from "./TenantFormError";
 import { TenantWebhookKeys } from "./TenantWebhookKeys";
 import { useEffect, useState } from "react";
@@ -100,11 +101,11 @@ export function TenantEditPage() {
     return () => controller.abort();
   }, [api, tenantKey, session, sessionUnavailable, authorized, fail]);
 
-  if (!session && !sessionUnavailable) return <main><p role="status">Loading tenant…</p></main>;
+  if (!session && !sessionUnavailable) return <TenantFormLoading resource="tenant" />;
   const back = <Link to={data.directoryPath}>Back to tenants</Link>;
   if (!session || !authorized) return <TenantFormError reason="editing" back={back} />;
   if (status !== "loading") return <TenantFormError reason={status} back={back} />;
-  if (!detail) return <main><p role="status">Loading tenant…</p></main>;
+  if (!detail) return <TenantFormLoading resource="tenant" />;
   return <TenantEditForm key={tenantKey} webhookKeys={<TenantWebhookKeys api={api} tenantKey={tenantKey} />} tenantKey={tenantKey} initialName={detail.name} initialTimezone={detail.timezone}
     onCancel={() => void navigate(data.directoryPath)}
     onSave={async (input) => {
