@@ -159,7 +159,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   if (path.endsWith("/editor") && tenant && tenantAccess(role, user, tenant, "flows") !== "none") return <NavigationEditor readOnly={tenantAccess(role, user, tenant, "flows") !== "write"} theme={theme} backPath={`/t/${tenant.key}/flows`} onNavigate={navigate} />;
   if (/\/calls\/[^/]+$/.test(path)) return <CallDetailsStory scenario={tenant && tenantAccess(role, user, tenant, "calls") !== "none" ? "ended" : "unavailable"} theme={theme} />;
   if (/^\/platform\/services(?:\/|$)/.test(path) && !navigationItems(role, user).platform.some(item => item.href === "/platform/services")) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
-  if (/^\/platform\/services(?:\/|$)/.test(path)) return shell(<NavigationServices tenant={tenants[0]} platform canManagePlatform={canWritePlatformServices(role)} readOnly={!canWritePlatformServices(role)} onNavigate={navigate} />);
+  if (/^\/platform\/services(?:\/|$)/.test(path)) return shell(<NavigationServices key={path} category={path.split("/")[3]} tenant={tenants[0]} platform readOnly={!canWritePlatformServices(role)} onNavigate={navigate} />);
   if (path === "/getting-started" && !canCreateTenants(role)) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow platform sample setup.")}</main>);
   if (path === "/api-keys" || path === "/api-keys/new") {
     const permitted = navigationItems(role, user).platform.some(item => item.href === "/api-keys");
@@ -228,9 +228,9 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
     />);
   }
   if (!["samples", "legacy-services"].includes(leaf) && !nav.some(item => item.href === path || (leaf === "services" && path.startsWith(`${item.href}/`)))) return shell(<main>{context}{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action for this tenant.")}</main>);
-  if (leaf === "services") return shell(<main><NavigationServices key={tenant.key} tenant={tenant} canManagePlatform={canWritePlatformServices(role)} canReadKeys={tenantAccess(role, user, tenant, "tenant_api_keys") !== "none"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} onNavigate={navigate} /></main>);
+  if (leaf === "services") return shell(<NavigationServices key={path} category={path.split("/")[4]} tenant={tenant} canEditCredentials={tenantAccess(role, user, tenant, "tenant_api_keys") === "write"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} onNavigate={navigate} />);
   if ((leaf === "legacy-services" && tenantAccess(role, user, tenant, "tenant_services") === "none") || (leaf === "samples" && (!canCreateTenants(role) || tenantAccess(role, user, tenant, "flows") !== "write"))) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
-  if (["samples", "legacy-services"].includes(leaf)) return shell(<>{leaf === "samples" ? context : null}<NavigationAuxiliary canReadKeys={tenantAccess(role, user, tenant, "tenant_api_keys") !== "none"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} key={`${tenant.key}-${leaf}`} page={leaf} tenant={tenant} onNavigate={navigate} /></>);
+  if (["samples", "legacy-services"].includes(leaf)) return shell(<>{leaf === "samples" ? context : null}<NavigationAuxiliary readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} key={`${tenant.key}-${leaf}`} page={leaf} tenant={tenant} onNavigate={navigate} /></>);
   if (leaf === "flows") return shell(
     <AdminLayoutContext value>
       <TenantFlowsStory

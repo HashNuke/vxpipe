@@ -4,7 +4,7 @@ import { TenantServicesStory } from "../TenantServicesStory";
 import { SampleRecipesPage } from "../SampleRecipesPage";
 import type { SetupProviderId, SetupTenant } from "../setupCatalog";
 import type { SampleRecipe } from "../sampleRecipes";
-export function NavigationAuxiliary({ page, tenant, onNavigate, readOnly = false }: { canReadKeys?: boolean; readOnly?: boolean; page: string; tenant: SetupTenant; onNavigate: (path: string) => void }) {
+export function NavigationAuxiliary({ page, tenant, onNavigate, readOnly = false }: { readOnly?: boolean; page: string; tenant: SetupTenant; onNavigate: (path: string) => void }) {
   const [provider, setProvider] = useState<SetupProviderId>("google");
   const [installed, setInstalled] = useState<SampleRecipe["id"][]>([]);
   return <AdminLayoutContext.Provider value={true}>
