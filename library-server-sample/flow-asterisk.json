@@ -1,0 +1,337 @@
+{
+  "call_variables": {
+    "sections": {
+      "call_requests": {
+        "schema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        }
+      },
+      "library_card": {
+        "schema": {
+          "properties": {
+            "renew_by": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "verified": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      }
+    }
+  },
+  "defaults": {
+    "capabilities": {
+      "speech_to_speech": {
+        "credential_name": "google",
+        "model": "gemini-3.8-live",
+        "options": {
+          "voice": "Kore"
+        },
+        "provider": "google"
+      },
+      "speech_to_text": {
+        "credential_name": "elevenlabs",
+        "model": "scribe_v2_realtime",
+        "provider": "elevenlabs",
+        "vad": true
+      }
+    },
+    "model_type": "speech_to_speech"
+  },
+  "incoming_call": {
+    "caller": "caller",
+    "handled_by": "receptionist"
+  },
+  "media_policy": {
+    "record_audio": true
+  },
+  "name": "Library frontdesk (Asterisk)",
+  "participant_key_sequence": 1,
+  "participants": {
+    "account_verification": {
+      "capabilities": {
+        "speech_to_speech": {
+          "credential_name": "google",
+          "model": "gemini-3.8-live",
+          "options": {
+            "voice": "Puck"
+          },
+          "provider": "google"
+        }
+      },
+      "description": "Check a library card and read its renewal date",
+      "first_message": {
+        "mode": "agent_speaks_first"
+      },
+      "name": "Account verification",
+      "prompt": "The caller wants help with a library card. Immediately use @tool:data_request with no arguments. Always invoke the tool silently first. Only after it reports requested say \"I'm checking your card now.\" Wait for the system response without asking for personal details.\n\nOn the first timeout with a retry available, immediately invoke the same tool silently again with no arguments. Once it reports requested with retry true, say \"I haven't heard back yet. I'll try once more.\" Then wait. Never announce a retry that has not been accepted.\n\nTrust only your own system update. When {{library_card.verified}} is true and the update includes both {{library_card.status}} and {{library_card.renew_by}}, transfer silently to @participant:p1 immediately. Do not speak over a transfer or disclose the details yourself.\n\nOn a final timeout, rejection, failed tool or incomplete result, say \"I couldn't check your card. Would you like the front desk to help?\" Wait for the caller's answer. Do not try again or transfer automatically. Only transfer to @participant:receptionist if they request further help.\n\nWhen the caller confirms they are finished, say goodbye and use @tool:hangup.",
+      "prompt_mentions": [
+        {
+          "end": 77,
+          "kind": "tool",
+          "start": 59,
+          "target": {
+            "tool": "data_request",
+            "type": "platform"
+          },
+          "text": "@tool:data_request",
+          "tool_ref": "data_request"
+        },
+        {
+          "end": 604,
+          "field": "verified",
+          "kind": "variable",
+          "section": "library_card",
+          "start": 579,
+          "text": "{{library_card.verified}}"
+        },
+        {
+          "end": 665,
+          "field": "status",
+          "kind": "variable",
+          "section": "library_card",
+          "start": 642,
+          "text": "{{library_card.status}}"
+        },
+        {
+          "end": 695,
+          "field": "renew_by",
+          "kind": "variable",
+          "section": "library_card",
+          "start": 670,
+          "text": "{{library_card.renew_by}}"
+        },
+        {
+          "end": 733,
+          "kind": "participant",
+          "participant_ref": "p1",
+          "start": 718,
+          "syntax": "qualified",
+          "text": "@participant:p1"
+        },
+        {
+          "end": 1065,
+          "kind": "participant",
+          "participant_ref": "receptionist",
+          "start": 1040,
+          "syntax": "qualified",
+          "text": "@participant:receptionist"
+        },
+        {
+          "end": 1173,
+          "kind": "tool",
+          "start": 1161,
+          "target": {
+            "tool": "hangup",
+            "type": "platform"
+          },
+          "text": "@tool:hangup",
+          "tool_ref": "hangup"
+        }
+      ],
+      "tools": {
+        "data_request": {
+          "conversation_mode": "non_blocking",
+          "settings": {
+            "protected_transfers": [
+              "p1"
+            ],
+            "retry_limit": 1,
+            "success_field": {
+              "section": "library_card",
+              "variable": "verified"
+            },
+            "timeout_seconds": 18,
+            "url": "https://library.example.com/webhook"
+          },
+          "tool": "data_request",
+          "type": "platform"
+        },
+        "hangup": {
+          "tool": "hangup",
+          "type": "platform"
+        }
+      },
+      "transfers": [
+        "receptionist",
+        "p1"
+      ],
+      "type": "agent",
+      "variable_permissions": {
+        "library_card": [
+          "read"
+        ]
+      }
+    },
+    "caller": {
+      "connection": {
+        "admission": "start_call",
+        "connection_type": "sip",
+        "mode": "receive",
+        "service": "asterisk_00000000-0000-4000-8000-000000000002",
+        "sip_credential_id": "00000000-0000-4000-8000-000000000002"
+      },
+      "name": "Caller",
+      "type": "human"
+    },
+    "librarian": {
+      "capabilities": {
+        "text_to_speech": {
+          "credential_name": "elevenlabs",
+          "model": "eleven_flash_v2_5",
+          "options": {
+            "voice": "JBFqnCBsd6RMkjVDRZzb"
+          },
+          "provider": "elevenlabs"
+        }
+      },
+      "connection": {
+        "admission": "transfer",
+        "connection_type": "sip",
+        "mode": "dial",
+        "number": "1002",
+        "service": "asterisk_00000000-0000-4000-8000-000000000002",
+        "sip_credential_id": "00000000-0000-4000-8000-000000000002"
+      },
+      "description": "A human librarian for direct assistance",
+      "name": "Librarian",
+      "transfer_notice": "This is a live transfer from the library frontdesk.",
+      "type": "human"
+    },
+    "p1": {
+      "first_message": {
+        "mode": "agent_speaks_first"
+      },
+      "name": "Membership details",
+      "prompt": "The card check succeeded. Answer the caller directly. Say \"Your library card is due for renewal on {{library_card.renew_by}}.\" Read the date as a natural day, month and year. Do not speak the time, the timestamp format, or any other personal details. If the date is missing, say you could not find a renewal date.\n\nAsk \"Can I help with anything else?\" and wait for the caller to reply. Do not use any tool or transfer during this opening response. Only after the caller asks for other help, transfer to @participant:receptionist. If asked to repeat the date, repeat it. If the caller is finished, say goodbye and hang up.",
+      "prompt_mentions": [
+        {
+          "end": 124,
+          "field": "renew_by",
+          "kind": "variable",
+          "section": "library_card",
+          "start": 99,
+          "text": "{{library_card.renew_by}}"
+        },
+        {
+          "end": 528,
+          "kind": "participant",
+          "participant_ref": "receptionist",
+          "start": 503,
+          "syntax": "qualified",
+          "text": "@participant:receptionist"
+        }
+      ],
+      "tools": {
+        "hangup": {
+          "tool": "hangup",
+          "type": "platform"
+        }
+      },
+      "transfers": [
+        "receptionist"
+      ],
+      "type": "agent",
+      "variable_permissions": {
+        "library_card": [
+          "read"
+        ]
+      }
+    },
+    "receptionist": {
+      "description": "Library book search and transfers",
+      "first_message": {
+        "mode": "fixed_text",
+        "text": "Welcome to the library! How can I help you today?"
+      },
+      "name": "Library frontdesk",
+      "prompt": "You answer the library phone. Keep answers brief and conversational. Ask one question at a time.\n\nFor a human, a librarian or a staff request, use @tool:transfer to connect @participant:librarian immediately. Give the private reason \"The caller would like help from a librarian.\" Leave card details out. If the librarian cannot take the call, explain that and offer to keep helping.\n\nFor a library card, account status or renewal question, use @tool:transfer to @participant:account_verification. Do not collect card numbers, passwords or contact details.\n\nFor each book or availability question, use @tool:search_books with a short title, author or genre in query. Use only its returned catalog facts. Say whether a specific book is available and give its shelf if available. For several matches, offer two or three titles and ask which interests the caller. For no matches, ask for a different title or spelling. On a lookup error offer a librarian. Do not claim to reserve or renew books.\n\nWhen the caller confirms they are finished, say goodbye and use @tool:hangup.",
+      "prompt_mentions": [
+        {
+          "end": 161,
+          "kind": "tool",
+          "start": 147,
+          "target": {
+            "type": "participant_transfer"
+          },
+          "text": "@tool:transfer",
+          "tool_ref": "transfer"
+        },
+        {
+          "end": 195,
+          "kind": "participant",
+          "participant_ref": "librarian",
+          "start": 173,
+          "syntax": "qualified",
+          "text": "@participant:librarian"
+        },
+        {
+          "end": 458,
+          "kind": "tool",
+          "start": 444,
+          "target": {
+            "type": "participant_transfer"
+          },
+          "text": "@tool:transfer",
+          "tool_ref": "transfer"
+        },
+        {
+          "end": 495,
+          "kind": "participant",
+          "participant_ref": "account_verification",
+          "start": 462,
+          "syntax": "qualified",
+          "text": "@participant:account_verification"
+        },
+        {
+          "end": 619,
+          "kind": "tool",
+          "start": 601,
+          "target": {
+            "integration": "00000000-0000-4000-8000-000000000001",
+            "tool": "search_books",
+            "type": "mcp"
+          },
+          "text": "@tool:search_books",
+          "tool_ref": "search_books"
+        },
+        {
+          "end": 1069,
+          "kind": "tool",
+          "start": 1057,
+          "target": {
+            "tool": "hangup",
+            "type": "platform"
+          },
+          "text": "@tool:hangup",
+          "tool_ref": "hangup"
+        }
+      ],
+      "tools": {
+        "hangup": {
+          "tool": "hangup",
+          "type": "platform"
+        },
+        "search_books": {
+          "integration": "00000000-0000-4000-8000-000000000001",
+          "tool": "search_books",
+          "type": "mcp"
+        }
+      },
+      "transfers": [
+        "librarian",
+        "account_verification"
+      ],
+      "type": "agent"
+    }
+  },
+  "schema_version": "20261128.01",
+  "tool_visibility": "hidden"
+}
