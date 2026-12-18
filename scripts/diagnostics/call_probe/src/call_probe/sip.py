@@ -44,7 +44,8 @@ class SipConfig:
 
 
 class SipPeer:
-    def __init__(self, listener, emit, config):
+    def __init__(self, listener, emit, config, *, network=None):
+        self.network = network
         self.listener = listener
         self.emit = emit
         self.cfg = config
@@ -90,6 +91,10 @@ class SipPeer:
     def start_media(self, answer):
         self.run(self.dialog.watch())
         self.media.start(answer)
+        if "caller" in self.media.links:
+            self.run(self.media.transmit())
+        if "reply" in self.media.links:
+            self.run(self.media.collect())
         for coroutine in (
             self.media.send(),
             self.media.receive(),
@@ -118,6 +123,9 @@ class SipPeer:
             return
         self.closed = True
         self.mic.stop()
+        if self.media:
+            for link in self.media.links.values():
+                link.close()
         try:
             await self.dialog.close()
         finally:

@@ -12,6 +12,7 @@ from mcp.server.fastmcp import FastMCP
 
 from .api import API, ProbeError
 from .media import Peer
+from .network import Impairment
 from .session import Session
 from .sip import SipConfig, SipPeer
 from .speech import Speech
@@ -76,11 +77,17 @@ def configured(path):
     with path.open("rb") as f:
         cfg = tomllib.load(f)
     factory = Peer
+    if "network" in cfg and "sip" not in cfg:
+        raise ValueError("network scenarios require private SIP")
     if "sip" in cfg:
+        try:
+            network = Impairment(**cfg["network"]) if "network" in cfg else None
+        except TypeError:
+            raise ValueError("invalid network options") from None
         config = SipConfig(**cfg["sip"])
 
         def factory(listener, emit):
-            return SipPeer(listener, emit, config)
+            return SipPeer(listener, emit, config, network=network)
 
     api = API(
         cfg["origin"],

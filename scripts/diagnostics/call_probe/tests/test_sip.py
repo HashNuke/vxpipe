@@ -128,7 +128,8 @@ async def test_ambiguous_sip_framing_is_rejected_without_exposing_wire_data():
     not __import__("os").environ.get("VXPIPE_PRIVATE_ECHO"),
     reason="isolated Asterisk echo fixture only",
 )
-async def test_real_private_echo_receives_playable_pcm_and_hangs_up():
+@pytest.mark.parametrize("impaired", [False, True])
+async def test_real_private_echo_receives_playable_pcm_and_hangs_up(impaired):
     import os
     from pathlib import Path
 
@@ -153,6 +154,10 @@ async def test_real_private_echo_receives_playable_pcm_and_hangs_up():
             heard.set()
 
     caller = SipPeer(playback, lambda *args: events.append(args), cfg)
+    if impaired:
+        from call_probe.network import Impairment
+
+        caller.network = Impairment(delay_ms=(15, 35), loss="burst", seed=27)
     tapped = []
     caller.tap = lambda stage, pcm, rate: tapped.append((stage, len(pcm), rate))
     try:
@@ -162,6 +167,10 @@ async def test_real_private_echo_receives_playable_pcm_and_hangs_up():
             caller.mic.put("echo", voice)
             await heard.wait()
             assert caller.received >= 100
+            if impaired:
+                for lane in ("caller", "reply"):
+                    stats = caller.media.links[lane].report()
+                    assert stats["delivered"] >= 100 and stats["mean_delay_ms"] >= 14
             assert ("sip_received", 320, 8000) in tapped
             assert ("peer", "failed") not in events
             assert all(len(chunk) == 640 for chunk in samples)
@@ -240,3 +249,27 @@ async def test_playout_recovers_after_a_silent_pbx_without_replaying_old_packets
     finally:
         receiver.cancel()
         await asyncio.gather(receiver, return_exceptions=True)
+
+
+async def test_hangup_cancels_both_links_before_signaling(monkeypatch):
+    from unittest.mock import Mock
+
+    from call_probe import sip_media
+    from call_probe.network import Impairment
+
+    monkeypatch.setattr(sip_media, "bind_pair", lambda _: (Mock(), Mock()))
+    peer = SipPeer(
+        None, lambda *_: None, fixture(), network=Impairment(delay_ms=(80, 80))
+    )
+    peer.media = sip_media.Media(peer)
+    for link in peer.media.links.values():
+        link.submit(b"pending")
+
+    async def close():
+        for link in peer.media.links.values():
+            link.submit(b"after hangup")
+            assert link.report()["pending"] == 0
+            assert link.report()["cancelled"] == 1
+
+    monkeypatch.setattr(peer.dialog, "close", close)
+    await peer.close()

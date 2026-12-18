@@ -52,3 +52,19 @@ The private staff witness remains passive by default. With `--accept` it sends d
 An all-zero output window with signal at the source reports `observed_silent_output`. Alignment remains inconclusive because the windows may cover different moments. Missing frames do not count as observed silence.
 
 Caller synthesis accepts up to 300 characters and 20 seconds of audio per utterance. The worker sends bounded PCM chunks through a single resampler and the microphone starts only after the complete utterance arrives. A pre-playback failure emits `synthesis_error` with the utterance ID and a fixed reason (`duration_limit`, `timeout`, `empty_audio`, `invalid_pcm`, `invalid_text` or `provider_failure`) before the terminal provider error. Exclude these attempts from packet-loss comparisons. The evidence window remains ten seconds, so sample long turns while they play.
+
+### Private SIP network trials
+
+Add this optional table to a private copy of the operator profile. Run the usual probe with that profile. Omit the table for the unmodified control.
+
+```toml
+[network]
+direction = "reply"
+delay_ms = [15, 65]
+loss = "one_percent"
+seed = 4792
+```
+
+Choose `caller` for traffic toward the PBX, `reply` toward the probe, or `both` for independent schedules. Delay is uniform in the inclusive millisecond range 0–200. Loss options are `none`, `half_percent`, `one_percent` and `burst` (three consecutive packets every 147). Use a 32-bit unsigned seed. Repeat the seed to repeat packet decisions. Host scheduling and call length can change the observed results.
+
+Only this peer’s encrypted RTP datagrams pass through the delay lines, including any telephone events. Keep the staff keypad witness on its separate unimpaired connection. Signaling and RTCP keep their original sockets and timing. In `report.receiver.network`, each active direction shows the profile, total datagrams, planned losses, queue overflow, pending, cancelled and delivered counts. Delay measures submission to dequeue, including local scheduling. Reordered counts packets released behind a later packet. Delivery here means release from the simulator. Check the subsequent receiver and playout evidence separately. The queue holds at most 32 datagrams per direction and discards outstanding traffic at teardown.

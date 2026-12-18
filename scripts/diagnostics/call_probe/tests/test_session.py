@@ -283,3 +283,17 @@ echo '{line}'
         ("provider_error", uid),
     ]
     assert not run.peer.said
+
+
+async def test_report_includes_only_active_network_directions(scenario):
+    from types import SimpleNamespace
+
+    from call_probe.network import Impairment, Link
+
+    run, _ = scenario
+    await run.start("open")
+    link = Link(Impairment(direction="reply", seed=41), "reply")
+    run.peer.media = SimpleNamespace(links={"reply": link})
+    report = await run.report()
+    assert report["receiver"]["network"] == {"reply": link.report()}
+    await run.close()
