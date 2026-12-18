@@ -15,15 +15,12 @@ export function TransferToolEditor({ document, onChange, participantKey, onClose
 }) {
   const saved = agent(document.source, participantKey).transfers ?? [];
   const [selected, setSelected] = useState(saved);
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
   const eligible = Object.keys(document.source.participants)
     .filter(key => key !== participantKey && isTransferDestination(document.source, key))
     .map(key => ({ key, name: effectiveParticipantName(document.source, key) }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   function toggle(key: string) {
     setSelected(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key]);
-    setQuery("");
   }
   function save() {
     let next = document;
@@ -32,16 +29,37 @@ export function TransferToolEditor({ document, onChange, participantKey, onClose
     onChange(next);
     onClose();
   }
+  return <TransferToolEditorView editing={saved.length > 0} eligible={eligible}
+    selected={selected.map(key => ({ key, name: effectiveParticipantName(document.source, key) }))}
+    onToggle={toggle} save={save} onClose={onClose} />;
+}
+
+type Destination = { key: string; name: string };
+
+export function TransferToolEditorView({ editing, eligible, selected, onToggle, save, onClose }: {
+  editing: boolean;
+  eligible: Destination[];
+  selected: Destination[];
+  onToggle: (key: string) => void;
+  save: () => void;
+  onClose: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  function toggle(key: string) {
+    onToggle(key);
+    setQuery("");
+  }
   return <Dialog open onOpenChange={visible => { if (!visible) onClose(); }}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto">
-      <DialogHeader className="text-left"><DialogTitle>{saved.length ? "Edit tool" : "Add tool"}</DialogTitle><DialogDescription>platform · transfer</DialogDescription></DialogHeader>
+      <DialogHeader className="text-left"><DialogTitle>{editing ? "Edit tool" : "Add tool"}</DialogTitle><DialogDescription>platform · transfer</DialogDescription></DialogHeader>
       <section className="space-y-2">
         <h3 className="text-sm font-medium">Allowed destinations</h3>
         <Popover open={open} onOpenChange={visible => { setOpen(visible); setQuery(""); }}>
           <div className="relative flex min-h-10 items-center rounded-md border border-control-border bg-background focus-within:ring-2 focus-within:ring-ring">
             <div className="flex min-w-0 flex-wrap gap-1 py-1.5 pl-2">
-              {selected.map(key => <Badge key={key} variant="outline" className="max-w-full bg-control pr-0.5"><span className="truncate">{effectiveParticipantName(document.source, key)}</span>
-                <Button variant="ghost" size="icon-sm" className="size-6" aria-label={`Remove destination ${effectiveParticipantName(document.source, key)}`} onClick={() => toggle(key)}><X className="size-3" /></Button>
+              {selected.map(({ key, name }) => <Badge key={key} variant="outline" className="max-w-full bg-control pr-0.5"><span className="truncate">{name}</span>
+                <Button variant="ghost" size="icon-sm" className="size-6" aria-label={`Remove destination ${name}`} onClick={() => toggle(key)}><X className="size-3" /></Button>
               </Badge>)}
               {!selected.length && <span className="text-sm text-muted-foreground">Choose participants</span>}
             </div>
@@ -51,8 +69,8 @@ export function TransferToolEditor({ document, onChange, participantKey, onClose
             <Command loop label="Participants"><CommandInput aria-label="Search participants" placeholder="Search participants…" value={query} onValueChange={setQuery} />
               <CommandList><CommandEmpty>No matching participants.</CommandEmpty><CommandGroup>
                 {eligible.map(({ key, name }) => <CommandItem key={key} value={`${name} ${key}`} onSelect={() => toggle(key)}>
-                  <Check className={selected.includes(key) ? "size-4" : "invisible size-4"} />{name}
-                  {selected.includes(key) && <span className="sr-only">selected</span>}
+                  <Check className={selected.some(item => item.key === key) ? "size-4" : "invisible size-4"} />{name}
+                  {selected.some(item => item.key === key) && <span className="sr-only">selected</span>}
                 </CommandItem>)}
               </CommandGroup></CommandList>
             </Command>

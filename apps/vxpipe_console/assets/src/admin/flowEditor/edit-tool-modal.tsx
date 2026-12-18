@@ -29,14 +29,31 @@ export function EditToolModal({ document, onChange, issues, participantKey, name
       reportFailure("Couldn't save this tool. Your changes are still here.");
     }
   }
+  const description = saved?.type === "mcp" ? `${catalog && saved.integration ? integrationLabel(catalog, saved.integration) : saved.integration} · ${saved.tool}` : saved?.tool ?? name;
+  return <EditToolModalView {...{ description, path, issues, mode, error, submit, onClose }}
+    readOnly={document.readOnly} canSave={!document.readOnly && !!saved} onMode={setMode} />;
+}
+
+export function EditToolModalView({ description, path, issues, mode, error, submit, onClose, readOnly, canSave, onMode }: {
+  description: string;
+  path: string[];
+  issues?: InspectorProps["issues"];
+  mode: string;
+  error?: string;
+  submit: () => void;
+  onClose: () => void;
+  readOnly: boolean;
+  canSave: boolean;
+  onMode: (mode: "blocking" | "non_blocking") => void;
+}) {
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}><DialogContent>
-    <DialogHeader className="text-left"><DialogTitle>Edit tool</DialogTitle><DialogDescription className="wrap-anywhere">{saved?.type === "mcp" ? `${catalog && saved.integration ? integrationLabel(catalog, saved.integration) : saved.integration} · ${saved.tool}` : saved?.tool ?? name}</DialogDescription></DialogHeader>
+    <DialogHeader className="text-left"><DialogTitle>Edit tool</DialogTitle><DialogDescription className="wrap-anywhere">{description}</DialogDescription></DialogHeader>
     <IssueAnchor path={path} issues={issues}>
-      <ChoiceField label="Conversation mode" path={[...path, "conversation_mode"]} issues={issues} disabled={document.readOnly} value={mode}
-        choices={[{ value: "blocking", label: "Blocking" }, { value: "non_blocking", label: "Non-blocking" }]} onChange={(value) => setMode(value === "non_blocking" ? "non_blocking" : "blocking")}
+      <ChoiceField label="Conversation mode" path={[...path, "conversation_mode"]} issues={issues} disabled={readOnly} value={mode}
+        choices={[{ value: "blocking", label: "Blocking" }, { value: "non_blocking", label: "Non-blocking" }]} onChange={(value) => onMode(value === "non_blocking" ? "non_blocking" : "blocking")}
         hint="Blocking waits for the result. Non-blocking lets the conversation continue while the tool runs." />
     </IssueAnchor>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <DialogFooter className="flex-row justify-end"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={document.readOnly || !saved} onClick={submit}>Save tool</Button></DialogFooter>
+    <DialogFooter className="flex-row justify-end"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={!canSave} onClick={submit}>Save tool</Button></DialogFooter>
   </DialogContent></Dialog>;
 }
