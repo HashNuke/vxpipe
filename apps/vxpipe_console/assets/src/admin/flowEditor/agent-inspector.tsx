@@ -1,9 +1,7 @@
 import { KeypadSection } from "./keypad-section";
 import { ParticipantSource } from "./participant-source";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Bot, Trash2 } from "lucide-react";
-import { Button } from "../components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
+import { ParticipantInspectorView } from "./participant-inspector-view";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import type { ModelCatalog } from "../modelCatalog";
 import { IssueCount } from "./issue-count";
@@ -30,37 +28,53 @@ const standardTabs = [
 export type AgentInspectorTab = typeof standardTabs[number]["id"];
 export function AgentInspector({ catalog, lookups, participantKey, onRemoved, tab: requestedTab, onTabChange, ...props }: InspectorProps & { catalog: ModelCatalog; lookups: EditorLookups; participantKey: string; onRenamed?: (key: string) => void; onRemoved?: () => void; tab?: AgentInspectorTab; onTabChange?: (tab: AgentInspectorTab) => void }) {
   const tab = requestedTab;
-  const tabs = standardTabs;
   const [active, setActive] = useState<AgentInspectorTab>("prompt");
-  const [deleting, setDeleting] = useState(false);
-  const tabBar = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { tabBar.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [tab, active]);
   const { document, onChange } = props;
   const counts = issueCounts(document.source, props.issues ?? []).tabs[participantKey] ?? {};
-  return <InspectorIssues source={document.source} issues={props.issues} request={props.focusRequest} nodeId={participantKey} tab={tab ?? active}><aside className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
-    <ParticipantSource {...props} catalog={catalog} participantKey={participantKey} heading={<><Bot className="h-3.5 w-3.5" /><span>Agent</span></>}
-      actions={<Button variant="outline" size="icon-sm" aria-label="Delete participant" disabled={document.readOnly} onClick={() => setDeleting(true)}><Trash2 className="h-4 w-4" /></Button>}>
-    <div className="shrink-0 px-4 pb-2"><ParticipantNameField document={document} onChange={onChange} issues={props.issues} participantKey={participantKey} /></div>
-    <Tabs value={tab ?? active} onValueChange={(value) => { setActive(value as AgentInspectorTab); onTabChange?.(value as AgentInspectorTab); }} className="min-h-0 flex-1 gap-0">
-      <div ref={tabBar} className="shrink-0 overflow-x-auto border-b px-4 py-3"><TabsList aria-label="Agent settings" className="w-max">
-        {tabs.map(({ id, label }) => <TabsTrigger key={id} value={id} className="flex-none" aria-description={counts[id] ? `${counts[id]} ${counts[id] === 1 ? "issue" : "issues"}` : undefined}>{label}<IssueCount count={counts[id]} /></TabsTrigger>)}
-      </TabsList></div>
-      {tabs.map(({ id }) => <TabsContent key={id} value={id} className="m-0 min-h-0 flex-1 overflow-auto p-4">
-        <UnplacedIssues />{id === "guardrails" ? <GuardrailsPanel {...props} participantKey={participantKey} />
-          : id === "prompt" ? <AgentPromptPanel {...props} participantKey={participantKey} catalog={lookups.toolCatalog} />
-          : id === "voice" ? <AgentModelsPanel {...props} participantKey={participantKey} catalog={catalog} />
-          : id === "variables" ? <div key={participantKey} className="space-y-6">
+  return <InspectorIssues source={document.source} issues={props.issues} request={props.focusRequest} nodeId={participantKey} tab={tab ?? active}>
+    <ParticipantInspectorView kind="agent" name={effectiveParticipantName(document.source, participantKey)}
+      readOnly={document.readOnly} onDelete={() => {
+        onChange(removeParticipant(document, participantKey));
+        onRemoved?.();
+      }}
+      renderSource={frame => <ParticipantSource {...props} catalog={catalog} participantKey={participantKey} {...frame} />}>
+      <AgentInspectorView active={tab ?? active} counts={counts}
+        onTabChange={next => { setActive(next); onTabChange?.(next); }}
+        nameField={<ParticipantNameField document={document} onChange={onChange} issues={props.issues} participantKey={participantKey} />}
+        panels={{
+          guardrails: <GuardrailsPanel {...props} participantKey={participantKey} />,
+          prompt: <AgentPromptPanel {...props} participantKey={participantKey} catalog={lookups.toolCatalog} />,
+          voice: <AgentModelsPanel {...props} participantKey={participantKey} catalog={catalog} />,
+          variables: <div key={participantKey} className="space-y-6">
             <SectionPermissionMatrix {...props} agentKey={participantKey} />
             <KeypadSection {...props} participantKey={participantKey} />
-          </div>
-          : id === "transfers" ? <AgentTransfersPanel {...props} participantKey={participantKey} />
-          : id === "tools" ? <AgentToolsPanel key={participantKey} {...props} participantKey={participantKey} integrations={lookups.mcpIntegrations} catalog={lookups.toolCatalog} />
-          : <MediaPolicyFields {...props} participantKey={participantKey} />}
+          </div>,
+          transfers: <AgentTransfersPanel {...props} participantKey={participantKey} />,
+          tools: <AgentToolsPanel key={participantKey} {...props} participantKey={participantKey} integrations={lookups.mcpIntegrations} catalog={lookups.toolCatalog} />,
+          presence: <MediaPolicyFields {...props} participantKey={participantKey} />,
+        }} />
+    </ParticipantInspectorView>
+  </InspectorIssues>;
+}
+
+export function AgentInspectorView({ active, counts, onTabChange, nameField, panels }: {
+  active: AgentInspectorTab;
+  counts: Partial<Record<AgentInspectorTab, number>>;
+  onTabChange: (tab: AgentInspectorTab) => void;
+  nameField: React.ReactNode;
+  panels: Record<AgentInspectorTab, React.ReactNode>;
+}) {
+  const tabBar = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { tabBar.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [active]);
+  return <>
+    <div className="shrink-0 px-4 pb-2">{nameField}</div>
+    <Tabs value={active} onValueChange={value => onTabChange(value as AgentInspectorTab)} className="min-h-0 flex-1 gap-0">
+      <div ref={tabBar} className="shrink-0 overflow-x-auto border-b px-4 py-3"><TabsList aria-label="Agent settings" className="w-max">
+        {standardTabs.map(({ id, label }) => <TabsTrigger key={id} value={id} className="flex-none" aria-description={counts[id] ? `${counts[id]} ${counts[id] === 1 ? "issue" : "issues"}` : undefined}>{label}<IssueCount count={counts[id]} /></TabsTrigger>)}
+      </TabsList></div>
+      {standardTabs.map(({ id }) => <TabsContent key={id} value={id} className="m-0 min-h-0 flex-1 overflow-auto p-4">
+        <UnplacedIssues />{panels[id]}
       </TabsContent>)}
     </Tabs>
-    </ParticipantSource>
-    <Dialog open={deleting} onOpenChange={setDeleting}><DialogContent><DialogHeader><DialogTitle>Delete {effectiveParticipantName(document.source, participantKey)}?</DialogTitle><DialogDescription>Remove this agent and its references from transfers, routes and overrides. If it handles the call, choose a new handler before saving.</DialogDescription></DialogHeader><DialogFooter>
-      <Button variant="outline" onClick={() => setDeleting(false)}>Cancel</Button><Button variant="destructive" disabled={document.readOnly} onClick={() => { onChange(removeParticipant(document, participantKey)); setDeleting(false); onRemoved?.(); }}>Delete participant</Button>
-    </DialogFooter></DialogContent></Dialog>
-  </aside></InspectorIssues>;
+  </>;
 }
