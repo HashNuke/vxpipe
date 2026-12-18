@@ -27,7 +27,16 @@ export function WorkspaceDirectory() {
 }
 export function WorkspaceDashboard() {
   const { data } = useConsoleNavigation();
-  return data.tenant?.onboardingPending ? <p role="status">Opening onboarding…</p> : <TenantDashboard />;
+  return <WorkspaceDashboardView openingOnboarding={!!data.tenant?.onboardingPending}>
+    <TenantDashboard />
+  </WorkspaceDashboardView>;
+}
+
+export function WorkspaceDashboardView({ openingOnboarding, children }: {
+  openingOnboarding: boolean;
+  children: React.ReactNode;
+}) {
+  return openingOnboarding ? <p role="status">Opening onboarding…</p> : children;
 }
 
 function TenantDashboard() {
