@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { NavigationJourney } from "./NavigationJourney";
+import { NavigationJourney } from "../../navigation/NavigationJourney";
 
-const meta = { title: "Vxpipe/Console/Tenants/Create", component: NavigationJourney, parameters: { layout: "fullscreen" }, args: { initialPath: "/tenants/new" } } satisfies Meta<typeof NavigationJourney>;
+const meta = { title: "Vxpipe/Console/Tenants/Create tenant", component: NavigationJourney, parameters: { layout: "fullscreen" }, args: { initialPath: "/tenants/new" } } satisfies Meta<typeof NavigationJourney>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { workspaceMeta } from "./workspaceMeta";
+import { workspaceMeta } from "../workspaceMeta";
 
 const meta = { ...workspaceMeta, title: "Vxpipe/Console/Tenants/My tenants", args: { ...workspaceMeta.args, initialPath: "/tenants", persona: "multiple" } } satisfies Meta<typeof workspaceMeta.component>;
 export default meta;

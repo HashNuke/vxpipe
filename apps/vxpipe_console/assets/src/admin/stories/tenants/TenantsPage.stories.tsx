@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { TenantDirectoryStory } from "./stories/ResourceStories";
+import { TenantDirectoryStory } from "../ResourceStories";
 
 const meta = {
   title: "Vxpipe/Console/Tenants/Directory",
