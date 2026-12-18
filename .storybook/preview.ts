@@ -31,7 +31,6 @@ const preview: Preview = {
               ["components", "Roles"],
               "My account",
               "Authentication",
-              "Diagnostics",
               "Samples",
               "Flow editor",
             ],
