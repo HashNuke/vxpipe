@@ -9,16 +9,14 @@ export function Composer({
   controls: LiveCallControls;
   disabled: boolean;
 }) {
-  const id = useId();
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const send = async () => {
-    if (pending || disabled || !draft.trim()) return;
+  const send = async (text: string) => {
     setPending(true);
     setError("");
     try {
-      await controls.sendText(draft.trim());
+      await controls.sendText(text);
       setDraft("");
     } catch {
       setError(
@@ -28,6 +26,37 @@ export function Composer({
       setPending(false);
     }
   };
+  return (
+    <ComposerView
+      draft={draft}
+      disabled={disabled}
+      pending={pending}
+      error={error}
+      onChange={setDraft}
+      onSend={send}
+    />
+  );
+}
+
+export function ComposerView({
+  draft,
+  disabled,
+  pending,
+  error,
+  onChange,
+  onSend,
+}: {
+  draft: string;
+  disabled: boolean;
+  pending: boolean;
+  error?: string;
+  onChange: (draft: string) => void;
+  onSend: (text: string) => void;
+}) {
+  const id = useId();
+  const send = () => {
+    if (!pending && !disabled && draft.trim()) onSend(draft.trim());
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (
       event.key === "Enter" &&
@@ -35,7 +64,7 @@ export function Composer({
       !event.nativeEvent.isComposing
     ) {
       event.preventDefault();
-      void send();
+      send();
     }
   };
   return (
@@ -43,7 +72,7 @@ export function Composer({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void send();
+          send();
         }}
       >
         <label className="vx-sr-only" htmlFor={id}>
@@ -53,7 +82,7 @@ export function Composer({
           <textarea
             id={id}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => onChange(event.target.value)}
             onKeyDown={onKeyDown}
             placeholder={
               disabled
