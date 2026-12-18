@@ -1,4 +1,4 @@
-import { AccessStatus } from "./admin/authentication/AccessStatus";
+import { AccessLoading, AccessStatus, AccessUnavailable, InstallationStatus, LogoutError } from "./admin/authentication/AccessStatus";
 import { accountStatus, passwordChangedNotice } from "./admin/authentication/accountMessages";
 import { createCallLatencyLoader } from "./callLatencyApi";
 import { ApiKeysRoute } from "./admin/apiKeys/ApiKeysRoute";
@@ -113,8 +113,6 @@ import {
   membershipAccess,
   workspaceDestinationsFor,
 } from "./admin/authentication/access";
-import { FormMessage } from "./admin/authentication/FormField";
-import { PageNotice } from "./admin/PageNotice";
 import type { PaginationModel, TenantsPageState } from "./admin/tenantTypes";
 
 type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -290,7 +288,7 @@ function InstallationRoute(props: AppProps) {
     });
     return () => { active = false; };
   }, [api, sessionState, session?.role.kind, onSessionExpired, diagnosticsRetry]);
-  if (!session) return <div className="access-ui"><main className="access-page" role="status">{sessionState === "unavailable" ? "Installation settings could not be loaded." : "Loading installation settings…"}</main></div>;
+  if (!session) return <InstallationStatus unavailable={sessionState === "unavailable"} />;
   return <div className="access-ui"><InstallationSettingsPage
     roleKind={session.role.kind} publicUrl={settings?.public_url ?? ""} installationRevision={settings?.revision ?? 0}
     diagnostics={diagnostics} diagnosticsState={diagnosticsState}
@@ -481,15 +479,9 @@ function UserNewRoute(props: AppProps) {
         }
         if (rolesState !== "ready") {
           return rolesState === "unavailable" ? (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="Users unavailable"
-                message="The directory could not be loaded. Try again shortly."
-              />
-            </main>
+            <AccessUnavailable title="Users unavailable" message="The directory could not be loaded. Try again shortly." />
           ) : (
-            <main className="access-page" role="status">Loading…</main>
+            <AccessLoading statusLabel="Loading…" />
           );
         }
         return (
@@ -567,17 +559,11 @@ function UserDetailRoute(props: AppProps) {
     >
       {(current) => {
         if (detail === "loading" || rolesState === "loading") {
-          return <main className="access-page" role="status">Loading user…</main>;
+          return <AccessLoading statusLabel="Loading user…" />;
         }
         if (detail === "missing") {
           return (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="User not found"
-                message="This account could not be found."
-              />
-            </main>
+            <AccessUnavailable title="User not found" message="This account could not be found." />
           );
         }
         if (detail === "denied") {
@@ -585,13 +571,7 @@ function UserDetailRoute(props: AppProps) {
         }
         if (detail === "unavailable" || rolesState === "unavailable" || !target) {
           return (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="User unavailable"
-                message="This account could not be loaded. Try again shortly."
-              />
-            </main>
+            <AccessUnavailable title="User unavailable" message="This account could not be loaded. Try again shortly." />
           );
         }
         return (
@@ -668,19 +648,13 @@ function ResetPasswordRoute(props: AppProps) {
     >
       {(current) => {
         if (detail === "loading" || rolesState === "loading") {
-          return <main className="access-page" role="status">Loading user…</main>;
+          return <AccessLoading statusLabel="Loading user…" />;
         }
         const targetRole = roles.find((role) => role.id === target?.roleId);
         if (detail === "denied") return <AccessDenied />;
         if (detail !== "ready" || !target || !targetRole) {
           return (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="User unavailable"
-                message="This account could not be loaded. Try again shortly."
-              />
-            </main>
+            <AccessUnavailable title="User unavailable" message="This account could not be loaded. Try again shortly." />
           );
         }
         return (
@@ -869,17 +843,11 @@ function RoleDetailRoute(props: AppProps) {
     >
       {(current) => {
         if (detail === "loading") {
-          return <main className="access-page" role="status">Loading role…</main>;
+          return <AccessLoading statusLabel="Loading role…" />;
         }
         if (detail === "missing") {
           return (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="Role not found"
-                message="This role could not be found."
-              />
-            </main>
+            <AccessUnavailable title="Role not found" message="This role could not be found." />
           );
         }
         if (detail === "denied" || !current.role.kind) {
@@ -887,13 +855,7 @@ function RoleDetailRoute(props: AppProps) {
         }
         if (detail === "unavailable" || !entry) {
           return (
-            <main className="access-page">
-              <PageNotice
-                kind="unavailable"
-                title="Role unavailable"
-                message="This role could not be loaded. Try again shortly."
-              />
-            </main>
+            <AccessUnavailable title="Role unavailable" message="This role could not be loaded. Try again shortly." />
           );
         }
         return (
@@ -1064,7 +1026,7 @@ function AccessShell({
       onNavigate={navigate}
       onLogout={handleLogout}
     >
-      {logoutError ? <div className="access-page"><FormMessage error>{logoutError}</FormMessage></div> : null}
+      {logoutError ? <LogoutError message={logoutError} /> : null}
       {session && sessionState === "ready" ? (
         children(session)
       ) : (
