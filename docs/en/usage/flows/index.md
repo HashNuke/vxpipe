@@ -13,6 +13,8 @@ incoming-call draft in the editor. The caller starts on the web connection. You
 can also open an existing flow from the list. Call direction is fixed after the
 first save.
 
+You can also use the `vxpipe-flow-editor` skill through [Platform MCP](../platform-mcp.md#use-a-coding-agent). Specify privacy, greetings, handoffs and timing in plain language. Review the saved draft and any validation errors before publishing.
+
 In the editor, give each agent a prompt of at least 100 characters, select its
 capabilities and define the transfers it may request. New agents start with the
 Hangup tool enabled; you can edit or remove it in Tools.
