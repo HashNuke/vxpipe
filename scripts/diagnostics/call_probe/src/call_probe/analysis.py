@@ -267,13 +267,62 @@ def compare(source: Audio, output: Audio, *, narrowband=False):
     }
 
 
+def _upper_band(source, output, result):
+    """Measure 4–7 kHz relative to 300–3400 Hz on the same aligned interval."""
+    unknown = {"status": "inconclusive"}
+    overlap = result.get("overlap")
+    if not overlap or min(source.rate, output.rate) < 16000:
+        return unknown
+    length = round(overlap["duration_ms"] * 16)
+    if length < 3200:
+        return unknown
+    window = np.hanning(length)
+    freq = np.fft.rfftfreq(length, 1 / 16000)
+    shared = (freq >= 300) & (freq < 3400)
+    upper = (freq >= 4000) & (freq < 7000)
+
+    def spectrum(audio, offset):
+        start = round(offset * 16)
+        samples = audio.resample(16000)[start : start + length]
+        if len(samples) != length:
+            return None
+        return np.fft.rfft(samples * window)
+
+    x = spectrum(source, overlap["source_start_ms"])
+    y = spectrum(output, overlap["output_start_ms"])
+    if x is None or y is None:
+        return unknown
+
+    def power(spec, band):
+        return 2 * np.sum(abs(spec[band]) ** 2) / (length * np.sum(window**2))
+
+    sx, sy = power(x, shared), power(y, shared)
+    hx, hy = power(x, upper), power(y, upper)
+    if min(sx, sy, hx) < 32**2 or hx < sx * 0.01:
+        return unknown
+    delta = 10 * np.log10(max(hy / sy, 1e-12) / (hx / sx))
+    # Extra noise in the upper band cannot establish signal retention.
+    status = "inconclusive"
+    if delta < -6:
+        status = "attenuated"
+    elif abs(delta) <= 3:
+        cross = np.where(upper, x.conj() * y, 0)
+        corr = np.fft.irfft(cross, length) / np.sum(window**2)
+        if max(corr[np.arange(-16, 17)]) >= 0.5 * np.sqrt(hx * hy):
+            status = "retained"
+    return {"status": status, "relative_db": round(float(delta), 2)}
+
+
 def locate(stages: dict[str, Audio | None], *, sip=False):
     observed = [(k, v) for k, v in stages.items() if v is not None]
     missing = [k for k, v in stages.items() if v is None]
     comparisons = []
     first = None
     for (a, x), (b, y) in itertools.pairwise(observed):
-        result = compare(x, y, narrowband=sip and (a == "sent" or b == "playout"))
+        endpoint = sip and (a == "sent" or b == "playout")
+        result = compare(x, y, narrowband=endpoint)
+        if endpoint:
+            result["upper_band"] = _upper_band(x, y, result)
         comparisons.append({"from": a, "to": b, **result})
         if first is None and result["status"] == "changed":
             first = [a, b]

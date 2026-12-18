@@ -1,6 +1,6 @@
 defmodule Vxpipe.Providers.Twilio.AudioIngressPipeline do
   @moduledoc """
-  Normalizes one authenticated Twilio PCMU stream into room-ready PCM frames.
+  Normalizes authenticated PCMU or decoded wideband SIP into room-ready PCM frames.
   """
 
   use Membrane.Pipeline
@@ -45,7 +45,13 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipeline do
 
     format = RoomFormat.from_options(options)
 
+    wideband = Keyword.get(options, :wideband, false)
+
+    input =
+      if wideband, do: %{codec: :linear16, sample_rate: 16000, channels: 1}, else: @input_format
+
     state = %{
+      input: input,
       format: format,
       pipeline_id: Keyword.fetch!(options, :pipeline_id),
       owner: Keyword.fetch!(options, :owner),
@@ -62,20 +68,32 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipeline do
           :audio_input,
           {:participant, Keyword.fetch!(options, :participant_id)},
           __MODULE__,
-          {@input_format, options},
+          {input, options},
           binding: Keyword.fetch!(options, :connection_id)
         ),
       last_sequence_number: nil,
       last_timestamp: nil
     }
 
-    specification =
-      child(:source, %PacketSource{preparation_reference: preparation_reference})
+    source =
+      child(:source, %PacketSource{
+        preparation_reference: preparation_reference,
+        raw_rate: if(wideband, do: format.sample_rate)
+      })
       |> child(:clock_aligner, %ClockAligner{
         clock_origin_ms: Keyword.fetch!(options, :clock_origin_ms)
       })
-      |> child(:decoder, Decoder)
-      |> child(:upsampler, %Upsampler{sample_rate: format.sample_rate})
+
+    normalized =
+      if wideband,
+        do: source,
+        else:
+          source
+          |> child(:decoder, Decoder)
+          |> child(:upsampler, %Upsampler{sample_rate: format.sample_rate})
+
+    specification =
+      normalized
       |> child(:frame_parser, %Membrane.RawAudioParser{
         chunk_duration: Time.milliseconds(20)
       })
@@ -90,7 +108,7 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipeline do
   end
 
   def handle_call({:prepare_track, track}, _context, state) do
-    {[reply: validate_preparation(track, state.track_id)], state}
+    {[reply: validate_preparation(track, state)], state}
   end
 
   def handle_call({:push, %AudioFrame{} = frame}, _context, state) do
@@ -149,10 +167,10 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipeline do
 
   def handle_child_notification(_notification, _child, _context, state), do: {[], state}
 
-  defp validate_preparation(%{track_id: track_id} = track, expected) do
+  defp validate_preparation(%{track_id: track_id} = track, %{track_id: expected, input: input}) do
     cond do
       track_id != expected -> {:error, :wrong_track}
-      Map.delete(track, :track_id) != @input_format -> {:error, :unsupported_audio}
+      Map.delete(track, :track_id) != input -> {:error, :unsupported_audio}
       true -> :ok
     end
   end
@@ -180,8 +198,11 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipeline do
   defp validate(%AudioFrame{track_id: value}, %{track_id: expected}) when value != expected,
     do: {:error, :wrong_track}
 
-  defp validate(%AudioFrame{codec: :pcmu, sample_rate: 8_000, channels: 1} = frame, state),
-    do: validate_order(frame, state)
+  defp validate(
+         %AudioFrame{codec: codec, sample_rate: rate, channels: 1} = frame,
+         %{input: %{codec: codec, sample_rate: rate}} = state
+       ),
+       do: validate_order(frame, state)
 
   defp validate(%AudioFrame{}, _state), do: {:error, :unsupported_audio}
 

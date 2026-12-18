@@ -20,7 +20,9 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Incoming do
              body,
              config.remote_media_ips,
              config.remote_media_ports,
-             Map.get(config, :media, :loopback)
+             Map.get(config, :media, :loopback),
+             :offer,
+             Vxpipe.Gateway.Telephony.SIP.G722.capabilities(config)
            ) do
       {:ok,
        %__MODULE__{

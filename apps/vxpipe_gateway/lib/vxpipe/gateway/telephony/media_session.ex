@@ -174,7 +174,8 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
       engine: state.engine,
       supervisor: state.child_supervisor,
       input_pipeline: state.media_pipelines.room_ingress,
-      input_options: [track_id: state.stream_id],
+      input_options:
+        Vxpipe.Gateway.Telephony.SIP.G722.input_options(state.socket_owner, state.stream_id),
       output: state.audio_output
     ]
 

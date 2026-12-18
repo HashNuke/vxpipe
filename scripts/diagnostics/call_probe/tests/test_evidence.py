@@ -416,3 +416,22 @@ def test_malformed_native_stage_does_not_switch_to_parallel_transcription():
         {"recording": True, "evidence": {"recording": True, "stages": [stage]}}
     )
     assert "native_accepted" in result["caller"]["missing"]
+
+
+def test_g722_evidence_needs_stream_start_and_contiguous_clock():
+    frames = [
+        packet(bytes(160), codec="g722")
+        | {
+            "samples": 320,
+            "clock_rate": 8000,
+            "timestamp": 160 * i,
+            "sequence": i,
+            "stream_start": i == 0,
+        }
+        for i in range(3)
+    ]
+    assert decode(frames).samples.size == 960
+    assert decode(frames[1:]) is None
+    assert decode(frames[::2]) is None
+    assert decode([frames[0] | {"clock_rate": 16000}]) is None
+    assert decode([frames[0] | {"samples": 160}]) is None

@@ -7,6 +7,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
   alias Vxpipe.Gateway.Telephony.{Leg, OutgoingLeg, SourceEpoch, TransportReadiness}
 
   alias Vxpipe.Gateway.Telephony.SIP.{
+    G722,
     Incoming,
     Jitter,
     Ports,
@@ -65,6 +66,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
            binding: nil,
            account_monitor: Sipper.monitor(config.account),
            leg_monitor: nil,
+           offered: [],
+           codec_port: nil,
            answers: %{},
            rtp: nil,
            key: if(Map.get(config, :media) == :srtp, do: SecureMedia.key()),
@@ -238,7 +241,9 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
           %{state | rtp: next}
       end
 
-    {:noreply, %{next | stats: RTCP.observe(state.stats, next.rtp, arrival)}}
+    if next.ending,
+      do: {:noreply, next},
+      else: {:noreply, %{next | stats: RTCP.observe(state.stats, next.rtp, arrival)}}
   end
 
   def handle_info({:udp, socket, ip, port, raw}, %{ports: %{rtcp: socket}, rtp: rtp} = state)
@@ -271,21 +276,24 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
         %{stream_id: id, rtp: rtp} = state
       )
       when not is_nil(rtp) do
-    {raw, next} = RTP.encode(rtp, audio)
+    if rtp.codec == :pcmu, do: transmit(state, audio, token), else: hangup(state)
+  end
 
-    case SecureMedia.protect(state.crypto, :rtp, raw) do
-      {:ok, wire} ->
-        result = :gen_udp.send(state.ports.rtp, rtp.peer.ip, rtp.peer.port, wire)
-        _ = ProbeAudio.sent(state.binding, token, raw, result)
-        {:noreply, %{state | rtp: next}}
-
-      _ ->
-        hangup(state)
+  def handle_info(
+        {:sip_pcm, id, <<_::5120>> = pcm, token},
+        %{stream_id: id, rtp: %{codec: :g722}} = state
+      ) do
+    case G722.encode(state.codec_port, pcm) do
+      {:ok, audio} -> transmit(state, audio, token)
+      _ -> hangup(state)
     end
   end
 
+  def handle_info({port, {:exit_status, _}}, %{codec_port: port} = state) when is_port(port),
+    do: hangup(state)
+
   def handle_info({:vxpipe_playback_command, id, action, receiver, ref}, %{stream_id: id} = state)
-      when action in [:clear, :drain, :briefing_drain] do
+      when action in [:clear, :drain, :briefing_drain] and not state.ending do
     send(receiver, {:vxpipe_playback_ack, ref, :ok})
 
     state =
@@ -293,6 +301,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
         do: %{state | briefing: {ref, System.monotonic_time(:microsecond)}},
         else: state
 
+    {:noreply, state}
+  end
+
+  def handle_info({:vxpipe_playback_command, _id, _action, receiver, ref}, state) do
+    send(receiver, {:vxpipe_playback_ack, ref, {:error, :stream_unavailable}})
     {:noreply, state}
   end
 
@@ -308,6 +321,18 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
   @impl true
   def format_status(status), do: Map.new(status, fn {key, _} -> {key, :redacted} end)
 
+  defp transmit(%{rtp: rtp} = state, audio, token) do
+    {raw, next} = RTP.encode(rtp, audio)
+
+    with {:ok, wire} <- SecureMedia.protect(state.crypto, :rtp, raw),
+         :ok <- :gen_udp.send(state.ports.rtp, rtp.peer.ip, rtp.peer.port, wire) do
+      _ = ProbeAudio.sent(state.binding, token, raw, :ok, rtp.tx.packets == 0)
+      {:noreply, %{state | rtp: next}}
+    else
+      _ -> hangup(state)
+    end
+  end
+
   defp decline(state) do
     Sipper.decline(state.handle, :declined)
     {:stop, :normal, state}
@@ -320,7 +345,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
         state.ports.port,
         state.dial.peer.dtmf,
         state.key,
-        Map.get(state.dial.peer, :tag, 1)
+        Map.get(state.dial.peer, :tag, 1),
+        [state.dial.peer.codec]
       )
 
     case Sipper.accept(state.handle, answer) do
@@ -339,12 +365,16 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
   defp submit_outgoing(state, target) do
     config = state.config
 
+    codecs = G722.capabilities(config)
+
     offer =
       SDP.description(
         Map.get(config, :advertised_media_ip, config.media_ip),
         state.ports.port,
         101,
-        state.key
+        state.key,
+        1,
+        codecs
       )
 
     attempt = Sipper.prepare_call(config.account)
@@ -353,7 +383,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
 
     case Sipper.submit_call(attempt, target, [auth: auth, offer: offer], 2500) do
       {:ok, call} ->
-        {:noreply, %{state | handle: call}}
+        {:noreply, %{state | handle: call, offered: codecs}}
 
       {:error, %{kind: :admission_unknown}} ->
         Sipper.withdraw(attempt)
@@ -378,7 +408,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
         config.remote_media_ips,
         config.remote_media_ports,
         Map.get(config, :media, :loopback),
-        :answer
+        :answer,
+        state.offered
       )
 
     {:noreply, put_in(state.answers[leg], result)}
@@ -407,10 +438,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
   defp signal(_, state), do: {:noreply, state}
 
   defp connect(state, peer) do
-    with {:ok, crypto} <- SecureMedia.open(state.key, Map.get(peer, :key)),
+    with {:ok, codec_port} <- G722.start_stream(peer.codec, state.attempt),
+         {:ok, crypto} <- SecureMedia.open(state.key, Map.get(peer, :key)),
          state = %{
            state
            | crypto: crypto,
+             codec_port: codec_port,
              key: nil,
              rtp: RTP.new(Map.delete(peer, :key)),
              stream_id: state.attempt,
@@ -425,7 +458,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
       Observer.finish(state.quality)
 
       quality =
-        Observer.start(state.binding, state.binding.client_state_leg_id, {:sip, :pcmu}, :network,
+        Observer.start(
+          state.binding,
+          state.binding.client_state_leg_id,
+          {:sip, peer.codec},
+          :network,
           sender: state.rtp.tx.ssrc
         )
 
@@ -489,6 +526,26 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
 
   # Keep the owner as the authenticated sender. Only one frame may wait
   # on the leg, so backpressure cannot block playout or queue stale speech.
+  defp forward_audio(%{rtp: %{codec: :g722}} = state, %{codec: :pcmu} = packet) do
+    {:ok, narrow} = Vxpipe.Providers.Twilio.PCMU.Codec.decode(packet.payload)
+
+    {pcm, _} =
+      Vxpipe.CallEngine.Media.PCMResampler.resample(narrow, packet.timestamp * 8, 8000, 16000)
+
+    forward_audio(state, %{packet | codec: :linear16, sample_rate: 16000, payload: pcm})
+  end
+
+  defp forward_audio(state, %{codec: :g722} = packet) do
+    case G722.decode(state.codec_port, packet.payload) do
+      {:ok, pcm} ->
+        forward_audio(state, %{packet | codec: :linear16, payload: pcm})
+
+      {:error, _} ->
+        {:noreply, ending} = hangup(state)
+        ending
+    end
+  end
+
   defp forward_audio(%{media_request: nil} = state, packet) do
     frame = event(state, :media, media: packet, sequence_number: packet.sequence_number)
     request = :gen_server.send_request(state.binding.leg, {:event, frame})

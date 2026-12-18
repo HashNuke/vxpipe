@@ -8,6 +8,26 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTPTest do
   @source {{127, 0, 0, 1}, 18000}
   @audio :binary.copy(<<0x7F>>, 160)
 
+  test "a second agreed payload follows the received PT, not the transmit codec" do
+    rtp = RTP.new(Map.merge(@peer, %{codec: :g722, receive_pts: [9, 0]}))
+
+    assert {:audio, %{codec: :pcmu, sample_rate: 8000}, _} =
+             RTP.receive_packet(rtp, @source, frame(1, 0))
+  end
+
+  test "G722 uses PT 9 and advances 160 ticks for 320 samples" do
+    state = RTP.new(Map.put(@peer, :codec, :g722))
+    assert {:drop, ^state} = RTP.receive_packet(state, @source, frame(1, 0))
+    {a, next} = RTP.encode(state, @audio)
+    {b, _} = RTP.encode(next, @audio)
+    assert {:ok, %{payload_type: 9}} = Packet.decode(a)
+
+    assert {:audio, %{codec: :g722, sample_rate: 16000, timestamp: 0}, rx} =
+             RTP.receive_packet(state, @source, a)
+
+    assert {:audio, %{timestamp: 20}, _} = RTP.receive_packet(rx, @source, b)
+  end
+
   test "only the pinned peer and first SSRC deliver ordered PCMU through wraparound" do
     rtp = RTP.new(@peer)
     first = frame(65535, 4_294_967_136)
@@ -24,6 +44,31 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTPTest do
              RTP.receive_packet(one, @source, frame(0, 0))
 
     assert {:drop, ^two} = RTP.receive_packet(two, @source, first)
+  end
+
+  test "telephone events advance RTCP counts without changing speech jitter" do
+    alias Vxpipe.Gateway.Telephony.SIP.RTCP
+    {:audio, _, audio} = RTP.receive_packet(RTP.new(@peer), @source, frame(3, 40))
+    stats = RTCP.observe(RTCP.new(), audio, 1000)
+    {:digit, _, event} = RTP.receive_packet(audio, @source, digit(4))
+    after_event = RTCP.observe(stats, event, 21000)
+    assert after_event.received == 2
+    assert after_event.jitter == stats.jitter
+    assert after_event.transit == stats.transit
+  end
+
+  test "a failed SIP stream cannot acknowledge a briefing drain" do
+    alias Vxpipe.Gateway.Telephony.SIP.Owner
+    ref = make_ref()
+    state = %{stream_id: "old", ending: true}
+
+    assert {:noreply, ^state} =
+             Owner.handle_info(
+               {:vxpipe_playback_command, "old", :briefing_drain, self(), ref},
+               state
+             )
+
+    assert_receive {:vxpipe_playback_ack, ^ref, {:error, :stream_unavailable}}
   end
 
   test "a repeated RFC 4733 end packet produces one keypad action" do

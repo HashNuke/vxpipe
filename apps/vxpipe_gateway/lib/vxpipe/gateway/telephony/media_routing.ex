@@ -21,7 +21,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaRouting do
            start_ingress(
              child_supervisor,
              connection_id,
-             stream_id,
+             Vxpipe.Gateway.Telephony.SIP.G722.input_options(options[:socket_owner], stream_id),
              attachment,
              identity,
              engine,
@@ -43,7 +43,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaRouting do
   defp start_ingress(
          child_supervisor,
          connection_id,
-         stream_id,
+         input_options,
          attachment,
          identity,
          engine,
@@ -64,7 +64,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaRouting do
               engine: engine,
               pipeline: pipeline,
               pipeline_supervisor: child_supervisor,
-              pipeline_options: [track_id: stream_id]
+              pipeline_options: input_options
             ]
 
         with {:ok, ingress} <-

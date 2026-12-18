@@ -39,6 +39,17 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
     )
   end
 
+  # Booleans denote the intersection of offered and usable codecs.
+  # Native codec correctness and pacing are verified outside the model.
+  laws "SIP negotiated speech" do
+    law(prefer_wideband(), expects: SDP.choose(true, true) == :g722)
+    law(wideband_only(), expects: SDP.choose(true, false) == :g722)
+    law(fallback(), expects: SDP.choose(false, true) == :pcmu)
+    law(no_speech(), expects: SDP.choose(false, false) == nil)
+    law(standard_g722(), expects: SDP.payload(:g722) == 9)
+    law(standard_pcmu(), expects: SDP.payload(:pcmu) == 0)
+  end
+
   # SDP parsing and deployment allowlists are integration boundaries.
   laws "SIP media admission" do
     law(no_clear_login(), expects: not Trunk.profile_allowed?(:udp, :loopback, true))

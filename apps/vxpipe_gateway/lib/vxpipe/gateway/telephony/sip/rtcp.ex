@@ -1,5 +1,5 @@
 defmodule Vxpipe.Gateway.Telephony.SIP.RTCP do
-  @moduledoc "RFC 3550 reports for a two-party, non-multiplexed PCMU session."
+  @moduledoc "RFC 3550 reports for a two-party, non-multiplexed 8 kHz RTP clock session."
   alias ExRTCP.CompoundPacket
   alias ExRTCP.Packet.{Goodbye, ReceiverReport, ReceptionReport, SenderReport, SourceDescription}
   alias ExRTCP.Packet.SourceDescription.Chunk
@@ -24,6 +24,10 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTCP do
 
   def observe(stats, %{sequence: nil}, _), do: stats
   def observe(%{last: last} = stats, %{sequence: last}, _), do: stats
+
+  def observe(stats, %{speech?: false, sequence: seq}, _) do
+    %{stats | first: stats.first || seq, last: seq, received: stats.received + 1}
+  end
 
   def observe(stats, rtp, arrival) do
     transit = div(arrival, 125) - (rtp.timestamp || 0)

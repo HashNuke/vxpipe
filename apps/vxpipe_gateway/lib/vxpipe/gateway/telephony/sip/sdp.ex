@@ -1,5 +1,5 @@
 defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
-  @moduledoc "Duplex G.711 μ-law with optional RFC 4733 events on a single audio stream."
+  @moduledoc "Duplex G.722 or PCMU with optional RFC 4733 events on a single audio stream."
 
   alias ExSDP.Attribute.RTPMapping
   alias ExSDP.ConnectionData
@@ -8,7 +8,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
 
   @invalid {:error, :incompatible_sdp}
 
-  def description(ip, port, dtmf, key \\ nil, tag \\ 1) do
+  def description(ip, port, dtmf, key \\ nil, tag \\ 1, codecs \\ [:pcmu]) do
     {profile, crypto} =
       case key do
         nil ->
@@ -20,7 +20,13 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
 
     host = :inet.ntoa(ip)
     id = :crypto.strong_rand_bytes(7) |> :binary.decode_unsigned()
-    payloads = if dtmf, do: "0 #{dtmf}", else: "0"
+    speech = Enum.map_join(codecs, " ", &payload/1)
+    payloads = if dtmf, do: "#{speech} #{dtmf}", else: speech
+
+    mappings =
+      Enum.map_join(codecs, fn codec ->
+        "a=rtpmap:#{payload(codec)} #{String.upcase(Atom.to_string(codec))}/8000\r\n"
+      end)
 
     events =
       if dtmf,
@@ -28,16 +34,22 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
         else: ""
 
     "v=0\r\no=- #{id} 1 IN IP4 #{host}\r\ns=-\r\nc=IN IP4 #{host}\r\nt=0 0\r\n" <>
-      "m=audio #{port} #{profile} #{payloads}\r\na=rtpmap:0 PCMU/8000\r\n" <>
+      "m=audio #{port} #{profile} #{payloads}\r\n#{mappings}" <>
       crypto <> events <> "a=ptime:20\r\na=sendrecv\r\n"
   end
 
-  def negotiate(body, addresses, ports, profile \\ :loopback, role \\ :offer)
+  def negotiate(body, addresses, ports, profile \\ :loopback, role \\ :offer, codecs \\ [:pcmu])
 
-  def negotiate(body, addresses, ports, profile, role)
+  def negotiate(body, addresses, ports, profile, role, codecs)
       when is_binary(body) and byte_size(body) <= 8192 do
     with {:ok, %ExSDP{version: 0, media: [media], encryption: nil} = sdp} <- ExSDP.parse(body),
          %Media{type: :audio, protocol: protocol, port_count: 1, encryption: nil} <- media,
+         {:ok, codec} <- select(media.fmt, codecs),
+         true <- unique_mappings?(media),
+         dtmf = telephone_event(media),
+         pts = for(c <- codecs, payload(c) in media.fmt, do: payload(c)),
+         true <-
+           role == :offer or Enum.all?(media.fmt, &(&1 in pts or (&1 == 101 and dtmf == 101))),
          true <- transport_allowed?(profile, protocol),
          {:ok, crypto} <- crypto(profile, media.attributes, role),
          %ConnectionData{address: {_, _, _, _} = ip, ttl: nil, address_count: nil} <-
@@ -49,7 +61,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
              media.port in ports,
              compatible?(sdp, media)
            ) do
-      {:ok, Map.merge(%{ip: ip, port: media.port, dtmf: telephone_event(media)}, crypto)}
+      peer = Map.merge(%{ip: ip, port: media.port, codec: codec, dtmf: dtmf}, crypto)
+
+      if role == :answer and length(pts) > 1,
+        do: {:ok, Map.put(peer, :receive_pts, pts)},
+        else: {:ok, peer}
     else
       _ -> @invalid
     end
@@ -59,7 +75,24 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
     FunctionClauseError -> @invalid
   end
 
-  def negotiate(_, _, _, _, _), do: @invalid
+  def negotiate(_, _, _, _, _, _), do: @invalid
+
+  def payload(:pcmu), do: 0
+  def payload(:g722), do: 9
+
+  def choose(true, _), do: :g722
+  def choose(false, true), do: :pcmu
+  def choose(false, false), do: nil
+
+  defp select(fmt, codecs) do
+    codec = choose(9 in fmt and :g722 in codecs, 0 in fmt and :pcmu in codecs)
+    if codec, do: {:ok, codec}, else: @invalid
+  end
+
+  defp unique_mappings?(media) do
+    pts = for %RTPMapping{payload_type: pt} <- media.attributes, do: pt
+    Enum.uniq(pts) == pts and Enum.uniq(media.fmt) == media.fmt
+  end
 
   def transport_allowed?(:loopback, "RTP/AVP"), do: true
   def transport_allowed?(:srtp, "RTP/SAVP"), do: true
@@ -104,7 +137,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
   defp address(_, _), do: nil
 
   defp compatible?(sdp, media) do
-    0 in media.fmt and media.port > 0 and
+    media.port > 0 and
       Enum.all?(sdp.attributes, &supported?/1) and
       Enum.all?(media.attributes, &supported_media?/1)
   end
@@ -134,6 +167,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
   def rtcp_allowed?(true, true), do: true
   def rtcp_allowed?(_, _), do: false
 
+  defp supported?(%RTPMapping{payload_type: 9} = mapping),
+    do:
+      String.upcase(mapping.encoding, :ascii) == "G722" and mapping.clock_rate == 8000 and
+        mapping.params in [nil, 1]
+
   defp supported?(%RTPMapping{payload_type: 0} = mapping),
     do:
       String.upcase(mapping.encoding, :ascii) == "PCMU" and mapping.clock_rate == 8000 and
@@ -146,12 +184,26 @@ defmodule Vxpipe.Gateway.Telephony.SIP.SDP do
   defp supported?(attribute), do: attribute not in [:inactive, :sendonly, :recvonly, :rtcp_mux]
 
   defp telephone_event(media) do
-    Enum.find_value(media.attributes, fn
-      %RTPMapping{payload_type: pt, clock_rate: 8000, encoding: encoding} when pt in 96..127 ->
-        if pt in media.fmt and String.downcase(encoding, :ascii) == "telephone-event", do: pt
+    events =
+      for %RTPMapping{payload_type: pt, clock_rate: 8000, encoding: encoding, params: channels} <-
+            media.attributes,
+          pt in 96..127,
+          pt in media.fmt,
+          channels in [nil, 1],
+          String.downcase(encoding, :ascii) == "telephone-event",
+          do: pt
+
+    case events do
+      [pt] ->
+        case for(%ExSDP.Attribute.FMTP{pt: ^pt} = attr <- media.attributes, do: attr.dtmf_tones) do
+          [] -> pt
+          ["0-15"] -> pt
+          ["0-16"] -> pt
+          _ -> nil
+        end
 
       _ ->
         nil
-    end)
+    end
   end
 end

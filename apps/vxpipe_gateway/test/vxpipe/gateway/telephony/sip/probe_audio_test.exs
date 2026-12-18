@@ -59,6 +59,64 @@ defmodule Vxpipe.Gateway.Telephony.SIP.ProbeAudioTest do
     %{binding: binding, agent: agent, handle: handle, source: make_ref()}
   end
 
+  test "G722 wire evidence separates audio samples and clock ticks", c do
+    packet = %{
+      sequence_number: 1,
+      payload: <<0::1280>>,
+      codec: :g722,
+      sample_rate: 16000,
+      channels: 1
+    }
+
+    ProbeAudio.received(c.binding, nil, c.source, c.source, packet, %{timestamp: 160, elapsed: 0})
+
+    assert [%{codec: "g722", rate: 16000, clock_rate: 8000, samples: 320, stream_start: true}] =
+             windows(c, "caller_rtp")
+  end
+
+  test "SIP wideband evidence keeps 20ms when speech is resampled to 24 kHz", c do
+    packet = %{
+      sequence_number: 1,
+      payload: <<0::1280>>,
+      codec: :g722,
+      sample_rate: 16000,
+      channels: 1
+    }
+
+    ProbeAudio.received(c.binding, nil, c.source, c.source, packet, %{timestamp: 160, elapsed: 20})
+
+    assert [%{stream_start: false}] = windows(c, "caller_rtp")
+
+    for n <- [1, 2] do
+      input =
+        struct!(
+          AudioFrame,
+          Map.merge(
+            Map.take(c.binding, [:tenant_id, :room_id, :incarnation_id, :participant_id]),
+            %{
+              codec: :linear16,
+              channels: 1,
+              sample_rate: 16000,
+              payload: <<0::5120>>,
+              sequence_number: n,
+              timestamp: n * 20,
+              source_epoch: c.source,
+              track_id: "sip",
+              connection_id: "sip-leg",
+              received_at: n * 20
+            }
+          )
+        )
+
+      assert {:ok, _} = IncomingAudio.speech_frame(input, {:wideband_pcm, 24000})
+    end
+
+    assert [%{timestamp: a, clock_rate: rate, samples: 480}, %{timestamp: b}] =
+             windows(c, "normalized_input")
+
+    assert (b - a) * 50 == rate
+  end
+
   test "only admitted source packets retain the RTP clock and normalized mono audio", c do
     pcmu = :binary.copy(<<42>>, 160)
 
