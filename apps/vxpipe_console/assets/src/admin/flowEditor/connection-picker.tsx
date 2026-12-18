@@ -30,7 +30,7 @@ function connections(
       const items = connected.length ? connected : [{ key: kind, name }];
       return items.map((provider) => {
         return {
-          id: provider.key,
+          id: "phone-" + provider.key,
           icon: Phone,
           provider: connected.length > 1 ? name + " · " + provider.name : name,
           service: provider.key,
@@ -141,19 +141,6 @@ export function ConnectionPicker({
     );
     setPhone(undefined);
   }
-  function preview(option: (typeof options)[number]) {
-    const Icon = option.icon;
-    return (
-      <span className="flex min-w-0 items-center gap-3 text-left">
-        <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0">
-          <span className="block font-medium">{option.provider}</span>
-          <span className="block truncate text-xs text-muted-foreground">{option.detail}</span>
-        </span>
-      </span>
-    );
-  }
-
   const agents = Object.entries(document.source.participants).filter(([, value]) => value.type === "agent");
   const senders = agents
     .filter(([, value]) => value.type === "agent" && value.transfers?.includes(participantKey))
@@ -162,76 +149,37 @@ export function ConnectionPicker({
     agents.length === 1
       ? effectiveParticipantName(document.source, agents[0]![0]) + " → Transfers"
       : "an agent’s Transfers tab";
+  function changeExtension(value: string) {
+    onChange(
+      editSource(document, (source) => {
+        const human = source.participants[participantKey];
+        if (human?.type === "human") human.connection.number = value;
+      }),
+    );
+  }
   const picker = (
-    <div className="space-y-2">
-      {!incoming && (
-        <p className="mb-4 text-sm text-muted-foreground">
-          {senders.length
-            ? "Transfers from " + senders.join(", ")
-            : "No agent transfers here yet. Add this participant as a destination in " + help + "."}
-        </p>
-      )}
-      <p className="font-medium">{label}</p>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            role="combobox"
-            aria-label={label}
-            aria-expanded={open}
-            disabled={document.readOnly}
-            className="h-auto w-full justify-between py-2 font-normal"
-            onKeyDown={(event) => {
-              if (event.key === "ArrowDown" || event.key === "Enter") {
-                event.preventDefault();
-                setOpen(true);
-              }
-            }}
-          >
-            {current
-              ? preview(current)
-              : isAsteriskService(selected)
-                ? "SIP account unavailable · Choose another"
-                : "Choose a connection"}
-            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          className="w-[var(--radix-popover-trigger-width)] p-0"
-          onCloseAutoFocus={(event) => {
-            if (phone) event.preventDefault();
-          }}
-        >
-          <Command label="Connections" defaultValue={current?.id} loop>
-            <CommandInput aria-label="Search connections" placeholder="Search connections…" />
-            <CommandList className="max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-3rem))] p-1">
-              <CommandEmpty>No matching connections.</CommandEmpty>
-              {options.map((option) => (
-                <CommandItem
-                  key={option.id}
-                  disabled={"disabled" in option && option.disabled}
-                  value={option.id}
-                  keywords={[option.provider, option.detail]}
-                  className="justify-between py-2.5"
-                  onSelect={() => {
-                    setOpen(false);
-                    const service = services.find((item) => item.key === option.service);
-                    if (service) setPhone(service);
-                    else
-                      assign(option.service, undefined, "account" in option ? option.account.id : undefined);
-                  }}
-                >
-                  {preview(option)}
-                  {option === current && <Check aria-hidden className="size-4" />}
-                </CommandItem>
-              ))}
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-      {phone && (
+    <ConnectionPickerView
+      label={label}
+      readOnly={document.readOnly}
+      unavailable={isAsteriskService(selected)}
+      transferHint={incoming ? undefined : senders.length
+        ? "Transfers from " + senders.join(", ")
+        : "No agent transfers here yet. Add this participant as a destination in " + help + "."}
+      open={open} setOpen={setOpen}
+      currentId={current?.id}
+      options={options.map(option => ({
+        id: option.id,
+        icon: option.icon,
+        provider: option.provider,
+        detail: option.detail,
+        disabled: "disabled" in option && option.disabled,
+        select: () => {
+          const service = services.find(item => item.key === option.service);
+          if (service) setPhone(service);
+          else assign(option.service, undefined, "account" in option ? option.account.id : undefined);
+        },
+      }))}
+      dialog={phone && (
         <PhoneConnectionDialog
           incoming={incoming}
           staffCallerId={
@@ -252,7 +200,7 @@ export function ConnectionPicker({
           onSelect={(service, number, choice, loginId) => assign(service, number, loginId, choice)}
         />
       )}
-    </div>
+    />
   );
   if (incoming || isAsteriskService(selected))
     return (
@@ -265,14 +213,7 @@ export function ConnectionPicker({
             placeholder="e.g. 1001"
             hint="The PBX sets the caller ID for this SIP account."
             value={connection.number ?? ""}
-            onChange={(value) => {
-              onChange(
-                editSource(document, (source) => {
-                  const human = source.participants[participantKey];
-                  if (human?.type === "human") human.connection.number = value;
-                }),
-              );
-            }}
+            onChange={changeExtension}
             disabled={document.readOnly}
           />
         )}
@@ -317,6 +258,103 @@ function ConnectionGroup({
         </p>
       ))}
       {children}
+    </div>
+  );
+}
+
+export function ConnectionPickerView({ open, setOpen, label, readOnly, unavailable, transferHint, currentId, options, dialog }: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  label: string;
+  readOnly: boolean;
+  unavailable: boolean;
+  transferHint?: string;
+  currentId?: string;
+  options: {
+    id: string;
+    icon: typeof Headphones;
+    provider: string;
+    detail: string;
+    disabled?: boolean;
+    select: () => void;
+  }[];
+  dialog?: ReactNode;
+}) {
+  const current = options.find(option => option.id === currentId);
+  function preview(option: (typeof options)[number]) {
+    const Icon = option.icon;
+    return (
+      <span className="flex min-w-0 items-center gap-3 text-left">
+        <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0">
+          <span className="block font-medium">{option.provider}</span>
+          <span className="block truncate text-xs text-muted-foreground">{option.detail}</span>
+        </span>
+      </span>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {transferHint && <p className="mb-4 text-sm text-muted-foreground">{transferHint}</p>}
+      <p className="font-medium">{label}</p>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            role="combobox"
+            aria-label={label}
+            aria-expanded={open}
+            disabled={readOnly}
+            className="h-auto w-full justify-between py-2 font-normal"
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown" || event.key === "Enter") {
+                event.preventDefault();
+                setOpen(true);
+              }
+            }}
+          >
+            {current
+              ? preview(current)
+              : unavailable
+                ? "SIP account unavailable · Choose another"
+                : "Choose a connection"}
+            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          className="w-[var(--radix-popover-trigger-width)] p-0"
+          onCloseAutoFocus={(event) => {
+            if (dialog) event.preventDefault();
+          }}
+        >
+          <Command label="Connections" defaultValue={current?.id} loop>
+            <CommandInput aria-label="Search connections" placeholder="Search connections…" />
+            <CommandList className="max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-3rem))] p-1">
+              <CommandEmpty>No matching connections.</CommandEmpty>
+              {options.map((option) => (
+                <CommandItem
+                  key={option.id}
+                  disabled={option.disabled}
+                  value={option.id}
+                  keywords={[option.provider, option.detail]}
+                  className="justify-between py-2.5"
+                  onSelect={() => {
+                    setOpen(false);
+                    option.select();
+                  }}
+                >
+                  {preview(option)}
+                  {option === current && <Check aria-hidden className="size-4" />}
+                </CommandItem>
+              ))}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {dialog}
     </div>
   );
 }
