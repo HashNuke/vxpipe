@@ -38,7 +38,6 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const ChooseServices: Story = {};
-export const CreatingTenant: Story = { args: { scenario: "creating-tenant" } };
 export const EnterCredentials: Story = {
   args: { scenario: "enter-credentials" },
 };
@@ -60,7 +59,6 @@ export const MultipleProviders: Story = {
   args: { scenario: "multiple-providers" },
 };
 export const Rime: Story = { args: { scenario: "rime" } };
-export const Unavailable: Story = { args: { scenario: "unavailable" } };
 export const RenamedTenant: Story = { args: { scenario: "renamed-tenant" } };
 export const TelnyxCredentials: Story = {
   args: { scenario: "telnyx-credentials" },
