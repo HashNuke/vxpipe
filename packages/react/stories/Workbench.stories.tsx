@@ -9,22 +9,21 @@ const meta = {
     docs: {
       description: {
         component:
-          "Interactive UI prototype with synthetic data. No network calls, audio playback or microphone capture. Change scenarios, themes and fixture timing through Storybook Controls.",
+          "Production CallConsole with synthetic data. No network calls, audio playback or microphone capture. Change scenarios, themes and fixture timing through Storybook Controls.",
       },
     },
   },
   args: {
     theme: "dark",
     scenario: "conversation",
-    ready: true,
+    startScenario: "conversation",
     animateSpeech: false,
     attached: true,
-    page: "console",
     initialTab: "chat",
   },
   render: (args) => (
     <Workbench
-      key={`${args.theme}-${args.scenario}-${args.page}-${args.ready}-${args.initialTab}`}
+      key={`${args.theme}-${args.scenario}-${args.startScenario}-${args.initialTab}`}
       {...args}
     />
   ),
@@ -48,7 +47,7 @@ const meta = {
         "failed",
       ],
     },
-    page: { control: "select", options: ["console", "setup"] },
+    startScenario: { control: "select", options: ["conversation", "handoff", "human-handoff"] },
     initialTab: {
       control: "select",
       options: ["chat", "variables", "metrics", "participants"],
@@ -92,8 +91,6 @@ export const RemoteOngoing: Story = {
 };
 export const ConnectionFailed: Story = { args: { scenario: "failed" } };
 export const Light: Story = { args: { theme: "light" } };
-export const SetupIncomplete: Story = { args: { page: "setup", ready: false } };
-export const SetupComplete: Story = { args: { page: "setup", ready: true } };
 
 export const Latency: Story = { args: { initialTab: "metrics", latency: "available" } };
 export const LatencyLoading: Story = { args: { initialTab: "metrics", latency: "loading" } };
