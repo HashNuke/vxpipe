@@ -1,14 +1,7 @@
+import { UserEditorView } from "./UserEditorView";
 import { roleChoices, tenantAccessDisplay } from "./userEditorDisplay";
-import { AccessBackLink } from "./AccessBackLink";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { KeyRound } from "lucide-react";
-import { Button } from "../Button";
-import { PageHeader } from "../PageHeader";
 import { canManageUser, hasAssignedGrants, validatePassword } from "./access";
-import { FormField, FormMessage } from "./FormField";
-import { PasswordFields } from "./PasswordFields";
-import { RoleSelect } from "./RoleSelect";
-import { TenantAccessEditor } from "./TenantAccessEditor";
 import type {
   Membership,
   Navigate,
@@ -25,6 +18,7 @@ export function UserEditorPage({
   user,
   onSave,
   backHref,
+  resetHref,
   onNavigate,
   loadRole,
 }: {
@@ -34,6 +28,7 @@ export function UserEditorPage({
   user?: User;
   onSave: (draft: UserDraft, password?: string) => Promise<SaveResult>;
   backHref?: string;
+  resetHref?: string;
   onNavigate: Navigate;
   loadRole?: (id: string) => Promise<Role | null>;
 }) {
@@ -116,137 +111,45 @@ export function UserEditorPage({
       }
     }
   }
+
+  const resetPath = user ? `/users/${user.id}/reset-password` : undefined;
   return (
-    <main className="access-page access-editor">
-      <AccessBackLink href={backHref} path="/users" onNavigate={onNavigate}>
-        Back to users
-      </AccessBackLink>
-      <PageHeader
-        title={user ? "User details" : "Create user"}
-        description={
-          user ? user.email : "Set up an account and choose where it can work."
-        }
-      />
-      {!role ? (
-        <FormMessage error>This account's role is unavailable. Reload and try again.</FormMessage>
-      ) : null}
-      {!editable && role ? (
-        <FormMessage>This account is read-only for your role.</FormMessage>
-      ) : null}
-      {role ? (
-      <form onSubmit={submit} className="access-form">
-        <fieldset disabled={pending} className="access-fieldset">
-          <section className="access-section access-identity">
-            <FormField
-              label="Email"
-              type="email"
-              autoComplete="off"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              readOnly={!editable}
-              hint="Used to sign in. No email will be sent."
-            />
-            {!user ? (
-              <PasswordFields
-                password={password}
-                confirmation={confirmation}
-                onPassword={setPassword}
-                onConfirmation={setConfirmation}
-              />
-            ) : null}
-            <RoleSelect
-              roles={roleChoices(actorRole, roles, editable)}
-              value={roleId}
-              onChange={(value) => {
-                setRoleId(value);
-                if (!loadRole) setMemberships([]);
-                setNotice("Role changed. Review tenant access before saving.");
-              }}
-              readOnly={!editable}
-            />
-            {user ? (
-              <div className="access-field">
-                <label htmlFor="user-status">Account status</label>
-                {editable ? (
-                  <select
-                    id="user-status"
-                    value={enabled ? "active" : "disabled"}
-                    onChange={(event) =>
-                      setEnabled(event.target.value === "active")
-                    }
-                  >
-                    <option value="active">Active</option>
-                    <option value="disabled">Disabled</option>
-                  </select>
-                ) : (
-                  <p>{enabled ? "Active" : "Disabled"}</p>
-                )}
-              </div>
-            ) : null}
-          </section>
-          <TenantAccessEditor
-            access={tenantAccessDisplay(role)}
-            tenants={tenants}
-            value={memberships}
-            onChange={setMemberships}
-            readOnly={!editable || !roleReady || limitedRole}
-          />
-          {loadRole && !roleReady ? (
-            currentRead?.phase === "unavailable" ? (
-              <FormMessage error>
-                The selected role could not be loaded. Retry before saving.
-                <Button type="button" onClick={() => {
-                  setRoleRead({ id: roleId, phase: "loading", role: null });
-                  setRoleRetry(value => value + 1);
-                }}>Retry role details</Button>
-              </FormMessage>
-            ) : <p role="status">Loading role details…</p>
-          ) : null}
-          {notice ? <FormMessage>{notice}</FormMessage> : null}
-          {error ? <FormMessage error>{error}</FormMessage> : null}
-          {editable ? (
-            <div className="access-actions">
-              <Button
-                type="submit"
-                className="access-primary"
-                disabled={pending || !roleReady}
-              >
-                {pending ? "Saving…" : user ? "Save changes" : "Create user"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => onNavigate("/users")}
-              >
-                Cancel
-              </Button>
-            </div>
-          ) : null}
-        </fieldset>
-      </form>
-      ) : null}
-      {user && editable ? (
-        <section className="access-section access-security">
-          <div>
-            <h2>Password</h2>
-            <p className="access-muted">
-              Set a replacement password and sign out existing sessions.
-            </p>
-          </div>
-          <a
-            className="access-link-button"
-            href={`/users/${user.id}/reset-password`}
-            onClick={(event) => {
-              event.preventDefault();
-              onNavigate(`/users/${user.id}/reset-password`);
-            }}
-          >
-            <KeyRound size={16} aria-hidden />
-            Reset password
-          </a>
-        </section>
-      ) : null}
-    </main>
+    <UserEditorView
+      accountEmail={user?.email}
+      backHref={backHref}
+      resetHref={resetHref ?? resetPath}
+      onBack={() => onNavigate("/users")}
+      onReset={() => { if (resetPath) onNavigate(resetPath); }}
+      editable={editable}
+      pending={pending}
+      error={error}
+      notice={notice}
+      onSubmit={submit}
+      email={email}
+      onEmail={setEmail}
+      password={password}
+      confirmation={confirmation}
+      onPassword={setPassword}
+      onConfirmation={setConfirmation}
+      enabled={enabled}
+      onEnabled={setEnabled}
+      roles={roleChoices(actorRole, roles, editable)}
+      roleId={roleId}
+      onRole={(value) => {
+        setRoleId(value);
+        if (!loadRole) setMemberships(value === user?.roleId ? user.memberships : []);
+        setNotice("Role changed. Review tenant access before saving.");
+      }}
+      roleState={roleReady ? "ready" : currentRead?.phase ?? "loading"}
+      onRetry={() => {
+        setRoleRead({ id: roleId, phase: "loading", role: null });
+        setRoleRetry(value => value + 1);
+      }}
+      access={role ? tenantAccessDisplay(role) : undefined}
+      accessReadOnly={!editable || !roleReady || limitedRole}
+      tenants={tenants}
+      memberships={memberships}
+      onMemberships={setMemberships}
+    />
   );
 }

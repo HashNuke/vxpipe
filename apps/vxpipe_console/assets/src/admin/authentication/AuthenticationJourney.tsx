@@ -232,6 +232,7 @@ export function AuthenticationJourney({
       page = (
         <UserEditorPage
           backHref={managementHref("/users")}
+          resetHref={target ? managementHref(`/users/${target.id}/reset-password`) : undefined}
           key={creating ? "new" : target!.id}
           actorRole={currentRole}
           roles={roles}
