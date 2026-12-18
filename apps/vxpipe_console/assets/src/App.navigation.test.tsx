@@ -120,6 +120,32 @@ test("Demo reopens onboarding until dashboard completion succeeds", async () => 
   expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeVisible();
 });
 
+test("switching tenants discards a pending dashboard and its late call failure", async () => {
+  window.history.replaceState({}, "", `/t/${key}/dashboard`);
+  const base = fetcher();
+  let resolveFirst!: (result: Response) => void;
+  const first = new Promise<Response>(resolve => { resolveFirst = resolve; });
+  let signal: AbortSignal | null | undefined;
+  const fetchImpl = (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith(`/${key}/dashboard`)) {
+      signal = init?.signal;
+      return first;
+    }
+    return base(input);
+  };
+  render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
+  expect(await screen.findByRole("status", { name: "Loading dashboard" })).toBeVisible();
+  fireEvent.click(screen.getByRole("combobox", { name: "Switch tenant" }));
+  fireEvent.click(await screen.findByRole("option", { name: /Beta/ }));
+  expect(await screen.findByText("No calls yet")).toBeVisible();
+  expect(signal?.aborted).toBe(true);
+  await act(async () => {
+    resolveFirst(await response({ tenant: tenant(key), recent_calls: { status: "unavailable" } }));
+  });
+  expect(screen.getByRole("link", { name: "View all calls" })).toHaveAttribute("href", `/t/${other}/calls`);
+  expect(screen.getByText("No calls yet")).toBeVisible();
+});
+
 test("remote tenant search switches from a resource page to the chosen dashboard", async () => {
   window.history.replaceState({}, "", `/t/${key}/flows`);
   const fetchImpl = fetcher();
