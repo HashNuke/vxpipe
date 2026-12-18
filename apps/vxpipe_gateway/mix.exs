@@ -10,11 +10,44 @@ defmodule Vxpipe.Gateway.MixProject do
       deps_path: "../../deps",
       lockfile: "../../mix.lock",
       elixir: "~> 1.19",
-      compilers: [:unifex, :bundlex] ++ Mix.compilers(),
+      aliases: ["compile.g722": &compile_g722/1],
+      compilers: [:g722, :unifex, :bundlex] ++ Mix.compilers(),
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       deps: deps()
     ]
+  end
+
+  # Build a standalone executable for the release. Cargo resolves no network dependencies.
+  defp compile_g722(_args) do
+    target = Path.join(Mix.Project.app_path(), "native")
+    dest = Path.join(Mix.Project.app_path(), "priv/sip_g722")
+    inputs = Path.wildcard("native/g722/Cargo.*") ++ Path.wildcard("native/g722/src/*.rs")
+
+    if Mix.Utils.stale?(inputs, [dest]) do
+      args = [
+        "build",
+        "--frozen",
+        "--release",
+        "--manifest-path",
+        "native/g722/Cargo.toml",
+        "--target-dir",
+        target
+      ]
+
+      case System.cmd("cargo", args, stderr_to_stdout: true) do
+        {_, 0} ->
+          File.mkdir_p!(Path.dirname(dest))
+          File.cp!(Path.join(target, "release/sip_g722"), dest <> ".new")
+          File.rename!(dest <> ".new", dest)
+          {:ok, []}
+
+        {error, _} ->
+          Mix.raise(error)
+      end
+    else
+      {:noop, []}
+    end
   end
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]

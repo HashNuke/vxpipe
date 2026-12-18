@@ -9,12 +9,20 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipeline.ClockAligner do
   @frame_duration Time.milliseconds(20)
 
   def_input_pad(:input,
-    accepted_format: %Format{sample_rate: 8_000, channels: 1},
+    accepted_format:
+      any_of(%Format{sample_rate: 8_000, channels: 1}, %Membrane.RawAudio{
+        sample_format: :s16le,
+        channels: 1
+      }),
     flow_control: :auto
   )
 
   def_output_pad(:output,
-    accepted_format: %Format{sample_rate: 8_000, channels: 1},
+    accepted_format:
+      any_of(%Format{sample_rate: 8_000, channels: 1}, %Membrane.RawAudio{
+        sample_format: :s16le,
+        channels: 1
+      }),
     flow_control: :auto
   )
 
@@ -26,7 +34,7 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipeline.ClockAligner do
   end
 
   @impl true
-  def handle_stream_format(:input, %Format{} = format, _context, state) do
+  def handle_stream_format(:input, format, _context, state) do
     {[stream_format: {:output, format}], state}
   end
 

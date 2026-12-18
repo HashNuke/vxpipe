@@ -59,3 +59,15 @@ exten => 2001,1,Set(VD_ORIGIN=${CHANNEL(endpoint)})
  same => n(ring),Dial(PJSIP/2001,30)
  same => n(deny),Hangup()
 ```
+
+## Test G.722
+
+Enable G.722 on the isolated endpoints and check both Asterisk channel
+formats during the call. Keep PCMU available for rollback. Set the private
+profile's `[sip]` field `codec` to `"g722"` to require G.722, `"prefer"` to
+offer G.722 before PCMU, or `"pcmu"` for the default control. Set the
+staff witness independently with `--codec g722`, `--codec prefer` or
+`--codec pcmu`. The two local fixture commands above also accept
+`VXPIPE_PRIVATE_CODEC=g722`. Echo terminates on the PBX. Only a call to
+the Library tests Gateway media. Restore the endpoint codec lists and
+verify the temporary contact has cleared after testing.

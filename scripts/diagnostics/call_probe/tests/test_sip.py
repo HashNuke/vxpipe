@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from call_probe.sip import SipConfig, SipPeer
-from call_probe.sip_media import parse_answer
+from call_probe.sip_sdp import parse_answer
 from call_probe.sip_signaling import response
 
 HOST = "pbx.example.test"
@@ -143,6 +143,7 @@ async def test_real_private_echo_receives_playable_pcm_and_hangs_up(impaired):
         "1001",
         root / "1001.password",
         "600",
+        codec=os.environ.get("VXPIPE_PRIVATE_CODEC", "pcmu"),
     )
     heard = asyncio.Event()
     events = []
@@ -163,7 +164,8 @@ async def test_real_private_echo_receives_playable_pcm_and_hangs_up(impaired):
     try:
         async with asyncio.timeout(12):
             await caller.connect(None)
-            voice = (np.sin(np.arange(144000) * 0.06) * 12000).astype("<i2").tobytes()
+            step = 2 * np.pi * 5000 / 48000 if cfg.codec == "g722" else 0.06
+            voice = (np.sin(np.arange(144000) * step) * 12000).astype("<i2").tobytes()
             caller.mic.put("echo", voice)
             await heard.wait()
             assert caller.received >= 100
@@ -171,7 +173,14 @@ async def test_real_private_echo_receives_playable_pcm_and_hangs_up(impaired):
                 for lane in ("caller", "reply"):
                     stats = caller.media.links[lane].report()
                     assert stats["delivered"] >= 100 and stats["mean_delay_ms"] >= 14
-            assert ("sip_received", 320, 8000) in tapped
+            if cfg.codec == "g722":
+                assert ("sip_received", 640, 16000) in tapped
+                assert caller.media.speech == (9,)
+                signal = np.frombuffer(b"".join(samples[-50:]), "<i2")
+                power = np.abs(np.fft.rfft(signal))
+                assert power[5000] > 10 * power[3000]
+            else:
+                assert ("sip_received", 320, 8000) in tapped
             assert ("peer", "failed") not in events
             assert all(len(chunk) == 640 for chunk in samples)
     finally:
@@ -292,3 +301,40 @@ async def test_hangup_cancels_both_links_before_signaling(monkeypatch):
 
     monkeypatch.setattr(peer.dialog, "close", close)
     await peer.close()
+
+
+def test_wideband_offer_and_peer_codec_order():
+    from call_probe.sip_media import negotiate, offer
+
+    cfg = replace(fixture(), codec="prefer")
+    body = offer(IP, 18002, KEY, cfg.codec)
+    assert "RTP/SAVP 9 0 101" in body
+    for order in ["9 0", "0 9"]:
+        answer = body.replace("9 0 101", order + " 101")
+        assert negotiate(cfg, answer).speech == tuple(map(int, order.split()))
+    assert negotiate(cfg, offer(IP, 18002, KEY)).speech == (0,)
+    for bad in [
+        body.replace("G722/8000", "G722/16000"),
+        body.replace("9 0", "9 9"),
+        body.replace("101", "110"),
+    ]:
+        with pytest.raises(ValueError):
+            negotiate(cfg, bad)
+    with pytest.raises(ValueError):
+        negotiate(fixture(), body)
+
+
+def test_g722_gap_is_pcm_silence_without_advancing_predictor():
+    from call_probe.sip_media import PlayoutDecoder
+
+    playback = PlayoutDecoder()
+    reference = PlayoutDecoder()
+    for i in range(3):
+        data = (9, bytes(range(160)))
+        frame = playback.frame(data, i * 320)
+        assert frame.samples == 320 and frame.sample_rate == 16000
+        assert np.array_equal(
+            frame.to_ndarray(), reference.frame(data, i * 160).to_ndarray()
+        )
+        gap = playback.frame(None, i * 320 + 160)
+        assert gap.samples == 320 and not gap.to_ndarray().any()

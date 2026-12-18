@@ -26,8 +26,11 @@ class SipConfig:
 
     conceal: bool = False
     adaptive: bool = False
+    codec: str = "pcmu"
 
     def __post_init__(self):
+        if self.codec not in ("pcmu", "prefer", "g722"):
+            raise ValueError("invalid SIP codec")
         if type(self.adaptive) is not bool:
             raise ValueError("invalid adaptive setting")
         if type(self.conceal) is not bool:
@@ -95,9 +98,9 @@ class SipPeer:
             await self.close()
             raise
 
-    def start_media(self, answer):
+    def start_media(self, answer, *, incoming=False):
         self.run(self.dialog.watch())
-        self.media.start(answer)
+        self.media.start(answer, incoming=incoming)
         if "caller" in self.media.links:
             self.run(self.media.transmit())
         if "reply" in self.media.links:

@@ -105,12 +105,33 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipelineTest do
     assert <<16_062::little-signed-16, 32_124::little-signed-16, _::binary>> = second.payload
   end
 
-  defp start_pipeline(format \\ %{sample_rate: 48_000, channels: 1, frame_samples: 960}) do
+  test "decoded SIP PCM bypasses the PCMU decoder for room and private ingress" do
+    id = start_pipeline(%{sample_rate: 16000, frame_samples: 320, channels: 1}, true)
+    pcm = :binary.copy(<<0, 1, 2, 3>>, 160)
+    frame = %{frame(1, 0, 1000, pcm) | codec: :linear16, sample_rate: 16000}
+
+    assert :ok =
+             AudioIngressPipeline.prepare_track(
+               id,
+               Map.take(frame, [:codec, :sample_rate, :channels, :track_id])
+             )
+
+    assert :ok = AudioIngressPipeline.push(id, frame)
+
+    assert_receive {:vxpipe_audio_pipeline, ^id, %PCMFrame{payload: ^pcm, timestamp: 0}},
+                   @pipeline_timeout
+  end
+
+  defp start_pipeline(
+         format \\ %{sample_rate: 48_000, channels: 1, frame_samples: 960},
+         wideband \\ false
+       ) do
     pipeline_id = unique_id("twilio-audio-ingress")
 
     _supervisor =
       start_supervised!(
         {AudioIngressPipeline,
+         wideband: wideband,
          room_format: format,
          pipeline_id: pipeline_id,
          owner: self(),
