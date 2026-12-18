@@ -1,10 +1,11 @@
+import { VoiceFieldView } from "./voice-field-view";
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { VoiceSummariesContext, VoiceSummariesProvider, type VoiceSummariesState } from "./voice-summary-context";
 import { participantVoiceFieldKey } from "./voice-summaries";
 import { VoiceField } from "./voice-field";
-import type { VoiceCatalogClient, VoiceScope } from "../voiceCatalog";
+import type { VoiceCatalogClient } from "../voiceCatalog";
 
 afterEach(cleanup);
 
@@ -164,4 +165,14 @@ test("a picked voice is retained across a tab remount with no extra lookup", asy
   expect(await screen.findByRole("button", { name: "Voice: Ocean" })).toBeVisible();
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(get).not.toHaveBeenCalled();
+});
+
+test("the field view presents a failed summary and delegates retry without a client", () => {
+  const retry = vi.fn();
+  render(<VoiceFieldView path={["voice"]} name="Voice name unavailable" hasValue unavailable loading={false}
+    failure={{ kind: "summary", retry }} renderPicker={() => null} />);
+  expect(screen.getByRole("button", { name: "Voice: Voice name unavailable" })).toHaveTextContent("Change");
+  fireEvent.click(screen.getByRole("button", { name: "Retry voice summaries" }));
+  expect(retry).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Choose another voice from this catalog.")).toBeNull();
 });
