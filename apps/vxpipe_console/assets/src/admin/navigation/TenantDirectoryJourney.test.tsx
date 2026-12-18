@@ -1,0 +1,23 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { roles, users } from "../authentication/fixtures";
+import { NavigationJourney } from "./NavigationJourney";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+test.each(["none", "platform-reader"] as const)("%s has no tenant directory access", persona => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<NavigationJourney initialPath="/" persona={persona} />);
+  expect(screen.getByText("No tenant access")).toBeVisible();
+  expect(screen.queryByLabelText("Find a tenant")).toBeNull();
+});
+
+test("a tenant permission with no assignments still allows searching an empty directory", () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<NavigationJourney initialPath="/" identity={{ role: roles[3], user: users[7] }} />);
+  expect(screen.getByText("No tenants yet")).toBeVisible();
+  expect(screen.getByLabelText("Find a tenant")).toBeVisible();
+});

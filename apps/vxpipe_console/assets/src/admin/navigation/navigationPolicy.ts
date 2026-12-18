@@ -13,6 +13,13 @@ export function allTenants(role: Role): boolean {
 export function tenantAccess(role: Role, user: User, tenant: Tenant, resource: string) {
   return effectiveAccess(role, resource, user.memberships.find(item => item.tenantId === tenant.id)?.access);
 }
+// Match UserAuthorization.authorize_tenant_directory even when no tenants are assigned.
+export function directoryAccess(role: Role): boolean {
+  return canCreateTenants(role) || role.grants.some(({ permission }) =>
+    permission === "tenants.read" || permission === "tenant_api_keys.write" ||
+    tenantResources.some(resource => permission === `${resource}.read` || permission === `${resource}.write`),
+  );
+}
 export function visibleTenants(role: Role, user: User, tenants: Tenant[]): Tenant[] {
   return allTenants(role) ? tenants : tenants.filter(tenant => tenantResources.some(resource => tenantAccess(role, user, tenant, resource) !== "none"));
 }

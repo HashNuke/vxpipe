@@ -36,7 +36,7 @@ import { NavigationEditor } from "./NavigationEditor";
 import { OnboardingPreview } from "./OnboardingPreview";
 import type { SetupProviderId } from "../setupCatalog";
 import { NavigationServices } from "./NavigationServices";
-import { landingPath, navigationItems, tenantAccess, visibleTenants } from "./navigationPolicy";
+import { directoryAccess, landingPath, navigationItems, tenantAccess, visibleTenants } from "./navigationPolicy";
 import "./navigation.css";
 
 type WebhookOutcome = "ready" | "pending" | "error";
@@ -153,11 +153,12 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   }} /> : <TenantFormError reason="creation" back={back} />);
   if (path === "/tenants" || path === "/my-tenants") {
     const title = "Tenants";
-    const matching = visible.filter(item => `${item.name} ${item.key}`.toLowerCase().includes(query.toLowerCase()));
+    const allowed = directoryAccess(role);
+    const matching = !allowed || phase === "empty" ? [] : visible.filter(item => `${item.name} ${item.key}`.toLowerCase().includes(query.toLowerCase()));
     const count = matching.length;
     const pages = Math.ceil(count / directoryPageSize);
-    return shell(<TenantDirectoryView title={title} justSaved={tenantSaved} state={phase === "empty" ? "ready" : phase}
-      tenants={phase === "empty" ? [] : matching.slice((directoryPage - 1) * directoryPageSize, directoryPage * directoryPageSize).map(item => ({ ...item, canSetup: tenantAccess(role, user, item, "tenant_services") === "write", canEdit: canCreateTenants(role) }))}
+    return shell(<TenantDirectoryView title={title} justSaved={tenantSaved} state={!allowed ? "no-access" : phase === "empty" ? "ready" : phase}
+      tenants={matching.slice((directoryPage - 1) * directoryPageSize, directoryPage * directoryPageSize).map(item => ({ ...item, canSetup: tenantAccess(role, user, item, "tenant_services") === "write", canEdit: canCreateTenants(role) }))}
       query={query} onQueryChange={value => { setQuery(value); setDirectoryPage(1); }} canCreate={canCreateTenants(role)}
       link={(href, children, label) => <a href={`#${href}`} aria-label={label} onClick={event => { event.preventDefault(); navigate(href); }}>{children}</a>}
       pagination={pages > 1 ? <Pagination ariaLabel="Tenant pages" pagination={{ label: `Page ${directoryPage} of ${pages}`, hasPrevious: directoryPage > 1, hasNext: directoryPage < pages }} onPrevious={() => setDirectoryPage(value => value - 1)} onNext={() => setDirectoryPage(value => value + 1)} /> : null}
