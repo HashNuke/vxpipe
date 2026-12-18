@@ -70,6 +70,20 @@ defmodule Vxpipe.Persistence.OAuth.Store do
   def authenticate(_, _), do: {:error, :invalid_token}
 
   @impl true
+  def check_grant(id, user) do
+    Transaction.run(fn ->
+      with %Grant{} = stored <- Repo.get(Grant, id, Transaction.options()),
+           {:ok, context} <- Authority.grant(id, stored.resource),
+           true <-
+             current_owner?(is_nil(context.grant.revoked_at), context.user.public_id == user) do
+        :ok
+      else
+        _ -> {:error, :invalid_grant}
+      end
+    end)
+  end
+
+  @impl true
   def revoke(params, resource) do
     with {:ok, params} <- Profile.revocation(params),
          {:ok, params} <- Clients.internal_params(params) do
@@ -178,4 +192,7 @@ defmodule Vxpipe.Persistence.OAuth.Store do
 
     if count < 10_000, do: :ok, else: {:error, :quota_exceeded}
   end
+
+  @doc false
+  def current_owner?(active, same_user), do: active and same_user
 end

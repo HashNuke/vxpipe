@@ -12,6 +12,19 @@ defmodule Vxpipe.Persistence.OAuthStoreTest do
     Map.merge(fixture, %{client: client, snapshot: snapshot})
   end
 
+  test "background diagnostics lose authority when a grant is revoked", ctx do
+    issued = issue!(ctx)
+    user = ctx.user.public_id
+    assert :ok = Store.check_grant(issued.grant_id, user)
+    assert {:error, :invalid_grant} = Store.check_grant(issued.grant_id, issued.grant_id)
+
+    Repo.update_all(from(g in Grant, where: g.public_id == ^issued.grant_id),
+      set: [revoked_at: DateTime.utc_now() |> DateTime.truncate(:second)]
+    )
+
+    assert {:error, :invalid_grant} = Store.check_grant(issued.grant_id, user)
+  end
+
   test "real Boruta code exchange and refresh keep the grant while persisting only digests",
        ctx do
     issued = issue!(ctx)
