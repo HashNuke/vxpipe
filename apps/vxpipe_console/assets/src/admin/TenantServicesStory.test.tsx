@@ -1,0 +1,49 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
+import { ServiceInventoryStory } from "./stories/ResourceStories";
+
+afterEach(cleanup);
+
+test("tenant inventory opens an existing credential from the production directory", async () => {
+  render(<ServiceInventoryStory scenario="populated" theme="dark" />);
+  expect(await screen.findByRole("article", { name: "Google AI Studio" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Edit Google AI Studio" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  expect(await screen.findByLabelText("API key")).toHaveValue("");
+  await waitFor(() => expect(screen.getByRole("dialog")).toBeVisible());
+});
+
+test.each([
+  ["duplicate-conflict", /binding already exists/],
+  ["save-failure", /credentials could not be saved/i],
+  ["validation-error", /credentials were rejected/i],
+  ["save-success", /Service saved/],
+] as const)("credential submission shows the %s result", async (scenario, message) => {
+  render(<ServiceInventoryStory scenario={scenario} theme="dark" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Google AI Studio" }));
+  fireEvent.change(await screen.findByLabelText("API key"), { target: { value: "fixture" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText(message)).toBeVisible();
+  if (scenario !== "save-success") expect(screen.getByLabelText("API key")).toHaveValue("");
+});
+
+test("retry restores the saved inventory after an unavailable response", async () => {
+  render(<ServiceInventoryStory scenario="unavailable" theme="dark" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Retry connections" }));
+  expect(await screen.findByRole("button", { name: "Edit Google AI Studio" })).toBeVisible();
+});
+
+test("partial directory can be refreshed", async () => {
+  render(<ServiceInventoryStory scenario="partial" theme="dark" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Retry directory" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Retry directory" })).toBeNull());
+});
+
+test("tenant inventory accepts a custom MCP without a provider request", async () => {
+  render(<ServiceInventoryStory scenario="empty" theme="dark" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect MCP" }));
+  fireEvent.change(screen.getByLabelText("MCP server URL"), { target: { value: "https://example.test/mcp" } });
+  await screen.findByText("Server accepts connections without authentication.");
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  expect(await screen.findByRole("button", { name: "Manage Fixture tools" })).toBeVisible();
+});
