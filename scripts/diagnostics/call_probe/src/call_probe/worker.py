@@ -5,12 +5,34 @@ import base64
 import json
 import os
 import sys
+from contextlib import aclosing
 
+import av
+import httpx
 import numpy as np
 from elevenlabs.client import AsyncElevenLabs
 from elevenlabs.realtime import AudioFormat, CommitStrategy, RealtimeEvents
 
-from .analysis import Audio
+from .speech import MAX_SPEECH_BYTES
+
+
+def upsample(pcm):
+    # Keep one filter across every chunk and drain its delayed tail once.
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=48000)
+    out = bytearray()
+    for pos in range(0, len(pcm), 48000):
+        samples = np.frombuffer(pcm[pos : pos + 48000], dtype="<i2")
+        frame = av.AudioFrame.from_ndarray(
+            samples[None, :], format="s16", layout="mono"
+        )
+        frame.sample_rate = 24000
+        for converted in resampler.resample(frame):
+            out.extend(converted.to_ndarray().tobytes())
+    for converted in resampler.resample(None):
+        out.extend(converted.to_ndarray().tobytes())
+    if not out:
+        raise ValueError("invalid_pcm")
+    return bytes(out)
 
 
 class Provider:
@@ -56,21 +78,37 @@ class Provider:
 
     async def synthesize(self, text):
         if not 0 < len(text) <= 300:
-            raise ValueError()
+            raise ValueError("invalid_text")
         pcm = bytearray()
-        async for chunk in self.client.text_to_speech.stream(
-            text=text,
-            voice_id=self.voice,
-            model_id="eleven_flash_v2_5",
-            output_format="pcm_24000",
-        ):
-            pcm.extend(chunk)
-            if len(pcm) > 480000:
-                raise ValueError()
+        overflow = False
+        try:
+            async with aclosing(
+                self.client.text_to_speech.stream(
+                    text=text,
+                    voice_id=self.voice,
+                    model_id="eleven_flash_v2_5",
+                    output_format="pcm_24000",
+                )
+            ) as stream:
+                async for chunk in stream:
+                    if len(pcm) + len(chunk) > MAX_SPEECH_BYTES // 2:
+                        overflow = True
+                        break
+                    pcm.extend(chunk)
+        except (TimeoutError, httpx.TimeoutException):
+            raise ValueError("timeout") from None
+        except Exception:  # noqa: BLE001 - never forward SDK messages to the caller
+            raise ValueError("provider_failure") from None
+        if overflow:
+            raise ValueError("duration_limit")
         if not pcm:
-            raise ValueError()
-        audio = Audio(np.frombuffer(pcm, dtype="<i2"), 24000)
-        return (await asyncio.to_thread(audio.resample, 48000)).astype("<i2").tobytes()
+            raise ValueError("empty_audio")
+        if len(pcm) % 2:
+            raise ValueError("invalid_pcm")
+        try:
+            return await asyncio.to_thread(upsample, pcm)
+        except (ValueError, av.error.FFmpegError):
+            raise ValueError("invalid_pcm") from None
 
     async def close(self):
         self.closed = True
@@ -98,8 +136,17 @@ async def main():
     emit("ready", None)
 
     async def say(text):
-        pcm = await provider.synthesize(text)
-        emit("audio", base64.b64encode(pcm).decode())
+        try:
+            pcm = await provider.synthesize(text)
+        except ValueError as exc:
+            emit("synthesis_error", str(exc))
+            return
+        for offset in range(0, len(pcm), 96000):
+            part = pcm[offset : offset + 96000]
+            emit(
+                "audio" if offset + len(part) == len(pcm) else "audio_part",
+                base64.b64encode(part).decode(),
+            )
 
     try:
         async with asyncio.TaskGroup() as jobs:

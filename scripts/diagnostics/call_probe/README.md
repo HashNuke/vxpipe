@@ -50,3 +50,5 @@ For WebRTC, `receiver.inbound_rtp` lists cumulative received and lost packet cou
 The private staff witness remains passive by default. With `--accept` it sends digit 1 once after hearing the briefing and 1.5 seconds of quiet. Without a negotiated keypad it reports the limitation and waits for normal teardown.
 
 An all-zero output window with signal at the source reports `observed_silent_output`. Alignment remains inconclusive because the windows may cover different moments. Missing frames do not count as observed silence.
+
+Caller synthesis accepts up to 300 characters and 20 seconds of audio per utterance. The worker sends bounded PCM chunks through a single resampler and the microphone starts only after the complete utterance arrives. A pre-playback failure emits `synthesis_error` with the utterance ID and a fixed reason (`duration_limit`, `timeout`, `empty_audio`, `invalid_pcm`, `invalid_text` or `provider_failure`) before the terminal provider error. Exclude these attempts from packet-loss comparisons. The evidence window remains ten seconds, so sample long turns while they play.

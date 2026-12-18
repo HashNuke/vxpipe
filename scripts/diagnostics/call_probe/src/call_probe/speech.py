@@ -7,6 +7,12 @@ import os
 
 from .api import ProbeError
 
+MAX_SPEECH_BYTES = 48000 * 2 * 20
+
+
+class SynthesisError(ProbeError):
+    pass
+
 
 class Speech:
     def __init__(self, runner):
@@ -27,7 +33,7 @@ class Speech:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
-            limit=1400000,
+            limit=140000,
         )
         self.ready = asyncio.get_running_loop().create_future()
         self.audio = None
@@ -36,13 +42,38 @@ class Speech:
         await asyncio.wait_for(self.ready, 12)
 
     async def receive(self):
+        failure = "provider_failure"
         try:
             while line := await self.child.stdout.readline():
                 kind, value = json.loads(line)
                 if kind == "ready":
                     self.ready.set_result(True)
-                elif kind == "audio":
-                    self.audio.set_result(base64.b64decode(value, validate=True))
+                elif kind in ("audio", "audio_part"):
+                    failure = "invalid_pcm"
+                    part = base64.b64decode(value, validate=True)
+                    if (
+                        not part
+                        or len(part) % 2
+                        or len(self.parts) + len(part) > MAX_SPEECH_BYTES
+                    ):
+                        raise ValueError()
+                    failure = "provider_failure"
+                    self.parts.extend(part)
+                    if kind == "audio":
+                        self.audio.set_result(bytes(self.parts))
+                        self.parts.clear()
+                elif kind == "synthesis_error":
+                    if value not in (
+                        "timeout",
+                        "duration_limit",
+                        "empty_audio",
+                        "invalid_pcm",
+                        "invalid_text",
+                        "provider_failure",
+                    ):
+                        raise ValueError()
+                    failure = value
+                    break
                 elif kind in ("listener_partial", "listener_final"):
                     self.emit(kind, value)
                 else:
@@ -57,10 +88,12 @@ class Speech:
             return
         finally:
             if not self.closing:
-                for future in (self.ready, self.audio):
-                    if future is not None and not future.done():
-                        future.set_exception(ProbeError("speech worker stopped"))
-                self.emit("provider_error", None)
+                if self.audio is not None and not self.audio.done():
+                    self.audio.set_exception(SynthesisError(failure))
+                elif not self.ready.done():
+                    self.ready.set_exception(ProbeError("speech worker stopped"))
+                else:
+                    self.emit("provider_error", None)
 
     async def send(self, kind, value):
         self.child.stdin.write((json.dumps([kind, value]) + "\n").encode())
@@ -70,6 +103,7 @@ class Speech:
         await self.send("listen", base64.b64encode(pcm).decode())
 
     async def synthesize(self, text):
+        self.parts = bytearray()
         self.audio = asyncio.get_running_loop().create_future()
         await self.send("say", text)
         return await self.audio
