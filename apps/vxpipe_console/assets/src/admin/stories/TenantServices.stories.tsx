@@ -5,7 +5,35 @@ const tenant = `/t/${tenants[0].key}`;
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { setupMeta } from "./setupMeta";
 
-const meta = { ...setupMeta, title: "Vxpipe/Console/Services/Tenant services" } satisfies Meta<typeof setupMeta.component>;
+const meta = { ...setupMeta,
+  play: async ({ canvasElement, args }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const scenario = args.scenario;
+    const google = ["validating", "validation-error", "provider-unavailable"].includes(scenario);
+    const override = scenario === "tenant-override";
+    if (scenario === "rime") {
+      await userEvent.click(await body.findByRole("button", { name: "Edit Rime" }));
+      return;
+    }
+    if (scenario.startsWith("telnyx-")) {
+      const name = scenario === "telnyx-credentials" ? "Connect Telnyx" : "Edit Telnyx";
+      await userEvent.click(await body.findByRole("button", { name }));
+      if (scenario === "telnyx-credentials-override") await userEvent.click(await body.findByRole("button", { name: "Override credentials" }));
+      if (scenario === "telnyx-inherited-empty") {
+        await userEvent.click(await body.findByRole("button", { name: "Override voice application" }));
+        await userEvent.click(body.getByRole("button", { name: "Save" }));
+      }
+      return;
+    }
+    if (!google && !override && scenario !== "enter-credentials") return;
+    await userEvent.click(await body.findByRole("button", { name: google ? "Connect Google AI Studio" : override ? "Edit Deepgram" : "Connect Deepgram" }));
+    if (scenario === "enter-credentials") return;
+    if (override) await userEvent.click(await body.findByRole("button", { name: "Override" }));
+    if (override) return;
+    await userEvent.type(await body.findByLabelText("API key"), "example");
+    await userEvent.click(body.getByRole("button", { name: scenario === "validation-error" ? "Save" : "Test credentials" }));
+  },
+  title: "Vxpipe/Console/Services/Tenant services" } satisfies Meta<typeof setupMeta.component>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -50,6 +78,7 @@ export const TelnyxTenantCredentials: Story = { args: { scenario: "telnyx-overri
 
 const openSip: Story["play"] = async ({ canvasElement, args }) => {
   const body = within(canvasElement.ownerDocument.body);
+  await userEvent.click(await body.findByRole("button", { name: "Edit Telnyx" }));
   await userEvent.click(await body.findByRole("tab", { name: "SIP credentials" }));
   if (args.sipPreview === "add") {
     await userEvent.click(await body.findByRole("button", { name: "Add credentials" }));
@@ -98,5 +127,5 @@ export const Light: Story = { args: { theme: "light" } };
 export const Narrow: Story = {
   globals: { viewport: { value: "390px-844px", isRotated: false } },
 };
-export const ReadOnlyServicesAndCredentials: Story = { render: args => <NavigationJourney theme={args.theme} {...{ persona: "service-reader", initialPath: `${tenant}/services` }} /> };
-export const ReadOnlyTenantServices: Story = { render: args => <NavigationJourney theme={args.theme} {...{ persona: "service-reader", initialPath: `${tenant}/services` }} /> };
+export const ReadOnlyServicesAndCredentials: Story = { play: async () => {}, render: args => <NavigationJourney theme={args.theme} {...{ persona: "service-reader", initialPath: `${tenant}/services/ai` }} /> };
+export const ReadOnlyTenantServices: Story = { play: async () => {}, render: args => <NavigationJourney theme={args.theme} {...{ persona: "service-reader", initialPath: `${tenant}/services` }} /> };
