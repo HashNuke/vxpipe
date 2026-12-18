@@ -60,41 +60,86 @@ export function KeypadSection({ document, participantKey, onChange, issues = [] 
     opener.current = button;
     setModal(editing);
   }
+  const invalid = stored !== undefined && !record(stored);
+  const invalidPressers = record(stored) ? Object.entries(stored)
+    .filter(([presser, group]) => !record(group) || !pressers.some(name => name === presser))
+    .map(([presser]) => presser) : [];
+  return <KeypadSectionView {...{ path, entry, human, issues, invalid, invalidPressers }}
+    readOnly={document.readOnly} canAdd={canAdd && !invalid} onAdd={button => open(button, "add")}
+    rows={rows.map(row => {
+      const action = editableAction(row);
+      return {
+        key: row.key,
+        pressedBy: row.pressed_by,
+        remove: () => change(row),
+        action: action && {
+          presser: presserLabel(action.pressed_by),
+          variable: action.type === "variable",
+          label: action.type === "variable" ? [action.section, ...action.path].join(".") : effectiveParticipantName(document.source, action.participant),
+          edit: button => open(button, row),
+        },
+      };
+    })}
+    dialog={modal !== null && <KeypadActionModal document={document} participantKey={participantKey} actions={rows}
+      issues={modal === "add" ? [] : issues.filter(issue => path.every((part, i) => issue.path[i] === part) && issue.path[3] === modal.pressed_by && issue.path[4] === modal.key)}
+      editing={editing} onClose={() => setModal(null)}
+      returnFocus={() => opener.current?.focus()} onSave={action => {
+        change(modal === "add" ? undefined : modal, action);
+        setModal(null);
+      }} />}
+  />;
+}
+
+export function KeypadSectionView({ path, entry, human, issues, invalid, invalidPressers, readOnly, canAdd, onAdd, rows, dialog }: {
+  path: string[];
+  entry: boolean;
+  human: boolean;
+  issues: SourceIssue[];
+  invalid: boolean;
+  invalidPressers: string[];
+  readOnly: boolean;
+  canAdd: boolean;
+  onAdd: (button: HTMLButtonElement) => void;
+  rows: {
+    key: string;
+    pressedBy: string;
+    remove: () => void;
+    action?: { presser: string; variable: boolean; label: string; edit: (button: HTMLButtonElement) => void };
+  }[];
+  dialog?: React.ReactNode;
+}) {
   return <section aria-label="Keypad" className="space-y-3">
     <div className="flex items-center justify-between gap-3">
       <h3 className="text-sm font-semibold">Keypad</h3>
-      {!document.readOnly && <Button size="sm" variant="secondary" disabled={!canAdd || (stored !== undefined && !record(stored))} onClick={event => open(event.currentTarget, "add")}>
+      {!readOnly && <Button size="sm" variant="secondary" disabled={!canAdd} onClick={event => onAdd(event.currentTarget)}>
         <Plus />Add
       </Button>}
     </div>
-    {stored !== undefined && !record(stored) && <IssueAnchor path={path} issues={issues}>Edit the keypad actions in {entry ? "flow JSON" : "Participant JSON"}.</IssueAnchor>}
-    {record(stored) && Object.entries(stored).map(([presser, group]) =>
-      (!record(group) || !pressers.some(name => name === presser)) &&
+    {invalid && <IssueAnchor path={path} issues={issues}>Edit the keypad actions in {entry ? "flow JSON" : "Participant JSON"}.</IssueAnchor>}
+    {invalidPressers.map(presser =>
       <IssueAnchor key={presser} path={[...path, presser]} issues={issues}>Edit this presser in {entry ? "flow JSON" : "Participant JSON"}.</IssueAnchor>)}
-    {!rows.length && (stored === undefined || record(stored)) && <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+    {!rows.length && !invalid && <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
       {entry ? "Add a key to transfer the caller after the opening." : human ? "Assign a key to let the caller or staff member transfer the call to an agent."
         : "Assign a key to let the caller transfer the call or set a boolean variable."}
     </p>}
     {rows.map(row => {
-      const rowPath = [...path, row.pressed_by, row.key];
+      const rowPath = [...path, row.pressedBy, row.key];
       const id = JSON.stringify(rowPath);
-      const action = editableAction(row);
+      const action = row.action;
       if (!action) return <IssueAnchor key={id} path={rowPath} issues={issues} className="rounded-md border p-3">
         <div className="flex items-center justify-between text-sm">Key {row.key}
-          {!document.readOnly && <Button variant="ghost" size="icon-sm" aria-label={`Delete keypad action ${row.key}`} onClick={() => change(row)}><Trash2 /></Button>}
+          {!readOnly && <Button variant="ghost" size="icon-sm" aria-label={`Delete keypad action ${row.key}`} onClick={row.remove}><Trash2 /></Button>}
         </div>
       </IssueAnchor>;
-      const { key } = action;
-      const presser = presserLabel(action.pressed_by);
-      const variable = action.type === "variable";
+      const { key } = row;
+      const { presser, variable, label } = action;
       const Icon = variable ? Braces : PhoneForwarded;
-      const label = variable ? [action.section, ...action.path].join(".") : effectiveParticipantName(document.source, action.participant);
       return <IssueAnchor key={id} path={rowPath} issues={issues} className="rounded-md border border-border/70 bg-card px-3 py-2">
         <div className="flex min-h-7 items-center justify-between gap-3">
           <div className="flex items-center gap-2"><span className="text-sm font-semibold">Key {key}</span><Badge variant="secondary">{presser}</Badge></div>
-          {!document.readOnly && <div className="flex gap-1">
-            <Button size="icon-sm" variant="ghost" aria-label={`Edit ${presser} key ${key}`} onClick={event => open(event.currentTarget, row)}><Pencil /></Button>
-            <Button size="icon-sm" variant="ghost" aria-label={`Delete ${presser} key ${key}`} onClick={() => change(row)}><Trash2 /></Button>
+          {!readOnly && <div className="flex gap-1">
+            <Button size="icon-sm" variant="ghost" aria-label={`Edit ${presser} key ${key}`} onClick={event => action.edit(event.currentTarget)}><Pencil /></Button>
+            <Button size="icon-sm" variant="ghost" aria-label={`Delete ${presser} key ${key}`} onClick={row.remove}><Trash2 /></Button>
           </div>}
         </div>
         <p className="flex items-start gap-2 pb-1 text-sm"><Icon aria-label={variable ? "Variable" : "Transfer"} role="img" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -102,13 +147,7 @@ export function KeypadSection({ document, participantKey, onChange, issues = [] 
         </p>
       </IssueAnchor>;
     })}
-    {modal !== null && <KeypadActionModal document={document} participantKey={participantKey} actions={rows}
-      issues={modal === "add" ? [] : issues.filter(issue => path.every((part, i) => issue.path[i] === part) && issue.path[3] === modal.pressed_by && issue.path[4] === modal.key)}
-      editing={editing} onClose={() => setModal(null)}
-      returnFocus={() => opener.current?.focus()} onSave={action => {
-        change(modal === "add" ? undefined : modal, action);
-        setModal(null);
-      }} />}
+    {dialog}
   </section>;
 }
 
