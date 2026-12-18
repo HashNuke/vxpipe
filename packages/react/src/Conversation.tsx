@@ -1,4 +1,4 @@
-import { isTechnicalEvent } from "./conversationFilters.js";
+import { projectConversation, type ConversationProjection } from "./conversationProjection.js";
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type {
   ActivityEvent,
@@ -23,7 +23,6 @@ import {
   TimelineTimestamp,
 } from "./TimelineTimestamp.js";
 import { TurnMetricsTooltip } from "./TurnMetricsTooltip.js";
-import { guardrailTimeline, type GuardrailRow } from "./guardrailTimeline.js";
 import type { HistoryFilters } from "./historyFilters.js";
 import { GuardrailQuestionCard } from "./GuardrailQuestionCard.js";
 import { participantDisplayName } from "./participantDisplayName.js";
@@ -67,7 +66,7 @@ function MessageRow({
   privateLabel?: string;
   blocked?: boolean;
   message: Message;
-  snapshot: ConsoleSnapshot;
+  snapshot: ConversationProjection["snapshot"];
   theme: "light" | "dark";
   onSelectParticipant?: (participantId: string) => void;
 }) {
@@ -165,7 +164,7 @@ const ignoredReasons = {
 
 function ActivityRow({ event, snapshot, theme, onShowTool, focusRef }: {
   event: ActivityEvent;
-  snapshot: ConsoleSnapshot;
+  snapshot: ConversationProjection["snapshot"];
   theme: "light" | "dark";
   onShowTool?: (id: string) => void;
   focusRef?: (node: HTMLElement | null) => void;
@@ -213,13 +212,13 @@ function ToolRow({
   tool,
   theme,
   children,
-  allowDetails = true,
+  initialDetail,
   keypadOutcome,
   focusRef,
 }: {
   tool: ToolCall;
   children?: ReactNode;
-  allowDetails?: boolean;
+  initialDetail?: "request" | "response";
   keypadOutcome?: Exclude<NonNullable<ActivityEvent["keypad"]>["outcome"], { status: "ignored" }>;
   focusRef?: (node: HTMLElement | null) => void;
   theme: "light" | "dark";
@@ -228,9 +227,9 @@ function ToolRow({
   const requestAvailable = tool.request !== undefined;
   const responseAvailable =
     tool.response !== undefined || tool.responseStatus !== undefined;
-  const hasDetails = allowDetails && (requestAvailable || responseAvailable);
+  const hasDetails = requestAvailable || responseAvailable;
   const [detail, setDetail] = useState<"request" | "response">(
-    requestAvailable ? "request" : "response",
+    initialDetail ?? (requestAvailable ? "request" : "response"),
   );
   const detailsId = useId();
   const statusLabel =
@@ -371,86 +370,7 @@ function LogRow({
   );
 }
 
-type TimelineItem =
-  | { kind: "messages"; id: string; occurredAt: string; value: Message }
-  | { kind: "events"; id: string; occurredAt: string; value: ActivityEvent }
-  | { kind: "tools"; id: string; occurredAt: string; value: ToolCall }
-  | { kind: "guardrails"; id: string; occurredAt: string; value: GuardrailRow }
-  | { kind: "logs"; id: string; occurredAt: string; value: ProtocolEvent };
-
-function timeline(
-  snapshot: ConsoleSnapshot,
-  filters: ConversationFilters,
-  privateRows: GuardrailRow[],
-  withheldTools: Set<string>,
-): TimelineItem[] {
-  const items: TimelineItem[] = [];
-  if (filters.messages)
-    items.push(
-      ...snapshot.messages
-        .filter((message) => message.text.trim() !== "")
-        .map((value) => ({
-          kind: "messages" as const,
-          id: value.id,
-          occurredAt: value.occurredAt,
-          value,
-        })),
-    );
-  if (filters.events || filters.technical)
-    items.push(
-      ...snapshot.activities
-        .filter((value) => isTechnicalEvent(value.eventKind) ? filters.technical : filters.events)
-        .map((value) => ({
-        kind: "events" as const,
-        id: value.id,
-        occurredAt: value.occurredAt,
-        value,
-      })),
-    );
-  if (filters.tools)
-    items.push(
-      ...snapshot.toolCalls.filter(tool => !withheldTools.has(tool.id)).map((value) => ({
-        kind: "tools" as const,
-        id: value.id,
-        occurredAt: value.occurredAt,
-        value,
-      })),
-    );
-  if (filters.logs)
-    items.push(
-      ...snapshot.events
-        .filter((event) => event.protocol === "rtvi")
-        .slice(-500)
-        .map((value) => ({
-          kind: "logs" as const,
-          id: value.id,
-          occurredAt: value.occurredAt,
-          value,
-        })),
-    );
-  for (const row of privateRows) items.push({kind: "guardrails", id: row.id, occurredAt: row.occurredAt, value: row});
-  const order = new Map(snapshot.timelineOrder?.map((key, index) => [key, index]));
-  const entityKinds = {guardrails: "guardrail", messages: "message", events: "activity", tools: "tool-call", logs: "protocol-event" };
-  const position = (item: TimelineItem) => order.get(`${entityKinds[item.kind]}:${item.id}`) ?? 0;
-  return items.sort(
-    (left, right) =>
-      left.occurredAt.localeCompare(right.occurredAt) ||
-      position(left) - position(right),
-  );
-}
-
-export function Conversation({
-  focusMessageId,
-  focusItem,
-  onShowTool,
-  focusEvaluationId,
-  historyFilters,
-  showAllHistory,
-  filters,
-  snapshot,
-  theme = "dark",
-  onSelectParticipant,
-}: {
+type ConversationProps = {
   focusMessageId?: string;
   focusItem?: {kind: "tools" | "events"; id: string};
   onShowTool?: (id: string) => void;
@@ -461,18 +381,31 @@ export function Conversation({
   snapshot: ConsoleSnapshot;
   theme?: "light" | "dark";
   onSelectParticipant?: (participantId: string) => void;
-}) {
-  const projected = historyFilters && guardrailTimeline(snapshot.guardrails ?? [], snapshot.messages, snapshot.toolCalls, historyFilters);
-  const items = timeline(snapshot, filters, projected?.privateRows ?? [], projected?.withheldTools ?? new Set());
-  const checksOn = (item: TimelineItem) =>
-    item.kind === "guardrails" ? item.value.checks : item.kind === "messages" ? projected?.messageChecks.get(item.id) :
-      item.kind === "tools" ? projected?.toolChecks.get(item.id) : undefined;
-  const showAgent = new Set(snapshot.guardrails?.map(c => c.participantId)).size > 1;
+};
+
+export function Conversation({ filters, snapshot, historyFilters, ...props }: ConversationProps) {
+  return <ConversationView {...props} {...projectConversation(snapshot, filters, historyFilters)} />;
+}
+
+export function ConversationView({
+  focusMessageId,
+  focusItem,
+  onShowTool,
+  focusEvaluationId,
+  showAllHistory,
+  snapshot,
+  theme = "dark",
+  onSelectParticipant,
+  items,
+  showAgent,
+  allChecks,
+  history,
+}: Omit<ConversationProps, "filters" | "snapshot" | "historyFilters"> & ConversationProjection) {
   function cards(checks: GuardrailEvaluation[] = [], candidateWithheld = false) {
     return checks.map(check => {
       const agent = snapshot.participants.find(p => p.id === check.participantId);
       return <GuardrailQuestionCard key={check.id} check={check} candidateWithheld={candidateWithheld} focus={focusEvaluationId === check.id}
-        agent={agent ? participantDisplayName(agent) : check.participantId} showAgent={showAgent} all={historyFilters?.guardrails === "All"} />;
+        agent={agent ? participantDisplayName(agent) : check.participantId} showAgent={showAgent} all={allChecks} />;
     });
   }
 
@@ -486,7 +419,7 @@ export function Conversation({
   const [requestedPage, setPage] = useState<number | null>(() => {
     const target = items.findIndex(item => (item.kind === focusItem?.kind && item.id === focusItem.id) ||
       (item.kind === "messages" && item.id === focusMessageId) ||
-      (focusEvaluationId !== undefined && checksOn(item)?.some(c => c.id === focusEvaluationId)));
+      (focusEvaluationId !== undefined && item.checks.some(c => c.id === focusEvaluationId)));
     return target >= 0 ? Math.floor(target / 100) : snapshot.state === "connected" ? null : 0;
   });
   const [hasConnected, setHasConnected] = useState(snapshot.state === "connected");
@@ -512,7 +445,7 @@ export function Conversation({
         {items.length === 0 && (
           <div className="vx-empty">
             <h2>
-              {historyFilters ? "No matching history" : snapshot.state === "connected"
+              {history ? "No matching history" : snapshot.state === "connected"
                 ? "No conversation items"
                 : "No call active"}
             </h2>
@@ -520,7 +453,7 @@ export function Conversation({
           </div>
         )}
         {visibleItems.map((item) => {
-          const checks = checksOn(item) ?? [];
+          const checks = item.checks;
           if (item.kind === "guardrails") {
             const row = item.value;
             const tools = row.tools.map(tool => <div key={tool.id} className="vx-guardrail-tool">
@@ -564,7 +497,7 @@ export function Conversation({
             );
           if (item.kind === "tools")
             return (
-              <ToolRow focusRef={focusItem?.kind === "tools" && focusItem.id === item.id ? node => { focusNode.current = node; } : undefined} key={`tool-${item.id}`} tool={item.value} theme={theme} allowDetails={!historyFilters || historyFilters.tools === "With details"}>{cards(checks)}</ToolRow>
+              <ToolRow focusRef={focusItem?.kind === "tools" && focusItem.id === item.id ? node => { focusNode.current = node; } : undefined} key={`tool-${item.id}`} tool={item.value} theme={theme} initialDetail={item.initialDetail}>{cards(checks)}</ToolRow>
             );
           return (
             <LogRow key={`log-${item.id}`} event={item.value} theme={theme} />
