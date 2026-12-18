@@ -1,11 +1,11 @@
 import { useMemo } from "react";
-import { ArrowLeft } from "lucide-react";
+import type { TenantContext } from "../flowTypes";
 import { createCallDetailsStore } from "@vxpipe/core";
 import { CallDetailsPage } from "../CallDetailsPage";
 import type { SampleCall } from "./sampleCalls";
 
 function sampleDetails(call: SampleCall) {
-  const startedAt = "2026-12-17T" + call.time + ".000Z";
+  const startedAt = call.createdAt;
   const at = (seconds: number) => new Date(Date.parse(startedAt) + seconds * 1000).toISOString();
   const turns = call.incoming
     ? ["How can I help you today?", "What time does the library close?", "We close at six today."]
@@ -60,11 +60,13 @@ function sampleDetails(call: SampleCall) {
 
 export function SipCallDetails({
   call,
-  onBack,
+  tenant,
+  contextHref,
   qualityFirst,
 }: {
   call: SampleCall;
-  onBack: () => void;
+  tenant: TenantContext;
+  contextHref: (path: string) => string;
   qualityFirst: boolean;
 }) {
   const controller = useMemo(() => ({ details: sampleDetails(call) }), [call]);
@@ -73,20 +75,13 @@ export function SipCallDetails({
       state={{
         status: "ready",
         controller,
-        tenant: { key: "library", name: "City Library", timezone: "UTC" },
-        flow: { id: "library", name: call.flow },
+        tenant,
+        flow: { id: call.flowId, name: call.flow },
         flowRevision: 3,
         callId: call.id,
         completeness: "complete",
       }}
-      renderNavigationHeader={() => (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <button className="flex items-center gap-1" onClick={onBack}>
-            <ArrowLeft size={14} /> Calls
-          </button>
-          <span>{call.flow} · Sample data</span>
-        </div>
-      )}
+      contextHref={contextHref}
       initialTab={qualityFirst ? "audioQuality" : "chat"}
       audioQuality={{
         callId: call.id,

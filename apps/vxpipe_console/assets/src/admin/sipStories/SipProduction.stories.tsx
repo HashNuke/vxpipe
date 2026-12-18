@@ -1,6 +1,6 @@
 import { MemoryRouter } from "react-router";
 import { IntegrationsDirectory } from "../integrations/IntegrationsDirectory";
-import { FlowCallsPage } from "../FlowCallsPage";
+import { SipCalls } from "./SipCalls";
 import "../admin.css";
 
 export default { title: "Vxpipe/Console/SIP examples", parameters: { layout: "fullscreen" } };
@@ -56,30 +56,5 @@ export function AccountDirectory() {
 }
 
 export function CallDirectory() {
-  return (
-    <div className="vx-admin p-6" data-theme="dark">
-      <FlowCallsPage
-        state={{
-          status: "ready",
-          tenant,
-          flows: [{ id: "1", name: "Library enquiries" }],
-          selectedFlowId: null,
-          calls: (["incoming", "outgoing"] as const).map((direction, i) => ({
-            id: "018f27cb-6f87-7d1c-a61f-8873cb66734" + i,
-            flowId: "1",
-            flowName: "Library enquiries",
-            flowRevision: 3,
-            state: "ended",
-            direction,
-            phoneNumber: i ? "1002" : "1001",
-            localAccountName: "Library",
-            localExtension: "2001",
-            durationMs: 79000,
-            createdAt: "2026-09-17T02:20:00.000Z",
-          })),
-          pagination: { label: "1–2 of 2", hasNext: false, hasPrevious: false },
-        }}
-      />
-    </div>
-  );
+  return <SipCalls directory />;
 }

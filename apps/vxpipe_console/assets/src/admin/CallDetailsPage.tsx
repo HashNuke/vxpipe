@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { CallConsoleProps, HistoryFilters } from "@vxpipe/react";
 
 import { InspectionConsole } from "../InspectionConsole";
@@ -15,7 +14,6 @@ export function CallDetailsPage({
   theme = "dark",
   contextHref = (path) => path,
   recordingHref,
-  renderNavigationHeader,
   initialTab = "chat",
   initialHistoryFilters,
   audioQuality,
@@ -24,7 +22,6 @@ export function CallDetailsPage({
   theme?: "dark" | "light";
   contextHref?: (path: string) => string;
   recordingHref?: string;
-  renderNavigationHeader?: (state: CallDetailsPageState) => ReactNode;
   initialHistoryFilters?: Partial<HistoryFilters>;
   initialTab?: CallConsoleProps["initialTab"];
   audioQuality?: CallConsoleProps["audioQuality"];
@@ -32,7 +29,7 @@ export function CallDetailsPage({
   const flowLabel = state.flow
     ? state.flow.name ?? state.flow.id
     : null;
-  const header = renderNavigationHeader?.(state) ?? (
+  const header = (
     <CallDetailsConsoleHeader
       breadcrumbs={[
         { label: "Tenants", href: contextHref("/admin") },

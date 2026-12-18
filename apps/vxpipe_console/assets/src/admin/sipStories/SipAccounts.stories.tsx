@@ -56,10 +56,9 @@ export const IncomingTwilio: Story = {
 export const Calls: Story = { args: { page: "calls" } };
 export const AudioQuality: Story = { args: { page: "calls", metrics: true } };
 export const AudioQualityFilters: Story = {
-  args: { page: "calls" },
+  args: { page: "calls", details: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getAllByText("1001")[0]!);
     await userEvent.click(await canvas.findByRole("button", { name: "Filters" }));
   },
 };

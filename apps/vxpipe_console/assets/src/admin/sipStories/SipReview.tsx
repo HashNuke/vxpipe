@@ -3,9 +3,7 @@ import { StoryWorkspace } from "../stories/StoryWorkspace";
 import { EditorTheme } from "../flowEditor/EditorTheme";
 import { SipAccounts } from "./SipAccounts";
 import { SipFlow } from "./SipFlow";
-import { SipCallDetails } from "./SipCallDetails";
 import { SipCalls } from "./SipCalls";
-import { calls, type SampleCall } from "./sampleCalls";
 
 export type Account = {
   name: string;
@@ -26,6 +24,7 @@ export function SipReview({
   page,
   open = false,
   metrics = false,
+  details = false,
   twilioConnected = false,
   telnyxEntry = false,
   connectedTransfer = false,
@@ -33,11 +32,11 @@ export function SipReview({
   page: Page;
   open?: boolean;
   metrics?: boolean;
+  details?: boolean;
   twilioConnected?: boolean;
   telnyxEntry?: boolean;
   connectedTransfer?: boolean;
 }) {
-  const [active, setActive] = useState<SampleCall | undefined>(metrics ? calls[0] : undefined);
   const [view, setView] = useState(page);
   const [accounts, setAccounts] = useState(initial);
   const [showDialog, setShowDialog] = useState(open);
@@ -45,7 +44,14 @@ export function SipReview({
     setShowDialog(false);
     setView(next);
   }
-  if (active) return <SipCallDetails call={active} onBack={() => setActive(undefined)} qualityFirst={metrics} />;
+  function navigateWorkspace(path: string) {
+    if (path.endsWith("/calls")) go("calls");
+    else if (path.endsWith("/services")) go("integrations");
+    else if (path.endsWith("/flows")) go("incoming");
+    else return false;
+    return true;
+  }
+  if (view === "calls") return <SipCalls details={details} qualityFirst={metrics} onWorkspaceNavigate={navigateWorkspace} />;
   return (
     <EditorTheme>
       {view === "incoming" ? (
@@ -61,20 +67,10 @@ export function SipReview({
         <StoryWorkspace
           key={view}
           tenant={tenant}
-          path={"/t/library/" + (view === "calls" ? "calls" : "services")}
-          onWorkspaceNavigate={(path) => {
-            if (path.endsWith("/calls")) go("calls");
-            else if (path.endsWith("/services")) go("integrations");
-            else if (path.endsWith("/flows")) go("incoming");
-            else return false;
-            return true;
-          }}
+          path="/t/library/services"
+          onWorkspaceNavigate={navigateWorkspace}
         >
-          {view === "calls" ? (
-            <SipCalls onSelect={setActive} />
-          ) : (
-            <SipAccounts accounts={accounts} open={showDialog} onSave={setAccounts} />
-          )}
+          <SipAccounts accounts={accounts} open={showDialog} onSave={setAccounts} />
         </StoryWorkspace>
       )}
     </EditorTheme>

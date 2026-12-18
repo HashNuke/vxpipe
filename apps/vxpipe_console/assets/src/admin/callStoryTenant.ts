@@ -4,6 +4,8 @@ import type { TenantContext } from "./flowTypes";
 import { tenants } from "./tenantFixtures";
 
 const contexts: TenantContext[] = [
+  { key: "library", name: "City Library", timezone: "UTC" },
+  { key: "tenant-a", name: "City Library", timezone: "UTC" },
   callFixture("populated").tenant,
   callFixture("long-content").tenant,
   ...journeyTenants,
