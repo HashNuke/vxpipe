@@ -210,21 +210,33 @@
         "mode": "agent_speaks_first"
       },
       "name": "Membership details",
-      "prompt": "The card check succeeded. Answer the caller directly. Say \"Your library card is due for renewal on {{library_card.renew_by}}.\" Read the date as a natural day, month and year. Do not speak the time, the timestamp format, or any other personal details. If the date is missing, say you could not find a renewal date.\n\nAsk \"Can I help with anything else?\" and wait for the caller to reply. Do not use any tool or transfer during this opening response. Only after the caller asks for other help, transfer to @participant:receptionist. If asked to repeat the date, repeat it. If the caller is finished, say goodbye and hang up.",
+      "prompt": "The card check succeeded. Before speaking, silently call read_variables once with no arguments. Use the returned renewal date. Say \"Your library card is due for renewal on {{library_card.renew_by}}.\" Read the date as a natural day, month and year. Do not speak the time, the timestamp format, or any other personal details. If the date is missing, say you could not find a renewal date.\n\nAsk \"Can I help with anything else?\" and wait for the caller to reply. Wait for that reply before using search_books, transferring or hanging up.\n\nFor a book, shelf or availability question, stay on the line and use @tool:search_books. Send only the book title, author or genre in query. Never send card details, renewal dates or caller information. Answer from the returned catalog facts. Give availability and the shelf code for an available book. For several matches, ask which title they want. For no matches, ask for the spelling. If the search fails, offer help from the front desk.\n\nFor other help or an explicit request for the front desk, transfer to @participant:receptionist. If asked to repeat the date, repeat it. If the caller is finished, say goodbye and hang up.",
       "prompt_mentions": [
         {
-          "end": 124,
+          "end": 197,
           "field": "renew_by",
           "kind": "variable",
           "section": "library_card",
-          "start": 99,
+          "start": 172,
           "text": "{{library_card.renew_by}}"
         },
         {
-          "end": 528,
+          "end": 622,
+          "kind": "tool",
+          "start": 604,
+          "target": {
+            "integration": "00000000-0000-4000-8000-000000000001",
+            "tool": "search_books",
+            "type": "mcp"
+          },
+          "text": "@tool:search_books",
+          "tool_ref": "search_books"
+        },
+        {
+          "end": 1073,
           "kind": "participant",
           "participant_ref": "receptionist",
-          "start": 503,
+          "start": 1048,
           "syntax": "qualified",
           "text": "@participant:receptionist"
         }
@@ -233,6 +245,11 @@
         "hangup": {
           "tool": "hangup",
           "type": "platform"
+        },
+        "search_books": {
+          "integration": "00000000-0000-4000-8000-000000000001",
+          "tool": "search_books",
+          "type": "mcp"
         }
       },
       "transfers": [
