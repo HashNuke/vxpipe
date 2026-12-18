@@ -48,7 +48,9 @@ def packets(n):
     return out, raw
 
 
-async def trial(source, raw, loss, span, seed, enabled, adaptive=False):
+async def trial(
+    source, raw, loss, span, seed, enabled, adaptive=False, *, stalls=False
+):
     link = Link(Impairment(delay_ms=span, loss=loss, seed=seed), "reply")
     wire = []
     for i, data in enumerate(source):
@@ -83,8 +85,9 @@ async def trial(source, raw, loss, span, seed, enabled, adaptive=False):
     async def tick(deadline):
         if media.next >= len(source) * 160:
             raise StopAsyncIteration
-        await advance(round(deadline * 1000))
-        return deadline + 0.02
+        stall = 63 if stalls and len(played_at) % 50 == 25 else 0
+        await advance(round(deadline * 1000) + stall)
+        return max(deadline + 0.02, now / 1000)
 
     played_at = []
     peer = SimpleNamespace(
@@ -124,6 +127,12 @@ async def trial(source, raw, loss, span, seed, enabled, adaptive=False):
             for _ in range(peer.output.qsize())
         ]
     )
+    if stalls:
+        assert media.missed == 10
+        if not adaptive:
+            return media.discarded
+        assert np.min(np.diff(played_at)) >= 15
+        assert played_at[-1] == (len(source) - 1) * 20 + 40
     assert media.resyncs == media.discarded == 0, (
         "timestamp reset invalidates reference alignment"
     )
@@ -192,3 +201,19 @@ async def test_adaptive_startup_only_waits_for_a_thin_buffer(span):
         discarded += baseline[2]
     if span == (15, 65):
         assert starts == {40, 60} and discarded > 0
+
+
+async def test_repeated_scheduler_stalls_do_not_accumulate_playout_latency():
+    source, raw = packets("0010")
+    args = (source, raw, "none", (0, 0), 4792, False)
+    assert await trial(*args, stalls=True) >= 12
+    assert await trial(*args, adaptive=True, stalls=True) == (0, 0, 0, 40)
+
+
+@pytest.mark.parametrize("loss", ["one_percent", "burst"])
+async def test_loss_during_catch_up_does_not_accumulate_stall_delay(loss):
+    source, raw = packets("0010")
+    result = await trial(
+        source, raw, loss, (0, 0), 4792, False, adaptive=True, stalls=True
+    )
+    assert result[2] == 0

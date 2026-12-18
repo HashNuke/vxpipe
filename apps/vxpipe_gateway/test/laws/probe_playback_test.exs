@@ -40,4 +40,18 @@ defmodule Vxpipe.Gateway.Laws.ProbePlaybackTest do
     law(equal(), expects: ordered_due(40_000, 40_000) == 40_001)
     law(later(), expects: ordered_due(60_000, 40_000) == 60_000)
   end
+
+  def next_interval(late, _debt, _depth) when late >= 5, do: 15
+  def next_interval(late, _debt, depth) when depth < 3, do: 20 - late
+  def next_interval(late, debt, _depth) when debt >= 5 - late, do: 15
+  def next_interval(late, debt, _depth), do: 20 - late - debt
+
+  laws "adaptive catch-up spaces listener frames by at least fifteen milliseconds" do
+    law(stalled(), expects: next_interval(63, 0, 3) >= 15)
+    law(retiring(), expects: next_interval(2, 60, 3) == 15)
+    law(fraction(), expects: next_interval(2, 1, 3) == 17)
+    law(shallow(), expects: next_interval(2, 60, 2) == 18)
+    law(dry(), expects: next_interval(0, 60, 0) == 20)
+    law(steady(), expects: next_interval(0, 0, 3) == 20)
+  end
 end

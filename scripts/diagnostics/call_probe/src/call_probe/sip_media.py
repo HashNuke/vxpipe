@@ -127,6 +127,7 @@ class Media:
         self.concealed = 0
         self.adaptive = getattr(owner.cfg, "adaptive", False)
         self.startup_extra_ms = 0
+        self.deferred = 0.0
         self.first = asyncio.Event()
         self.remote_ssrc = None
         self.telephone_events = False
@@ -280,6 +281,7 @@ class Media:
                     self.late += 1
                     self.owner.drops += 1
                     continue
+                self.deferred = 0.0
                 self.resyncs += 1
                 self.next = (packet.timestamp - 2 * 160) & 0xFFFFFFFF
                 self.empty_ticks = 0
@@ -289,6 +291,7 @@ class Media:
                 self.owner.drops += 1
                 continue
             if delta >= 160 * 12 or delta % 160:
+                self.deferred = 0.0
                 self.discarded += len(self.packets)
                 self.owner.drops += len(self.packets)
                 self.packets.clear()
@@ -373,8 +376,22 @@ class Media:
                 # One startup extension only. Never stall an active turn.
                 self.startup_extra_ms = 20
                 continue
+            if self.adaptive:
+                # After an event loop stall, retire excess delay gradually.
+                # Preserve the initial cushion and avoid back-to-back output.
+                earliest = due + late_ms / 1000 + 0.015
+                target = due + 0.020
+                if earliest > target:
+                    self.deferred = min(0.24, self.deferred + earliest - target)
+                    deadline = earliest
+                elif self.deferred and len(self.packets) >= 3:
+                    advance = min(self.deferred, target - earliest, 0.005)
+                    deadline = target - advance
+                    self.deferred -= advance
             position = self.positions.pop(self.next, None)
             data = self.packets.pop(self.next, None)
+            if data is None and not self.packets and self.empty_ticks >= 2:
+                self.deferred = 0.0
             self.next = (self.next + 160) & 0xFFFFFFFF
             if data is None:
                 self.empty_slots += 1
