@@ -83,9 +83,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.DestinationPrepare
            generation: request.destination_generation
          ) do
       {:ok, %ParticipantPreparation{} = participant} ->
-        # Native agents have no text activation. Commit the destination generation
-        # so the recorder and tool admission agree when an agent returns.
-        participant = %{participant | activation_id: destination.participant.activation_id}
+        participant = bind_activation(participant, destination)
 
         prepare_text_to_speech(
           request,
@@ -98,6 +96,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.DestinationPrepare
       {:error, _reason} ->
         {:error, :destination_participant_unavailable}
     end
+  end
+
+  # Bind every agent destination's current generation. Text agents already carry
+  # this ID, but native agents prepare without one, including on return visits.
+  @doc false
+  def bind_activation(participant, %{participant: %{activation_id: id}}) do
+    %{participant | activation_id: id}
   end
 
   defp prepare_text_to_speech(
