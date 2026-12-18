@@ -182,5 +182,15 @@ test.each([
   fireEvent.click(caller);
   const panel = within(screen.getByRole("region", { name: "Participant details" }));
   expect(panel.getByText(number)).toBeVisible();
-  expect(panel.getByText("SIP")).toBeVisible();
+  expect(panel.queryByText("Audio input")).toBeNull();
+});
+
+test("incoming SIP-only callers show an address instead of a browser connection", () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  history.replaceState({}, "", "#/admin/tenants/library/calls/018f271e-4f94-7209-a69c-3df2d1523a3f");
+  render(<CallDetailsStory scenario="ongoing" theme="dark" />);
+  fireEvent.click(screen.getByRole("button", { name: "View Caller details" }));
+  const panel = within(screen.getByRole("region", { name: "Participant details" }));
+  expect(panel.getByText("sip:reader@library.example.test")).toBeVisible();
+  expect(panel.getByText("Not provided")).toBeVisible();
 });
