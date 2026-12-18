@@ -159,7 +159,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
       </AccessFrame>
     </AdminLayoutContext>
   );
-  if (path.endsWith("/editor") && tenant && tenantAccess(role, user, tenant, "flows") !== "none") return <NavigationEditor tenant={tenant} readOnly={tenantAccess(role, user, tenant, "flows") !== "write"} theme={theme} backPath={`/t/${tenant.key}/flows`} onNavigate={navigate} />;
+  if (path.endsWith("/editor") && tenant && tenantAccess(role, user, tenant, "flows") !== "none") return <NavigationEditor readOnly={tenantAccess(role, user, tenant, "flows") !== "write"} theme={theme} backPath={`/t/${tenant.key}/flows`} onNavigate={navigate} />;
   if (/\/calls\/[^/]+$/.test(path)) return <CallDetailsStory scenario={tenant && tenantAccess(role, user, tenant, "calls") !== "none" ? "ended" : "unavailable"} theme={theme} />;
   if (/^\/platform\/services(?:\/|$)/.test(path) && !navigationItems(role, user).platform.some(item => item.href === "/platform/services")) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
   if (/^\/platform\/services(?:\/|$)/.test(path)) return shell(<NavigationServices tenant={tenants[0]} platform canManagePlatform={canWritePlatformServices(role)} readOnly={!canWritePlatformServices(role)} onNavigate={navigate} />);

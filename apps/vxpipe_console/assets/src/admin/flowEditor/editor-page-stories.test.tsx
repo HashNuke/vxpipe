@@ -1,0 +1,47 @@
+import catalog from "./VoiceCatalogEditor.stories";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import editor from "./flow_editor.stories";
+import { NavigationEditor } from "../navigation/NavigationEditor";
+
+vi.mock("./flow-canvas", () => ({ FlowCanvas: () => null }));
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+test.each([undefined, "loading", "flow-error", "catalog-error"] as const)("editor back link keeps tenant and theme for %s", pageStatus => {
+  render(<editor.component scenario="default" theme="light" pageStatus={pageStatus} />);
+  const link = screen.getByRole("link", { name: "Back to flows" });
+  const href = new URL(link.getAttribute("href")!, location.href);
+  expect(href.searchParams.get("id")).toBe("vxpipe-console-flows-flows--populated");
+  expect(href.searchParams.get("args")).toBe("theme:light");
+  expect(href.hash).toBe("#/admin/tenants/tn_demo_01/flows");
+});
+
+test("journey editor uses the Console back action within the tenant", () => {
+  const navigate = vi.fn();
+  render(<NavigationEditor theme="dark" backPath="/t/acme/flows" onNavigate={navigate} />);
+  fireEvent.click(screen.getByRole("link", { name: "Back to flows" }));
+  expect(navigate).toHaveBeenCalledWith("/t/acme/flows");
+});
+
+test("the voice catalog route can return to a real flow directory while loading and ready", async () => {
+  render(<catalog.component />);
+  const link = () => screen.getByRole("link", { name: "Back to flows" });
+  expect(link().getAttribute("href")).toContain("vxpipe-console-flows-flows--populated");
+  await screen.findByRole("button", { name: "Edit flow name" });
+  expect(link().getAttribute("href")).toContain("vxpipe-console-flows-flows--populated");
+});
+
+test("approved departure unmounts the dirty editor before changing documents", () => {
+  const assign = vi.fn(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+  vi.stubGlobal("location", { ...window.location, assign });
+  render(<editor.component scenario="default" theme="light" />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  click("Edit flow name");
+  fireEvent.change(screen.getByRole("textbox", { name: "Flow name" }), { target: { value: "Renamed" } });
+  click("Save name");
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+  fireEvent.click(screen.getByRole("link", { name: "Back to flows" }));
+  expect(assign).not.toHaveBeenCalled();
+  click("Leave page");
+  expect(assign).toHaveReturnedWith(true);
+});
