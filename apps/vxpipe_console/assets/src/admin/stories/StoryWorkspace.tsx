@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { StoryPageBreadcrumbs } from "./StoryPageBreadcrumbs";
 import { StoryNavigationContext, storyNavigation, storyPathCrumbs } from "./storyNavigation";
 import { AdminLayoutContext } from "../AdminLayoutContext";
@@ -19,6 +19,15 @@ export function StoryWorkspace({ children, path, tenant, theme = "dark", user, r
   onWorkspaceNavigate?: (path: string) => boolean; user?: User; role?: Role; onNavigate?: (path: string) => void; onLogout?: () => void;
 }) {
   const [destination, setDestination] = useState<string>();
+  const [entryHash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const restore = (event: PopStateEvent) => {
+      if (event.state?.workspaceOrigin === path) setDestination(window.location.hash.slice(1));
+      else if (window.location.hash === entryHash) setDestination(undefined);
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [entryHash, path]);
   const fixture = navigationFixture("all");
   const actor = user ?? fixture.user;
   const authority = role ?? fixture.role;
@@ -28,7 +37,7 @@ export function StoryWorkspace({ children, path, tenant, theme = "dark", user, r
     if (onWorkspaceNavigate?.(next)) return;
     if (onNavigate && (/^\/(users|roles|account)(\/|$)/.test(next) || next === "/platform/installation")) onNavigate(next);
     else {
-      window.history.pushState({}, "", `#${next}`);
+      window.history.pushState({ workspaceOrigin: path }, "", `#${next}`);
       setDestination(next);
     }
   };

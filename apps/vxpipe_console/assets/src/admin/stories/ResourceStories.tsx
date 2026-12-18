@@ -8,16 +8,17 @@ import { TenantServicesStory } from "../TenantServicesStory";
 import { callFixture } from "../callFixtures";
 import { flowFixture } from "../flowFixtures";
 import { serviceFixture } from "../serviceFixtures";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 export function TenantDirectoryStory(props: ComponentProps<typeof TenantsStory>) {
   const state = tenantFixture(props.scenario);
   const tenants = state.status === "ready" ? state.tenants.map(item => ({ ...item, id: item.key })) : [];
   const options = props.scenario === "paginated" ? Array.from({ length: 3 }, (_, page) => tenants.map(item => ({ ...item, id: `${item.id}-${page}`, key: `${item.key}_${page}`, name: page ? `${item.name} ${page + 1}` : item.name }))).flat() : tenants;
   return <NavigationJourney initialPath="/tenants" initialTenants={options} directoryPageSize={props.scenario === "paginated" ? 4 : 25} theme={props.theme} state={state.status} />;
 }
-export function FlowsPageStory(props: ComponentProps<typeof TenantFlowsStory>) {
+export function FlowsPageStory(props: Pick<ComponentProps<typeof TenantFlowsStory>, "scenario" | "theme">) {
+  const [page, setPage] = useState(1);
   const tenant = flowFixture(props.scenario).tenant;
-  return <StoryWorkspace path={`/t/${tenant.key}/flows`} tenant={tenant} theme={props.theme}>{navigate => <TenantFlowsStory {...props} onNavigate={navigate} />}</StoryWorkspace>;
+  return <StoryWorkspace breadcrumbs={false} path={`/t/${tenant.key}/flows`} tenant={tenant} theme={props.theme}>{navigate => <TenantFlowsStory {...props} page={page} onPage={setPage} onNavigate={navigate} />}</StoryWorkspace>;
 }
 export function CallsPageStory(props: ComponentProps<typeof FlowCallsStory>) {
   const tenant = callFixture(props.scenario).tenant;

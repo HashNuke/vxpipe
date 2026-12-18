@@ -20,9 +20,9 @@ import { TenantFormError } from "./TenantFormError";
 import { TenantWebhookKeysView } from "./TenantWebhookKeysView";
 import { TenantEditForm } from "./TenantEditPage";
 import { canCreateTenants, canWritePlatformServices } from "../authentication/access";
-import { Button } from "../Button";
+import { AdminLayoutContext } from "../AdminLayoutContext";
 import { CallList } from "../CallList";
-import { FlowList } from "../FlowList";
+import { TenantFlowsStory } from "../TenantFlowsStory";
 import { FlowCombobox } from "../FlowCombobox";
 import { callsForTenant } from "../callFixtures";
 import { flows } from "../flowFixtures";
@@ -94,8 +94,12 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   useEffect(() => {
     const listener = () => {
       const next = window.location.hash.slice(1);
-      if (!next && entryPath.endsWith("/dashboard")) setPath(entryPath);
-      else if (next.startsWith("/") && !next.startsWith("/admin")) setPath(next === "/" ? landing : next);
+      if (!next && (entryPath.endsWith("/dashboard") || entryPath.endsWith("/flows"))) setPath(entryPath);
+      else if (next.startsWith("/") && !next.startsWith("/admin")) {
+        const [pathname, search] = next.split("?");
+        setPath(pathname === "/" ? landing : pathname);
+        setFilter(new URLSearchParams(search).get("flow_id"));
+      }
     };
     window.addEventListener("popstate", listener);
     return () => window.removeEventListener("popstate", listener);
@@ -207,9 +211,19 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   if (leaf === "services") return shell(<main><NavigationServices key={tenant.key} tenant={tenant} canManagePlatform={canWritePlatformServices(role)} canReadKeys={tenantAccess(role, user, tenant, "tenant_api_keys") !== "none"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} onNavigate={navigate} /></main>);
   if ((leaf === "legacy-services" && tenantAccess(role, user, tenant, "tenant_services") === "none") || (leaf === "api-keys" && tenantAccess(role, user, tenant, "tenant_api_keys") === "none") || (leaf === "samples" && (!canCreateTenants(role) || tenantAccess(role, user, tenant, "flows") !== "write"))) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
   if (["api-keys", "samples", "legacy-services"].includes(leaf)) return shell(<>{!["api-keys", "legacy-services"].includes(leaf) ? context : null}<NavigationAuxiliary keys={tenantKeys[tenant.key] ?? []} onKeysChange={keys => setTenantKeys(current => ({ ...current, [tenant.key]: keys }))} canReadKeys={tenantAccess(role, user, tenant, "tenant_api_keys") !== "none"} readOnly={tenantAccess(role, user, tenant, "tenant_services") !== "write"} key={`${tenant.key}-${leaf}`} page={leaf} tenant={tenant} onNavigate={navigate} /></>);
-  const title = leaf === "calls" ? "Calls" : "Flows";
-  return shell(<main>{context}{heading(title, undefined,
-    leaf === "calls" ? <div className="w-64 min-w-0"><FlowCombobox options={flows} selectedId={filter} unknownSelection={false} onSelect={setFilter} /></div> : leaf === "flows" && tenantAccess(role, user, tenant, "flows") === "write" ? <Button variant="primary" onClick={() => window.open("?id=vxpipe-console-flow-editor-page--new-flow&viewMode=story", "_blank", "noopener")}>New flow</Button> : undefined)}
-    {phase === "loading" ? <DirectorySkeleton label={leaf === "flows" ? "Loading flows" : "Loading calls"} /> : phase === "unavailable" ? <div role="alert">{empty("Activity unavailable", "We could not load this workspace.")}</div> : phase === "empty" ? empty("No activity yet", "Once this tenant has activity, it will appear here.") : leaf === "flows" ? <FlowList flows={flows} tenant={tenant} onSelectFlow={id => { navigate(`/t/${tenant.key}/calls`); setFilter(id); }} onEditFlow={() => navigate(`/t/${tenant.key}/editor`)} /> : canCalls ? <CallList calls={list} tenant={tenant} callHref={callHref} /> : null}
+  if (leaf === "flows") return shell(
+    <AdminLayoutContext value>
+      <TenantFlowsStory
+        tenant={{ key: tenant.key, name: tenant.name, timezone: tenantDetails[tenant.key]?.timezone }}
+        scenario={phase === "ready" ? "populated" : phase}
+        canCreate={tenantAccess(role, user, tenant, "flows") === "write"}
+        theme={theme}
+        onNavigate={navigate}
+      />
+    </AdminLayoutContext>,
+  );
+  return shell(<main>{context}{heading("Calls", undefined,
+    <div className="w-64 min-w-0"><FlowCombobox options={flows} selectedId={filter} unknownSelection={false} onSelect={setFilter} /></div>)}
+    {phase === "loading" ? <DirectorySkeleton label="Loading calls" /> : phase === "unavailable" ? <div role="alert">{empty("Activity unavailable", "We could not load this workspace.")}</div> : phase === "empty" ? empty("No activity yet", "Once this tenant has activity, it will appear here.") : canCalls ? <CallList calls={list} tenant={tenant} callHref={callHref} /> : null}
   </main>);
 }
