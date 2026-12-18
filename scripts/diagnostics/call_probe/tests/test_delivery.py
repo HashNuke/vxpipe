@@ -144,13 +144,18 @@ def test_missing_source_coverage_prevents_clean_endpoint_verdict(reason):
     }
     source = {
         "stage": "provider_reply",
-        "coverage": "partial" if reason == "partial" else "observed",
+        "coverage": "partial",
         "windows": [packet],
-        reason: 1,
+        **({reason: 1} if reason != "partial" else {}),
     }
     data = {"recording": True, "evidence": {"recording": True, "stages": [source]}}
     result = capture.analyze(data)["reply"]
     assert result["end_to_end"]["status"] == "inconclusive"
+    if reason == "partial":
+        assert result["end_to_end"]["similarity"] == 1.0
+        assert result["end_to_end"]["reason"] == "partial_coverage"
+    else:
+        assert "similarity" not in result["end_to_end"]
 
 
 @pytest.mark.parametrize(
@@ -266,3 +271,31 @@ async def test_jitter_uses_wrapping_rtp_time(monkeypatch):
     with pytest.raises(StopAsyncIteration):
         await media.receive()
     assert media.playback_report()["jitter_ms"] == 0
+
+
+@pytest.mark.parametrize("silent", [True, False])
+def test_partial_window_keeps_silence_reason_without_diagnosing_damage(silent):
+    raw = np.random.default_rng(42).integers(-5000, 5000, 8000, dtype=np.int16)
+    capture = Evidence()
+    capture.enable(True)
+    output = raw.copy()
+    if silent:
+        output[:] = 0
+    else:
+        output[1600:2080] = 0
+    capture.add("playout", output.tobytes(), 8000)
+    packet = {
+        "epoch": 1,
+        "codec": "s16le",
+        "at_us": 0,
+        "rate": 8000,
+        "channels": 1,
+        "data_b64": base64.b64encode(raw.tobytes()).decode(),
+    }
+    source = {"stage": "provider_reply", "coverage": "partial", "windows": [packet]}
+    data = {"recording": True, "evidence": {"recording": True, "stages": [source]}}
+    result = capture.analyze(data)["reply"]["end_to_end"]
+    assert result["status"] == "inconclusive"
+    assert result["issues"] == []
+    if silent:
+        assert result["reason"] == "observed_silent_output"
