@@ -8,6 +8,9 @@ uv run --with-requirements requirements.txt python server.py
 
 Connect an MCP client to `http://127.0.0.1:8791/mcp` using Streamable HTTP and no auth.
 Try `search_books({"query":"Charles Dickens"})` or `search_books({"query":"war Tolstoy"})`.
+For a query like `Emma by Jane Austen`, the catalog matches the title and author
+separately. Other searches match all supplied words anywhere in the record.
+
 Edit [books.py](books.py) to change the fictional catalog and restart.
 
 For live QA checks with the private Asterisk demo, see the [Vxpipe call probe skill](SKILL.md).
@@ -83,4 +86,4 @@ uv run --with-requirements requirements.txt python -B -m unittest
 ```
 
 The tests use signed fixtures and a mock callback. With the umbrella's Lynx tools
-installed, `bash test/laws.sh` checks the verification and acknowledgement models.
+installed, `bash test/laws.sh` checks the catalog and approval models.

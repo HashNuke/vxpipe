@@ -9,4 +9,4 @@ elixirc -o "$out" library-server-sample/test/model.ex
 elixir -pa "$out" -pa _build/test/lib/lynx/ebin -e '
 {:ok, _} = Application.ensure_all_started(:lynx)
 ExUnit.start()
-Code.require_file("library-server-sample/test/laws/approval_test.exs")'
+Path.wildcard("library-server-sample/test/laws/*_test.exs") |> Enum.each(&Code.require_file/1)'
