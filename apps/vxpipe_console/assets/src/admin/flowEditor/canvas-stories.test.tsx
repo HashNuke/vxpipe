@@ -1,3 +1,4 @@
+import * as theme from "./ThemeCheck.stories";
 import { composeStories } from "@storybook/react-vite";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -24,4 +25,16 @@ test("canvas issue counts lead to the underlying validation problems", () => {
   expect(screen.getByRole("button", { name: "Call settings" })).toHaveAttribute("aria-description", "1 issue");
   fireEvent.click(screen.getByRole("button", { name: "3 issues" }));
   expect(screen.getByRole("dialog", { name: "Flow issues" })).toBeVisible();
+});
+
+test.each(["light", "dark"] as const)("theme check exercises the %s editor and its portal", async mode => {
+  const { Default } = composeStories(theme);
+  render(<Default theme={mode} />);
+  expect(document.body).toHaveAttribute("data-admin-editor-theme", mode);
+  expect(screen.getByRole("button", { name: "2 issues" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Edit flow name" }));
+  expect(await screen.findByRole("dialog", { name: "Edit flow name" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Incoming connection" }));
+  expect(await screen.findByRole("option", { name: /WebRTC/ })).toBeVisible();
 });
