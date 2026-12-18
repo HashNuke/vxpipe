@@ -62,3 +62,16 @@ test("the reset journey shows the Console confirmation on the form", async () =>
   expect(await screen.findByText("Password updated. The user can sign in with the new password.")).toBeVisible();
   expect(screen.getByLabelText("New password")).toHaveValue("");
 });
+
+test("creating a role opens its Console details without a fixture notice", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<AuthenticationStory initialPath="/roles/new" />);
+  fireEvent.change(screen.getByLabelText("Role name"), { target: { value: "Night operator" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create role" }));
+  expect(await screen.findByRole("heading", { name: "Night operator" })).toBeVisible();
+  expect(screen.queryByText(/Role created/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Delete role" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+  expect(await screen.findByRole("heading", { name: "Roles" })).toBeVisible();
+  expect(screen.queryByText("Role deleted.")).toBeNull();
+});

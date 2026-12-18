@@ -1,10 +1,6 @@
+import { RoleEditorView } from "./RoleEditorView";
 import { permissionRows } from "./permissionRows";
-import { AccessBackLink } from "./AccessBackLink";
 import { useState, type FormEvent } from "react";
-import { Button } from "../Button";
-import { PageHeader } from "../PageHeader";
-import { FormField, FormMessage } from "./FormField";
-import { PermissionEditor } from "./PermissionEditor";
 import { operationalGrants } from "./access";
 import type { Grant, Navigate, Role, SaveResult } from "./types";
 export function RoleEditorPage({
@@ -46,10 +42,10 @@ export function RoleEditorPage({
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (role?.kind) return;
+    if (role?.kind || pending || deleting) return;
     setPending(true);
     try {
       const result = await onSave({
@@ -64,109 +60,38 @@ export function RoleEditorPage({
       setPending(false);
     }
   }
+
   return (
-    <main className="access-page access-editor">
-      <AccessBackLink href={backHref} path="/roles" onNavigate={onNavigate}>
-        Back to roles
-      </AccessBackLink>
-      <PageHeader
-        title={role ? role.name : "Create role"}
-        description={
-          role?.kind
-            ? undefined
-            : "Build a role from the actions your team needs."
+    <RoleEditorView
+      roleName={role?.name}
+      protectedDescription={role?.kind === "superadmin"
+        ? "Can manage members, Admins and Superadmins."
+        : role?.kind ? "Can manage members. Admin and Superadmin accounts are read-only." : undefined}
+      affectedUsers={affectedUsers}
+      canDelete={!!role && !role.kind && affectedUsers === 0}
+      backHref={backHref ?? "/roles"}
+      onBack={() => onNavigate("/roles")}
+      name={name}
+      onName={setName}
+      rows={permissionRows(grants, role?.kind ? undefined : setGrants)}
+      error={error}
+      saved={saved}
+      pending={pending}
+      deleting={deleting}
+      onSubmit={submit}
+      onDelete={async () => {
+        if (!role || role.kind || affectedUsers > 0 || pending || deleting || !onDelete) return;
+        setDeleting(true);
+        setSaved(false);
+        try {
+          const result = await onDelete();
+          setError(result.error);
+        } catch {
+          setError("Role could not be deleted. Try again.");
+        } finally {
+          setDeleting(false);
         }
-      />
-      {role?.kind ? (
-        <FormMessage>
-          {role.kind === "superadmin"
-            ? "Can manage members, Admins and Superadmins."
-            : "Can manage members. Admin and Superadmin accounts are read-only."}{" "}
-          This role cannot be changed or deleted.
-        </FormMessage>
-      ) : null}
-      <form className="access-form" onSubmit={submit}>
-        <fieldset className="access-fieldset" disabled={pending}>
-          <section className="access-section access-identity">
-            <FormField
-              label="Role name"
-              required
-              maxLength={80}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              readOnly={!!role?.kind}
-            />
-          </section>
-          <PermissionEditor rows={permissionRows(grants, role?.kind ? undefined : setGrants)} />
-          {!role?.kind && role ? (
-            <p className="access-muted">
-              Saving affects {affectedUsers}{" "}
-              {affectedUsers === 1 ? "user" : "users"}. Their sessions will be
-              signed out.
-            </p>
-          ) : null}
-          {error ? <FormMessage error>{error}</FormMessage> : null}
-          {saved ? <FormMessage>Role saved.</FormMessage> : null}
-          {!role?.kind ? (
-            <div className="access-actions">
-              <Button
-                type="submit"
-                className="access-primary"
-                disabled={pending}
-              >
-                {pending ? "Saving…" : role ? "Save role" : "Create role"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => onNavigate("/roles")}
-              >
-                Cancel
-              </Button>
-            </div>
-          ) : null}
-        </fieldset>
-      </form>
-      {role && !role.kind ? (
-        <section className="access-section access-role-delete">
-          <div>
-            <h2>Delete role</h2>
-            <p className="access-muted">
-              {affectedUsers
-                ? "Reassign its users before deleting this role."
-                : "This role has no assigned users."}
-            </p>
-          </div>
-          {confirmDelete ? (
-            <div className="access-actions">
-              <Button
-                type="button"
-                onClick={async () => {
-                  const result = await onDelete?.();
-                  setError(result?.error);
-                }}
-              >
-                Confirm delete
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setConfirmDelete(false)}
-              >
-                Keep role
-              </Button>
-            </div>
-          ) : (
-            <Button
-              type="button"
-              disabled={affectedUsers > 0}
-              onClick={() => setConfirmDelete(true)}
-            >
-              Delete role
-            </Button>
-          )}
-        </section>
-      ) : null}
-    </main>
+      }}
+    />
   );
 }
