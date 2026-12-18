@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { pageSnapshot } from "./page-fixtures";
 import editorStory from "./flow_editor.stories";
 
@@ -25,7 +25,7 @@ export const EveryTurn: Story = { play: async ({ canvasElement }) => {
   await expect(before.queryByText("Before the transcript reaches the LLM.")).toBeNull();
   const hint = before.getByRole("button", { name: "About Before turn" });
   await userEvent.click(hint);
-  await expect(await page.findByText("Before the transcript reaches the LLM.")).toBeVisible();
+  await waitFor(() => expect(page.getByText("Before the transcript reaches the LLM.")).toBeVisible());
   await userEvent.keyboard("{Escape}");
   await userEvent.click(before.getByRole("button", { name: /^Delete question:/ }));
   const after = within(panel.getByRole("region", { name: "After turn" }));
