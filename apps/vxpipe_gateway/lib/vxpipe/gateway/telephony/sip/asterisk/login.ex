@@ -61,6 +61,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Asterisk.Login do
       registrar: service,
       outbound_proxy: service,
       transport: :tls,
+      tls_source_port: :advertised,
+      dialog_routing: :private_pbx,
       profile: :digest_md5_tls,
       tls: [trust: {:cacertfile, config.ca_file}],
       next_hop: peer,

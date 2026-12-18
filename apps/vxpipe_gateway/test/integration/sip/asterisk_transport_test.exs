@@ -32,7 +32,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskTransportTest do
 
     settings = Registration.settings(config, credential)
     {"127.0.0.1", advertised} = settings[:advertised]
-    settings = Keyword.update!(settings, :account, &Keyword.delete(&1, :tls))
+    # Loopback exercises the bind only. Private routing requires a real RFC 1918 peer.
+    settings = Keyword.update!(settings, :account, &Keyword.drop(&1, [:tls, :dialog_routing]))
 
     spec = Elixir.Supervisor.child_spec({Sipper, settings}, restart: :temporary)
     {:ok, account} = DynamicSupervisor.start_child(Supervisor, spec)
@@ -42,6 +43,31 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskTransportTest do
       {:ok, connection} = :gen_tcp.accept(listener, 2000)
       assert {:ok, {@loopback, ^advertised}} = :inet.peername(connection)
       :gen_tcp.close(connection)
+    after
+      :gen_tcp.close(listener)
+      Sipper.close(account, 2500)
+    end
+  end
+
+  test "a silent regional endpoint permits fallback after the grant deadline" do
+    {:ok, listener} = :gen_tcp.listen(0, ip: @loopback, active: false)
+    {:ok, peer} = :inet.sockname(listener)
+    config = %{domain: "sip.telnyx.com", peers: [peer], ip: @loopback, port: 25061}
+
+    credential =
+      Sipper.Credential.new!(
+        scope: :origin,
+        service: "sip:" <> config.domain,
+        realm: config.domain,
+        username: "test",
+        source: {:resolver, __MODULE__, "local"}
+      )
+
+    settings = Registration.settings(config, credential)
+    account = start_supervised!({Sipper, settings}, restart: :temporary)
+
+    try do
+      assert {:error, :network} = Registration.listen(account, [peer], :telnyx, 50)
     after
       :gen_tcp.close(listener)
       Sipper.close(account, 2500)

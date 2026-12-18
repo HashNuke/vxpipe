@@ -114,4 +114,25 @@ defmodule Vxpipe.Gateway.Telephony.SIP.ConfigurationTest do
       assert_raise ArgumentError, fn -> Configuration.trunk!(Map.put(@local, key, value)) end
     end
   end
+
+  test "a Telnyx region derives a consistent TLS identity and ordered registrar pair" do
+    cfg =
+      @local
+      |> Map.drop(["domain", "peers"])
+      |> Map.merge(%{"profile" => "telnyx_tls", "region" => "us"})
+
+    opts = Configuration.trunk!(cfg)
+    assert opts[:domain] == "sip.telnyx.com"
+    assert opts[:peers] == [{{192, 76, 120, 10}, 5061}, {{64, 16, 250, 10}, 5061}]
+    assert Configuration.trunk!(Map.delete(cfg, "region"))[:domain] == "sip.telnyx.eu"
+
+    for extra <- [
+          %{"region" => "xx"},
+          %{"domain" => "sip.telnyx.eu"},
+          %{"peers" => [["185.246.41.140", 5061]]},
+          %{"peers" => [["192.76.120.10", 5061], ["192.76.120.10", 5061]]}
+        ] do
+      assert_raise ArgumentError, fn -> Configuration.trunk!(Map.merge(cfg, extra)) end
+    end
+  end
 end

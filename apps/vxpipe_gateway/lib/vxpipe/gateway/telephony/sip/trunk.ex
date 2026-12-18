@@ -113,7 +113,13 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
           Asterisk.Login.credential(options[:revision], Map.new(options), repository)
 
         is_binary(id) and SIP.Configuration.telnyx?(options) ->
-          Registration.credential(options[:tenant], options[:name], id, repository)
+          Registration.credential(
+            options[:tenant],
+            options[:name],
+            id,
+            repository,
+            options[:domain]
+          )
 
         true ->
           {:ok, nil}
@@ -180,7 +186,9 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Trunk do
         open_local(options)
 
       SIP.Configuration.telnyx?(options) ->
-        open_registered(Map.new(options), login)
+        SIP.TelnyxRegistrar.connect(options[:peers], fn peer ->
+          open_registered(Map.new(Keyword.put(options, :peers, [peer])), login)
+        end)
 
       true ->
         {:stop, :insecure_sip_transport}

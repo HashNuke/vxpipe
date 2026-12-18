@@ -16,6 +16,18 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
 
   # Vxpipe selects the profile. Sipper owns the registrar grant and wire timers.
   laws "Telnyx registration" do
+    law(no_auth_failover(),
+      expects: not Vxpipe.Gateway.Telephony.SIP.TelnyxRegistrar.advance?(:rejected)
+    )
+
+    law(no_identity_failover(),
+      expects: not Vxpipe.Gateway.Telephony.SIP.TelnyxRegistrar.advance?(:unreachable)
+    )
+
+    law(network_failover(),
+      expects: Vxpipe.Gateway.Telephony.SIP.TelnyxRegistrar.advance?(:network)
+    )
+
     law(direct_tls_registration(),
       expects:
         Registration.options() == [

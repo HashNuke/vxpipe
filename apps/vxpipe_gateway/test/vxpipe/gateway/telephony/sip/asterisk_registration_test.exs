@@ -57,7 +57,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
     assert sip[:transport] == :tls
     assert sip[:tls] == [trust: {:cacertfile, peer.ca_file}]
     assert sip[:outbound_proxy] == sip[:registrar]
-    refute Keyword.has_key?(sip, :dialog_routing)
+    assert sip[:dialog_routing] == :private_pbx
     refute sip[:calling_number]
 
     Agent.update(store, fn _ -> {:ok, %{account | version: 2, name: "Renamed"}} end)
@@ -97,7 +97,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
 
     # Sipper strips origin credentials from managed calls in proxy-only mode.
     assert account[:profile] == :digest_md5_tls
-    refute account[:dialog_routing] == :pinned_proxy
+    assert account[:dialog_routing] == :private_pbx
+    assert account[:tls_source_port] == :advertised
     assert account[:registrar] == "sip:pbx.example.test"
     assert account[:outbound_proxy] == account[:registrar]
     assert account[:next_hop] == {{172, 20, 0, 2}, 5061}

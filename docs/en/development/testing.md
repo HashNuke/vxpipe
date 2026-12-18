@@ -142,6 +142,21 @@ test call** before the webhook tests. Run only this check with
 credential connection with SRTP required and retrieves the login through
 the Telnyx API on each run. No separate SIP password setting is needed.
 
+Set `VXPIPE_SIP_TEST_REGION=us` or `eu` (default) and
+`VXPIPE_SIP_TEST_REGISTRAR=primary` (default) or `secondary`.
+Use `bin/livetests run --only live_sip_failover` to simulate a refused
+first connection locally and register on the real regional secondary.
+`live_sip_tls_compatibility` permits TLS 1.2 alongside 1.3.
+`live_sip_udp` checks the default refusal and explicit MD5 exception with
+a disposable, numberless credential. UDP exposes signaling and Digest
+responses. This diagnostic never changes the Gateway's TLS policy.
+
+For a split test pair, first check `bin/livetests telnyx:inventory`.
+Set `VXPIPE_SIP_TEST_CALLER_CONNECTION` to the tagged caller's connection
+name. The caller stays there. The tagged QA receiver temporarily loses
+its usual inbound route during the test. After an interrupted check use
+`bin/livetests telnyx:sip:restore` and verify the inventory again.
+
 Use `bin/livetests run --only live_sip_registration` to check registration,
 renewal, listener setup and removal over verified TLS without routing a
 number or placing a call. This preflight requests an immediate refresh.
