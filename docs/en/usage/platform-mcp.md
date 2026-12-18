@@ -60,6 +60,12 @@ Discovery filters tools by permission, and each invocation rechecks authority.
 MCP uses `flow_definition` where HTTP uses `source`; both reach the same
 authoring workflow.
 
+## Use a coding agent
+
+Install the complete `skills/vxpipe-flow-editor` directory from the Vxpipe repository in your agent’s skills directory. Connect Platform MCP as described above. Use `flows.read` for inspection and `flows.write` to save a draft. Check which tools the server advertises before editing older installations.
+
+Ask the agent to read the saved revision back and show which settings changed. Separately authorize any paid test, external action or publication. A successful draft save alone does not demonstrate what a caller hears.
+
 ## Find values for a flow
 
 Start with `list_flows` and confirm the ID when names repeat. Use `get_flow`
