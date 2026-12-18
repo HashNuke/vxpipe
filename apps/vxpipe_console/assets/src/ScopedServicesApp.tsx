@@ -1,3 +1,4 @@
+import type { BreadcrumbItem } from "./admin/Breadcrumbs";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ConnectionLoadingDialog } from "./admin/ConnectionLoadingDialog";
 import { RemoveCredentialsDialog } from "./admin/RemoveCredentialsDialog";
@@ -429,115 +430,7 @@ export function ScopedServicesApp({
   const platformConnections = bindings.filter(
     (binding) => binding.platformAvailable,
   );
-  const Container = inline ? "div" : "main";
-  const content = (
-    <>
-      <Container
-        ref={element => { main.current = element; }}
-        className={inline ? undefined : "tenant-setup"}
-        tabIndex={-1}
-        inert={dialogOpen ? true : undefined}
-        aria-hidden={dialogOpen ? true : undefined}
-        aria-busy={phase === "loading"}
-      >
-        {accessDenied ? (
-          <PageNotice
-            kind="unavailable"
-            title="Access unavailable"
-            message="Your role does not allow this action."
-          />
-        ) : Inventory ? (
-          <>
-            <InventoryPresentation render={Inventory} directory={directory} revision={retry} removingProvider={removingProvider ?? (loadingNative?.operation === "remove" ? loadingNative.provider : null)}
-              onRemove={(provider, name) => { void withNativeSettings({ provider, bindingName: name, operation: "remove" }, settings => requestRemoval(provider, name, settings)); }}
-              onManage={(provider, bindingName) => {
-                const next = { provider, bindingName, status: "idle" as const };
-                if (provider === "telnyx" && (!bindingName || bindingName === "telnyx")) open(next);
-                else void withNativeSettings({ provider, bindingName, operation: "manage" }, () => open(next));
-              }} />
-          </>
-        ) : phase === "loading" ? (
-          <p role="status">Loading services…</p>
-        ) : (
-          <TenantSetupPage
-            presentation="workspace"
-            tenant={tenant}
-            connections={primary}
-            providers={providers}
-            platform={tenantKey === null}
-            readOnly={!canEdit}
-            platformConnections={platformConnections.filter(
-              (binding) => binding.name === binding.provider,
-            )}
-            unavailable={phase === "unavailable"}
-            onRetry={() => setRetry((value) => value + 1)}
-            removingProvider={removingProvider}
-            onRemoveCredentials={requestRemoval}
-            onConnect={(provider) =>
-              open({ provider, status: "idle" })
-            }
-            onBrowse={() =>
-              open({ provider: null, status: "idle" })
-            }
-          />
-        )}
-        {!renderInventory && canEdit && phase === "ready" && named.length > 0 ? (
-          <section className="setup-service-group" aria-label="Named bindings">
-            <h2>Named bindings</h2>
-            <div className="flex flex-wrap gap-2">
-              {named.map((binding) => (
-                <Button
-                  key={`${binding.provider}:${binding.name}`}
-                  onClick={() =>
-                    open({
-                      provider: binding.provider,
-                      bindingName: binding.name,
-                      status: "idle",
-                    })
-                  }
-                >
-                  {
-                    providers.find(
-                      (provider) => provider.id === binding.provider,
-                    )?.name
-                  }
-                  : {binding.name}
-                </Button>
-              ))}
-            </div>
-          </section>
-        ) : null}
-        {!renderInventory && phase === "ready" && tenantKey !== null ? (
-          <footer className="setup-footer">
-            <p role="status">
-              {voiceSetupReady(primary, providers)
-                ? "Ready for voice samples"
-                : "Connect supported speech and language services to run voice samples."}
-            </p>
-            <Button
-              onClick={() =>
-                onNavigate(
-                  `/admin/tenants/${encodeURIComponent(tenantKey)}/flows`,
-                )
-              }
-            >
-              View flows
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() =>
-                onNavigate(
-                  `/admin/tenants/${encodeURIComponent(tenantKey)}/services`,
-                )
-              }
-            >
-              Service inventory
-            </Button>
-          </footer>
-        ) : null}
-      </Container>
-      {notice ? <PageToast message={notice.message} kind={notice.kind} onDismiss={() => setNotice(null)} /> : null}
-      {removal ? <RemoveCredentialsDialog
+  const overlay = removal ? <RemoveCredentialsDialog
         providerName={setupProvider(removal.provider)?.name ?? removal.provider}
         bindingName={removal.name}
         removing={removingProvider !== null}
@@ -596,41 +489,128 @@ export function ScopedServicesApp({
       ) : loadingEditor && loadingNative ? (
         <ConnectionLoadingDialog provider={loadingNative.provider}
           scope={tenantKey ? { kind: "tenant", tenantKey, tenantName: tenant.name } : scope} onClose={close} />
-      ) : null}
+      ) : null;
+  return (
+    <ScopedServicesView
+      inline={inline} dialogOpen={dialogOpen} loading={phase === "loading"} denied={accessDenied}
+      onMain={element => { main.current = element; }} overlay={overlay}
+      notice={notice ? { ...notice, onDismiss: () => setNotice(null) } : undefined}
+      bindings={!renderInventory && canEdit && phase === "ready" ? named.map(binding => ({
+        id: `${binding.provider}:${binding.name}`,
+        name: binding.name,
+        providerName: providers.find(provider => provider.id === binding.provider)?.name,
+        edit: () => open({ provider: binding.provider, bindingName: binding.name, status: "idle" }),
+      })) : []}
+      footer={!renderInventory && phase === "ready" && tenantKey !== null ? {
+        ready: voiceSetupReady(primary, providers),
+        flows: () => onNavigate(`/admin/tenants/${encodeURIComponent(tenantKey)}/flows`),
+        inventory: () => onNavigate(`/admin/tenants/${encodeURIComponent(tenantKey)}/services`),
+      } : undefined}
+      breadcrumbs={tenantKey === null
+        ? [{ label: "Platform" }, { label: renderInventory ? "Integrations" : "Services" }]
+        : [
+            { label: "Tenants", href: "/admin", onSelect: () => onNavigate("/admin") },
+            { label: tenant.name },
+            { label: renderInventory ? "Integrations" : "Setup services" },
+          ]}
+      back={{ label: tenantKey === null ? "Tenants" : "Platform services",
+        select: () => onNavigate(tenantKey === null ? "/admin" : "/admin/platform/services") }}
+      headerActions={headerActions}
+    >
+        {accessDenied ? null : Inventory ? (
+          <>
+            <InventoryPresentation render={Inventory} directory={directory} revision={retry} removingProvider={removingProvider ?? (loadingNative?.operation === "remove" ? loadingNative.provider : null)}
+              onRemove={(provider, name) => { void withNativeSettings({ provider, bindingName: name, operation: "remove" }, settings => requestRemoval(provider, name, settings)); }}
+              onManage={(provider, bindingName) => {
+                const next = { provider, bindingName, status: "idle" as const };
+                if (provider === "telnyx" && (!bindingName || bindingName === "telnyx")) open(next);
+                else void withNativeSettings({ provider, bindingName, operation: "manage" }, () => open(next));
+              }} />
+          </>
+        ) : phase === "loading" ? (
+          <p role="status">Loading services…</p>
+        ) : (
+          <TenantSetupPage
+            presentation="workspace"
+            tenant={tenant}
+            connections={primary}
+            providers={providers}
+            platform={tenantKey === null}
+            readOnly={!canEdit}
+            platformConnections={platformConnections.filter(
+              (binding) => binding.name === binding.provider,
+            )}
+            unavailable={phase === "unavailable"}
+            onRetry={() => setRetry((value) => value + 1)}
+            removingProvider={removingProvider}
+            onRemoveCredentials={requestRemoval}
+            onConnect={(provider) =>
+              open({ provider, status: "idle" })
+            }
+            onBrowse={() =>
+              open({ provider: null, status: "idle" })
+            }
+          />
+        )}
+    </ScopedServicesView>
+  );
+}
+
+export function ScopedServicesView({
+  inline, dialogOpen, loading, denied, onMain, children, bindings, footer, notice, overlay,
+  breadcrumbs, back, headerActions,
+}: {
+  inline: boolean;
+  dialogOpen: boolean;
+  loading: boolean;
+  denied?: boolean;
+  onMain?: (element: HTMLElement | null) => void;
+  children: ReactNode;
+  bindings: { id: string; providerName?: string; name: string; edit: () => void }[];
+  footer?: { ready: boolean; flows: () => void; inventory: () => void };
+  notice?: { message: string; kind: "success" | "error"; onDismiss: () => void };
+  overlay?: ReactNode;
+  breadcrumbs?: BreadcrumbItem[];
+  back?: { label: string; select: () => void };
+  headerActions?: ReactNode;
+}) {
+  const Container = inline ? "div" : "main";
+  const content = (
+    <>
+      <Container ref={onMain} className={inline ? undefined : "tenant-setup"} tabIndex={-1}
+        inert={dialogOpen || undefined} aria-hidden={dialogOpen || undefined} aria-busy={loading}>
+        {denied ? <PageNotice kind="unavailable" title="Access unavailable"
+          message="Your role does not allow this action." /> : children}
+        {bindings.length > 0 && (
+          <section className="setup-service-group" aria-label="Named bindings">
+            <h2>Named bindings</h2>
+            <div className="flex flex-wrap gap-2">
+              {bindings.map(binding => (
+                <Button key={binding.id} onClick={binding.edit}>{binding.providerName}: {binding.name}</Button>
+              ))}
+            </div>
+          </section>
+        )}
+        {footer && (
+          <footer className="setup-footer">
+            <p role="status">{footer.ready ? "Ready for voice samples"
+              : "Connect supported speech and language services to run voice samples."}</p>
+            <Button onClick={footer.flows}>View flows</Button>
+            <Button variant="ghost" onClick={footer.inventory}>Service inventory</Button>
+          </footer>
+        )}
+      </Container>
+      {notice && <PageToast {...notice} />}
+      {overlay}
     </>
   );
   if (inline) return content;
   return (
-    <AdminShell
-      breadcrumbs={
-        tenantKey === null
-          ? [{ label: "Platform" }, { label: renderInventory ? "Integrations" : "Services" }]
-          : [
-              {
-                label: "Tenants",
-                href: "/admin",
-                onSelect: () => onNavigate("/admin"),
-              },
-              { label: tenant.name },
-              { label: renderInventory ? "Integrations" : "Setup services" },
-            ]
-      }
-      headerInert={dialogOpen}
-      headerActions={
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="ghost"
-            onClick={() =>
-              onNavigate(
-                tenantKey === null ? "/admin" : "/admin/platform/services",
-              )
-            }
-          >
-            {tenantKey === null ? "Tenants" : "Platform services"}
-          </Button>
-          {headerActions}
-        </div>
-      }
-    >{content}</AdminShell>
+    <AdminShell breadcrumbs={breadcrumbs} headerInert={dialogOpen} headerActions={
+      <div className="flex flex-wrap items-center gap-2">
+        {back && <Button variant="ghost" onClick={back.select}>{back.label}</Button>}
+        {headerActions}
+      </div>
+    }>{content}</AdminShell>
   );
 }
