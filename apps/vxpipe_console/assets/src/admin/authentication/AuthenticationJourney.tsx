@@ -11,7 +11,7 @@ import { ConnectedClientsView } from "./ConnectedClientsView";
 import { useConnectedClientsFixture, type ConnectionsScenario } from "./connectedClientsFixture";
 import { AuthenticationView } from "./AuthenticationView";
 import { DiagnosticsSettingsFixture, type DiagnosticsScenario } from "./DiagnosticsSettingsFixture";
-import { FormMessage } from "./FormField";
+import { AccessFrame } from "./AccessFrame";
 import { ResetPasswordPage } from "./ResetPasswordPage";
 import { RoleEditorPage } from "./RoleEditorPage";
 import { roleDirectory } from "./roleDirectory";
@@ -280,9 +280,6 @@ export function AuthenticationJourney({
               navigate("/auth/login");
             } else if (creating) {
               navigate(`/users/${updated.id}`);
-              setNotice(
-                "User created. Share their chosen password outside the Console.",
-              );
             }
             return {};
           }}
@@ -371,10 +368,7 @@ export function AuthenticationJourney({
       );
   } else page = denied;
   return renderFrame(
-    <div className="access-ui">
-      {notice ? <div className="access-notice"><FormMessage>{notice}</FormMessage></div> : null}
-      {page}
-    </div>,
+    <AccessFrame theme={theme}>{page}</AccessFrame>,
     path,
     session,
   );

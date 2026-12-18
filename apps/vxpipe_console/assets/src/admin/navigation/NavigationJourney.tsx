@@ -138,7 +138,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
       onSubmit={async () => { setLoginNotice(undefined); setSignedOut(false); navigate("/"); return {}; }}
     />
   );
-  if (/^\/(users|roles)(\/|$)/.test(path) || path === "/platform/installation") return <AuthenticationJourney key={`${persona}-${path}`} actor={role.kind === "superadmin" ? "superadmin" : role.kind === "admin" ? "admin" : "member"} initialPath={path} theme={theme} followLocation={false} renderFrame={(content, authPath) => shell(content, authPath.replace(/^\/admin/, ""))} />;
+  if (/^\/(users|roles)(\/|$)/.test(path) || path === "/platform/installation") return <AuthenticationJourney key={`${persona}-${path}`} actor={role.kind === "superadmin" ? "superadmin" : role.kind === "admin" ? "admin" : "member"} initialPath={path} theme={theme} followLocation={false} renderFrame={(content, authPath) => shell(<AdminLayoutContext value>{content}</AdminLayoutContext>, authPath.replace(/^\/admin/, ""))} />;
   if (path === "/account/connections" || path === "/account") return shell(
     <AdminLayoutContext value>
       <AccessFrame theme={theme}>
