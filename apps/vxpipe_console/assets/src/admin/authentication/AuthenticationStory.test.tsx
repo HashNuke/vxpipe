@@ -44,3 +44,21 @@ test("returning to the original role restores the saved tenant assignments", () 
   fireEvent.change(select, { target: { value: users[4].roleId } });
   expect(screen.getByRole("button", { name: "Remove Acme" })).toBeVisible();
 });
+
+test("an administrator cannot reset a protected account", () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<AuthenticationStory actor="admin" initialPath={`/users/${users[0].id}/reset-password`} />);
+  expect(screen.getByText("Your role cannot reset this account's password.")).toBeVisible();
+  expect(screen.queryByLabelText("New password")).toBeNull();
+});
+
+test("the reset journey shows the Console confirmation on the form", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<AuthenticationStory initialPath={`/users/${users[4].id}/reset-password`} />);
+  for (const label of ["New password", "Confirm password"]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "an example passphrase" } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Set password" }));
+  expect(await screen.findByText("Password updated. The user can sign in with the new password.")).toBeVisible();
+  expect(screen.getByLabelText("New password")).toHaveValue("");
+});

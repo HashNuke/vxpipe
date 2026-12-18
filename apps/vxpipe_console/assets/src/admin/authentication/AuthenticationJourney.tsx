@@ -208,24 +208,12 @@ export function AuthenticationJourney({
     else if (path.endsWith("/reset-password") && target && targetRole) {
       page = (
         <ResetPasswordPage
-          backHref={managementHref(`/users/${target.id}`)}
           key={target.id}
-          actorRole={currentRole}
-          targetRole={targetRole}
-          user={target}
-          onNavigate={navigate}
-          onReset={async () => {
-            if (!canManageUser(currentRole, targetRole))
-              return { error: "Your role cannot reset this account." };
-            const error = await result();
-            if (error) return { error };
-            if (target.id === currentUser.id) {
-              setActorId(null);
-              navigate("/auth/login");
-            } else navigate(`/users/${target.id}`);
-            setNotice("Password updated. Existing sessions were signed out.");
-            return {};
-          }}
+          canReset={canManageUser(currentRole, targetRole)}
+          email={target.email}
+          backHref={managementHref(`/users/${target.id}`)}
+          onBack={() => navigate(`/users/${target.id}`)}
+          onReset={async () => ({ error: await result() })}
         />
       );
     } else
