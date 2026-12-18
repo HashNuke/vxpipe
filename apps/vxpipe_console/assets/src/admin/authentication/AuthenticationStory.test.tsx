@@ -141,3 +141,37 @@ test("browser Back and Forward restore a standalone role directory and editor", 
   history.forward();
   expect(await screen.findByRole("heading", { name: "Tenant Manager" })).toBeVisible();
 });
+
+describe.each([AuthenticationStory, NavigationJourney])("%s authentication", Host => {
+  test("setup uses the production frame and a stable example URL", () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    render(<Host initialPath="/auth/setup" />);
+    expect(screen.getByRole("banner")).toHaveTextContent("Vxpipe");
+    expect(screen.getByLabelText("Installation URL")).toHaveValue("https://calls.example.test");
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    expect(screen.getByLabelText("Email")).toBeVisible();
+  });
+
+  test("login withholds credentials until setup status is ready", () => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    render(<Host initialPath="/auth/login" state="loading" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+    expect(screen.queryByLabelText("Password")).toBeNull();
+  });
+});
+
+test.each([AuthenticationStory, NavigationJourney])("login recovery opens the themed recovery example", Host => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<Host initialPath="/auth/login" theme="light" />);
+  const link = screen.getByRole("link", { name: "use local recovery" });
+  const url = new URL(link.getAttribute("href")!, location.href);
+  expect(url.searchParams.get("id")).toBe("vxpipe-console-authentication-sign-in--recovery");
+  expect(url.searchParams.get("args")).toBe("theme:light");
+});
+
+test.each([AuthenticationStory, NavigationJourney])("logout does not carry a directory loading state into login", Host => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<Host initialPath={Host === AuthenticationStory ? "/users" : "/tenants"} state="loading" />);
+  fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+  expect(screen.getByLabelText("Password")).toBeEnabled();
+});

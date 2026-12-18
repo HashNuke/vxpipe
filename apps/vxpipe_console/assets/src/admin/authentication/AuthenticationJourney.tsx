@@ -1,3 +1,4 @@
+import { authenticationFixture } from "./authenticationFixture";
 import { useEffect, useState, type ReactNode } from "react";
 import { NavigationDenied } from "../navigation/NavigationDenied";
 import { platformAllowsPath } from "../navigation/navigationContext";
@@ -6,7 +7,7 @@ import { AccessDenied } from "./AccessDenied";
 import { AccountPage } from "./AccountPage";
 import { ConnectedClientsView } from "./ConnectedClientsView";
 import { useConnectedClientsFixture, type ConnectionsScenario } from "./connectedClientsFixture";
-import { AuthPage } from "./AuthPage";
+import { AuthenticationView } from "./AuthenticationView";
 import { DiagnosticsSettingsFixture, type DiagnosticsScenario } from "./DiagnosticsSettingsFixture";
 import { FormMessage } from "./FormField";
 import { ResetPasswordPage } from "./ResetPasswordPage";
@@ -115,13 +116,13 @@ export function AuthenticationJourney({
   ) {
     const setup = path === "/auth/setup";
     const recover = path === "/auth/recover";
-    page = (
-      <AuthPage
-        key={setup ? "setup" : recover ? "recover" : "login"}
+    return (
+      <AuthenticationView
+        {...authenticationFixture(initialPath, state, theme)}
+        notice={notice}
+        initialPublicUrl={publicUrl}
         mode={setup ? "setup" : recover ? "recover" : "login"}
-        configureUrl
         completed={setup && users.length > 0}
-        unavailable={state === "unavailable"}
         onSubmit={async (email, password, _proof, url) => {
           const error = await result();
           if (error) return { error };

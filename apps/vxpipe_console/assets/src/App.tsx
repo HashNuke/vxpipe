@@ -89,7 +89,7 @@ import { AccessFrame } from "./admin/authentication/AccessFrame";
 import { ConnectedClientsPage } from "./admin/authentication/ConnectedClientsPage";
 import { AccessDenied } from "./admin/authentication/AccessDenied";
 import { AccountPage } from "./admin/authentication/AccountPage";
-import { AuthPage } from "./admin/authentication/AuthPage";
+import { AuthenticationView } from "./admin/authentication/AuthenticationView";
 import { AuthenticationApi, AuthenticationError, isForbidden, isSessionExpired } from "./admin/authentication/authenticationApi";
 import { ResetPasswordPage } from "./admin/authentication/ResetPasswordPage";
 import { RoleEditorPage } from "./admin/authentication/RoleEditorPage";
@@ -231,35 +231,25 @@ function AuthenticationRoute(props: AppProps & { mode: "setup" | "login" | "reco
   }, [api, navigate, props.mode]);
 
   return (
-    <AccessFrame>
-      {status === "loading" ? <main className="access-auth" role="status">Loading…</main> :
-        <>
-          {notice ? (
-            <div className="access-notice">
-              <FormMessage>{notice}</FormMessage>
-            </div>
-          ) : null}
-          <AuthPage
-          mode={props.mode}
-          configureUrl
-          completed={completed && props.mode === "setup"}
-          proofRequired={proofRequired}
-          unavailable={status === "unavailable"}
-          onSubmit={async (email, password, proof, publicUrl) => {
-            try {
-              if (props.mode === "setup") await api.setup(email, password, password, proof, publicUrl);
-              else if (props.mode === "recover") await api.recover(proof ?? "", email, password, password);
-              else await api.login(email, password);
-              // Session renewal replaces CSRF state; load a fresh document before writes.
-              (props.onAuthenticated ?? (() => window.location.assign("/")))();
-              return {};
-            } catch (error) {
-              return { error: error instanceof Error ? error.message : "Unable to sign in." };
-            }
-          }}
-          />
-        </>}
-    </AccessFrame>
+    <AuthenticationView
+      status={status}
+      notice={notice}
+      mode={props.mode}
+      completed={completed && props.mode === "setup"}
+      proofRequired={proofRequired}
+      onSubmit={async (email, password, proof, publicUrl) => {
+        try {
+          if (props.mode === "setup") await api.setup(email, password, password, proof, publicUrl);
+          else if (props.mode === "recover") await api.recover(proof ?? "", email, password, password);
+          else await api.login(email, password);
+          // Session renewal replaces CSRF state; load a fresh document before writes.
+          (props.onAuthenticated ?? (() => window.location.assign("/")))();
+          return {};
+        } catch (error) {
+          return { error: error instanceof Error ? error.message : "Unable to sign in." };
+        }
+      }}
+    />
   );
 }
 

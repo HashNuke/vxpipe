@@ -13,6 +13,8 @@ export function AuthPage({
   completed = false,
   proofRequired = false,
   configureUrl = false,
+  initialPublicUrl,
+  recoveryHref = "/auth/recover",
 }: {
   mode: "setup" | "login" | "recover";
   onSubmit: (email: string, password: string, proof?: string, publicUrl?: string) => Promise<SaveResult>;
@@ -21,6 +23,8 @@ export function AuthPage({
   proofRequired?: boolean;
   /** URL step for first-run setup; other authentication modes ignore this option. */
   configureUrl?: boolean;
+  initialPublicUrl?: string;
+  recoveryHref?: string;
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,7 +33,7 @@ export function AuthPage({
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const [step, setStep] = useState<"url" | "account">("url");
-  const [publicUrl, setPublicUrl] = useState(() => typeof window === "undefined" ? "" : window.location.origin);
+  const [publicUrl, setPublicUrl] = useState(() => initialPublicUrl ?? (typeof window === "undefined" ? "" : window.location.origin));
   const heading = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
   useEffect(() => {
@@ -170,7 +174,7 @@ export function AuthPage({
       {!recover && (!wizard || step === "account") ? <p className="access-footnote">
         {setup
           ? "Your email is your sign-in name. No verification email will be sent."
-          : <>Forgot your password? Contact an administrator to set a new one. If no Superadmin can sign in, <a href="/auth/recover">use local recovery</a>.</>}
+          : <>Forgot your password? Contact an administrator to set a new one. If no Superadmin can sign in, <a href={recoveryHref}>use local recovery</a>.</>}
       </p> : null}
     </main>
   );
