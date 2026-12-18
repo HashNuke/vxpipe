@@ -151,3 +151,14 @@ test.each(["populated", "paginated", "journey"] as const)("the %s detail and flo
   expect(screen.getAllByRole("link", { name: /Open call/ }).some(link =>
     new URL(link.getAttribute("href")!, location.href).hash === hash)).toBe(true);
 });
+
+test.each(["?page=10", "?flow_id=delivery-rescheduling&page=10"])(
+  "a direct calls link preserves the tenant and filter for %s", query => {
+    window.history.replaceState({}, "", `#/admin/tenants/library/calls${query}`);
+    render(<CallsPageStory scenario="populated" theme="light" />);
+    expect(screen.getByRole("combobox", { name: "Switch tenant" })).toHaveTextContent("City Library");
+    expect(screen.getByRole("combobox", { name: "Flow" })).toHaveTextContent(
+      query.includes("flow_id") ? "Delivery rescheduling" : "All flows",
+    );
+  },
+);
