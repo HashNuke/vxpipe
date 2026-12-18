@@ -77,3 +77,12 @@ test("Escape cancels before confirmation and pending revocation submits once", a
   expect(screen.getByRole("status")).toHaveFocus();
   expect(screen.getByText("No connected clients.")).toBeVisible();
 });
+
+test("the connections region is busy only while the list loads", async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ connections: [] }));
+  render(<ConnectedClients api={new AuthenticationApi("csrf", fetch)} />);
+  const region = screen.getByRole("region", { name: "Connected clients" });
+  expect(region).toHaveAttribute("aria-busy", "true");
+  expect(await screen.findByText("No connected clients.")).toBeVisible();
+  expect(region).not.toHaveAttribute("aria-busy", "true");
+});

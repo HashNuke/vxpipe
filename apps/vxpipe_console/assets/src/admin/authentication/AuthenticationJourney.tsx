@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AccessFrame } from "./AccessFrame";
 import { AccountPage } from "./AccountPage";
-import { ConnectedClientsPage } from "./ConnectedClientsPage";
-import { connectedClientsFixture, type ConnectionsScenario } from "./connectedClientsFixture";
+import { ConnectedClientsView } from "./ConnectedClientsView";
+import { useConnectedClientsFixture, type ConnectionsScenario } from "./connectedClientsFixture";
 import { AuthPage } from "./AuthPage";
 import { DiagnosticsSettingsFixture, type DiagnosticsScenario } from "./DiagnosticsSettingsFixture";
 import { FormMessage } from "./FormField";
@@ -41,7 +41,7 @@ export function AuthenticationJourney({
   renderFrame?: (children: ReactNode, path: string, session: { user?: User; role?: Role; navigate: (path: string) => void; logout: () => void }) => ReactNode;
 }) {
   const [roles, setRoles] = useState<Role[]>(structuredClone(seedRoles));
-  const [connectionsApi] = useState(() => connectedClientsFixture(connectionsScenario));
+  const connections = useConnectedClientsFixture(connectionsScenario);
   const [users, setUsers] = useState<User[]>(
     initialPath === "/auth/setup" ? [] : structuredClone(seedUsers),
   );
@@ -143,7 +143,7 @@ export function AuthenticationJourney({
     page = <DiagnosticsSettingsFixture behavior={saveBehavior} state={state}
       scenario={diagnosticsScenario} roleKind={currentRole.kind} initialPublicUrl={publicUrl} />;
   } else if (path === "/account/connections") {
-    page = <ConnectedClientsPage api={connectionsApi} />;
+    page = <ConnectedClientsView {...connections} headingLevel={1} />;
   } else if (path === "/account") {
     page = (
       <AccountPage
