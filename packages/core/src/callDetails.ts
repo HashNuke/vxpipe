@@ -99,6 +99,8 @@ export interface CallDetailsSnapshot {
   timeline: readonly CallDetailsTimelineEntity[];
   variables: Available<VariableSnapshot>;
   guardrails?: readonly RevisionedEntity<GuardrailEvaluation>[];
+  audioQualityUnavailable?: boolean;
+  audioQuality?: import("./audioQuality.js").CallAudioQuality;
   metrics: readonly MetricObservation[];
   metricsAvailability: Availability;
   completeness: CallDetailsCompleteness;

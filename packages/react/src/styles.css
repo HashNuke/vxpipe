@@ -2196,3 +2196,42 @@ button.vx-tool-summary:hover {
   .vx-decisions-link, .vx-decisions-check summary { min-height: 44px; }
   .vx-decisions-details { padding: 12px; }
 }
+
+.vx-tab-list > button { white-space: nowrap; }
+.vx-audio-quality {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(16px, 3vw, 28px);
+  font-size: 14px;
+}
+.vx-audio-quality table, .vx-audio-quality p { max-width: 34rem; }
+.vx-audio-quality table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.vx-audio-quality caption {
+  font-size: 17px;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding-bottom: 16px;
+}
+.vx-audio-quality small, .vx-audio-quality p {
+  display: block;
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--vx-muted);
+}
+.vx-audio-quality :is(th, td) {
+  text-align: right;
+  font-weight: 400;
+  padding: 16px 4px;
+  border-bottom: 1px solid var(--vx-line);
+}
+.vx-audio-quality th:first-child { text-align: left; }
+.vx-audio-quality thead th { color: var(--vx-muted); font-size: 13px; }

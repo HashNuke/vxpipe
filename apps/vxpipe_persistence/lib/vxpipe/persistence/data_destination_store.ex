@@ -4,6 +4,7 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
   destination. Key rotation preserves a pin, while disable permanently revokes it.
   """
   import Ecto.Query
+  alias Vxpipe.Persistence.DataDestinationRetirement
   alias Vxpipe.Calls.PublicId
   alias Vxpipe.Persistence.TenantWebhookKeys
   alias Vxpipe.Persistence.Schema.{DataDestination, Tenant, TenantWebhookKey}
@@ -70,6 +71,7 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
       join: k in TenantWebhookKey,
       on: k.tenant_id == d.tenant_id,
       where: d.id == ^id,
+      where: ^DataDestinationRetirement.available(),
       select: {struct(d, [:id, :url, :revision]), k}
     )
   end
@@ -107,6 +109,7 @@ defmodule Vxpipe.Persistence.DataDestinationStore do
   defp owned(tenant),
     do:
       from(d in DataDestination,
+        as: :destination,
         join: t in Tenant,
         on: t.id == d.tenant_id,
         where: t.key == ^tenant

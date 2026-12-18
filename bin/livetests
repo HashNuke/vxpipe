@@ -15,6 +15,7 @@ usage() {
 Usage: bin/livetests <command> [arguments]
 
 Commands:
+  probe-speech              Run the private ElevenLabs call probe worker.
   run [mix test arguments]  Run live provider tests. Without arguments, run
                             every live_providers test in the integration lanes.
                             Telephony selections start this machine's public
@@ -689,6 +690,21 @@ esac
 case "$command" in
   release) release_owner ;;
   run) run_tests "$@" ;;
+  probe-speech)
+    [[ $# == 0 ]] || die "usage: bin/livetests probe-speech"
+    claim_owner
+    worker="$repo_root/scripts/diagnostics/call_probe/.venv/bin/python"
+    [[ -x "$worker" ]] || die "Run uv sync --locked in scripts/diagnostics/call_probe first"
+    load_credentials
+    [[ -n "${ELEVENLABS_API_KEY:-}" ]] || die "ElevenLabs unavailable"
+    # Never place the provider credential in argv or forward unrelated variables.
+    exec /usr/bin/python3 -I -c '
+import os, sys
+worker = sys.argv[1]
+os.execve(worker, [worker, "-I", "-m", "call_probe.worker"],
+          {"PATH": os.defpath, "ELEVENLABS_API_KEY": os.environ["ELEVENLABS_API_KEY"]})
+' "$worker"
+    ;;
   decisions)
     [[ $# == 3 ]] || die "usage: bin/livetests decisions PROVIDER TENANT CONNECTION"
     case "$1" in openai|google|jev) ;; *) die "unknown Decisions provider (use openai, google or jev)" ;; esac

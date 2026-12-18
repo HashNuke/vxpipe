@@ -371,3 +371,70 @@ test("distinguishes dotted keys from nested fields on both sides of the link", (
   expect(document.activeElement).toHaveTextContent("customer.“tier.name”");
   expect(document.activeElement).toHaveTextContent("customer.tier.name");
 });
+
+const quality = {
+  callId: "remote-call-001",
+  legs: [{
+    id: "leg-a", label: "Library · SIP",
+    inbound: { packetLossPercent: 0, peakJitterMs: 24, underruns: 2, missingAudioMs: 60 },
+    outbound: { packetLossPercent: 0.1, peakJitterMs: 9 },
+  }],
+};
+
+test("Audio Quality respects the host default and Conversation filters", async () => {
+  render(<CallConsole inspectConversation audioQuality={quality}
+    initialHistoryFilters={{ audioQuality: "Hide" }}
+    controller={{ details: createCallDetailsStore(mockEndpointResponse()) }} />);
+  const tab = () => screen.queryByRole("button", { name: "Audio Quality" });
+  expect(tab()).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+  const toggle = screen.getByRole("combobox", { name: "Audio Quality" });
+  expect(toggle).toHaveTextContent("Hide");
+  fireEvent.keyDown(toggle, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("option", { name: "Show" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+  fireEvent.click(tab()!);
+  expect(screen.getByText("0%")).toBeVisible();
+  expect(screen.getByText("24 ms")).toBeVisible();
+  expect(screen.getAllByText("—")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Conversation" }));
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+  fireEvent.click(screen.getByText("Reset to defaults"));
+  fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+  expect(tab()).toBeNull();
+});
+
+test("Audio Quality falls back to Conversation for missing, empty or stale data", () => {
+  const props = {inspectConversation: true, controller:{ details:createCallDetailsStore(mockEndpointResponse()) },
+    initialTab: "audioQuality" as const};
+  const {rerender} = render(<CallConsole {...props} audioQuality={quality} />);
+  expect(screen.getByText("Packet loss")).toBeVisible();
+  for (const data of [{...quality,callId:"different"}, {...quality,legs:[]}, undefined]) {
+    rerender(<CallConsole {...props} audioQuality={data} />);
+    expect(screen.queryByText("Packet loss")).toBeNull();
+    expect(screen.queryByText("Audio Quality")).toBeNull();
+    expect(screen.getByRole("button", {name:"Conversation"})).toHaveAttribute("aria-current","page");
+  }
+  fireEvent.click(screen.getByRole("button", {name:"Filters"}));
+  expect(screen.queryByRole("combobox",{name:"Audio Quality"})).toBeNull();
+});
+
+test("inspection shows coverage and source alongside measured loss and partial remote reports", () => {
+  const snapshot = mockEndpointResponse();
+  snapshot.audioQuality = {callId: snapshot.call.id, legs: [{
+    id: "stream", label:"Caller · SIP", codec:"PCMU",
+    inbound: { observation:"Local", coverageMs:1200, missing:1, expected:60, packetLossPercent:1.67, jitterMs:2 },
+    outbound: { observation:"Remote", stale:true, partial:true },
+  }]};
+  render(<CallConsole initialTab="audioQuality" controller={{ details:createCallDetailsStore(snapshot) }} />);
+  expect(screen.getByText("1 of 60")).toBeVisible();
+  expect(screen.getByText("1.67%")).toBeVisible();
+  expect(screen.getByText("1.2 s")).toBeVisible();
+  expect(screen.getByText(/Remote · Stale · Partial/)).toBeVisible();
+});
+
+test("failed measurement reads keep conversation available without suggesting zero loss", () => {
+  render(<CallConsole controller={{details:createCallDetailsStore({...mockEndpointResponse(),audioQualityUnavailable:true})}}/>);
+  expect(screen.getByText("Audio quality measurements could not be loaded.")).toBeVisible();
+  expect(screen.queryByRole("button",{name:"Audio Quality"})).toBeNull();
+});

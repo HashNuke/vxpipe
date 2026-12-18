@@ -16,6 +16,11 @@ defmodule Vxpipe.CallEngine.Speech.STSProvider do
   ends generation; only the consumer can settle local playout and release the
   output slot. Audio/text input admission never authorizes output on its own.
 
+  Providers declaring `output_on_hold: :drain` receive
+  `{:vxpipe_speech_output_drain, turn_ref}` on reversible hold. Retain the
+  current wire owner until its model boundary, discard its remaining media
+  and complete outstanding credit normally. Ignore a stale turn reference.
+
   Successful consumer settlement sends the producer
   `{:vxpipe_speech_output_settled, channel, turn_ref, output_ref, played_ms}`
   exactly once for that output. This is the engine's local playback fence,

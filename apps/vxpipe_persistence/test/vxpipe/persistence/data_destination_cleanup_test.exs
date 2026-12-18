@@ -1,76 +1,52 @@
 defmodule Vxpipe.Persistence.DataDestinationCleanupTest do
-  use Vxpipe.Persistence.DataCase, async: false
-  alias Vxpipe.Persistence.{DataDestinationCleanup, DataDestinationStore}
-  alias Vxpipe.Persistence.Schema.{Flow, FlowRevision}
+  use Vxpipe.Persistence.DataCase, async: true
+  alias Vxpipe.Persistence.{DataDestinationCleanup, DataDestinationStore, DataRequestStore}
+  alias Vxpipe.Persistence.Schema.DataDestination
   alias Vxpipe.Persistence.Test.DataRequestRegistration, as: Registration
 
-  test "retirement respects latest drafts, publications and calls across flows within a tenant" do
-    tenant = Registration.tenant("Library")
-    %{call: call, pin: pin, ctx: ctx} = Registration.create(tenant)
-    other = Registration.tenant("Other")
-    Registration.destination(ctx, other.key)
+  setup do
+    registration = Registration.create(Registration.tenant("Library"))
+    Map.put(registration, :row, Repo.get!(DataDestination, registration.pin.id))
+  end
+
+  test "only marked registrations retire at ten minutes even with a running call", %{
+    pin: pin,
+    ctx: ctx,
+    row: row
+  } do
+    now = DateTime.utc_now(:microsecond)
+    assert :ok = DataDestinationCleanup.sweep(Repo, DateTime.add(now, 2, :hour))
+    assert [^pin] = DataDestinationStore.list(ctx, pin.tenant)
+    mark(row, now)
+    assert :ok = DataDestinationCleanup.sweep(Repo, DateTime.add(now, 599))
+    assert [^pin] = DataDestinationStore.list(ctx, pin.tenant)
+    assert :ok = DataDestinationCleanup.sweep(Repo, DateTime.add(now, 600))
+    assert [] = DataDestinationStore.list(ctx, pin.tenant)
     assert :ok = DataDestinationCleanup.perform(%{})
-    assert [_] = DataDestinationStore.list(ctx, other.key)
-    old = Repo.get!(FlowRevision, call.flow_revision_id)
-    source = source(pin.url)
-    update(old, source: source)
-    flow = update(Repo.get!(Flow, old.flow_id), published_revision_id: old.id)
-    next = revision(old, flow.id, 2, %{})
-    sweep()
-    assert [] = DataDestinationStore.list(ctx, other.key)
-    assert [^pin] = DataDestinationStore.list(ctx, tenant.key)
-    update(flow, published_revision_id: next.id)
-    # Only the ongoing call still needs the old source.
-    sweep()
-    assert [^pin] = DataDestinationStore.list(ctx, tenant.key)
-    # After the call ends a second flow can still own the same URL.
-    shared = Repo.insert!(%Flow{tenant_id: tenant.id})
-    revision(old, shared.id, 1, source)
-    Repo.delete!(call)
-    sweep()
-    assert [^pin] = DataDestinationStore.list(ctx, tenant.key)
-    revision(old, shared.id, 2, %{})
-    sweep()
-    assert [] = DataDestinationStore.list(ctx, tenant.key)
+    assert Registration.destination(ctx, pin.tenant).id != pin.id
   end
 
-  test "an older publication alone retains a removed draft URL" do
-    tenant = Registration.tenant("Library")
-    %{call: call, pin: pin, ctx: ctx} = Registration.create(tenant)
-    old = Repo.get!(FlowRevision, call.flow_revision_id)
-    Repo.delete!(call)
-    update(old, source: source(pin.url))
-    flow = update(Repo.get!(Flow, old.flow_id), published_revision_id: old.id)
-    next = revision(old, flow.id, 2, %{})
-    sweep()
-    assert [^pin] = DataDestinationStore.list(ctx, tenant.key)
-    update(flow, published_revision_id: next.id)
-    sweep()
-    assert [] = DataDestinationStore.list(ctx, tenant.key)
+  test "pinned calls stop signing and accepting callbacks at expiry even between sweeps", %{
+    pin: pin,
+    request: request,
+    ctx: ctx,
+    row: row
+  } do
+    now = DateTime.utc_now(:microsecond)
+
+    sign = fn ->
+      DataDestinationStore.sign_delivery(ctx, pin, request.id, "{}", DateTime.to_unix(now))
+    end
+
+    mark(row, DateTime.add(now, -540))
+    assert {:ok, _} = DataRequestStore.register(Repo, pin, request)
+    assert {:ok, _} = sign.()
+    assert {:ok, _} = DataRequestStore.fetch(Repo, request.token_digest, request.id)
+    mark(row, DateTime.add(now, -600))
+    assert {:error, :not_found} = sign.()
+    assert {:error, :not_found} = DataRequestStore.register(Repo, pin, request)
+    assert {:error, :not_found} = DataRequestStore.fetch(Repo, request.token_digest, request.id)
   end
 
-  defp source(url) do
-    binding = %{"tool" => "data_request", "settings" => %{"url" => url}}
-    %{"participants" => %{"a" => %{"tools" => %{"data_request" => binding}}}}
-  end
-
-  defp sweep,
-    do:
-      assert(
-        :ok == DataDestinationCleanup.sweep(Repo, DateTime.add(DateTime.utc_now(), 2, :hour))
-      )
-
-  defp update(row, attrs), do: Repo.update!(Ecto.Changeset.change(row, attrs))
-
-  defp revision(old, flow, number, source) do
-    Repo.insert!(%FlowRevision{
-      flow_id: flow,
-      revision: number,
-      schema_version: old.schema_version,
-      source: source,
-      source_digest: old.source_digest,
-      compiled_metadata: %{},
-      validation_errors: []
-    })
-  end
+  defp mark(row, time), do: Repo.update!(Ecto.Changeset.change(row, retired_at: time))
 end

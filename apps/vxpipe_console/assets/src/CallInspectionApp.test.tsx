@@ -1,5 +1,5 @@
 import { latencyResponseFixture } from "./test/latencyResponseFixture";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type {
   CallConsoleController,
@@ -160,4 +160,32 @@ test("refreshes a visible running call and stops polling once the stored call en
   } finally {
     vi.useRealTimers();
   }
+});
+
+test.each([true, false])("terminal inspection reconciles late quality with a bounded retry (final %s)", async final => {
+  vi.useFakeTimers();
+  try {
+    let count = 0;
+    const loader = {refresh: vi.fn(async () => ({
+      ...snapshot("ended"), audioQuality: {callId:"call-1", legs:[
+        {id:"a", label:"Caller", inbound:{final: ++count > 1 && final}},
+      ]},
+    }))};
+    await act(async () => { render(<CallInspectionApp tenantKey="tenant-1" callId="call-1" loader={loader} />); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(loader.refresh).toHaveBeenCalledTimes(final ? 2 : 4);
+  } finally { vi.useRealTimers(); }
+});
+
+test("checks for delayed first quality samples only on recently ended calls", async () => {
+  vi.useFakeTimers();
+  try {
+    const ended = snapshot("ended");
+    const loader = {refresh: vi.fn(async () => ({
+      ...ended, call:{...ended.call, endedAt:new Date().toISOString()},
+    }))};
+    await act(async () => { render(<CallInspectionApp tenantKey="tenant-1" callId="call-1" loader={loader} />); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(loader.refresh).toHaveBeenCalledTimes(4);
+  } finally { vi.useRealTimers(); }
 });

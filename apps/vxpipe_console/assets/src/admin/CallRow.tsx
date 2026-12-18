@@ -34,7 +34,7 @@ const directionColor: Record<CallDirection, string> = {
 function phoneLabel(call: CallDirectoryItem): string {
   if (call.phoneNumber) return call.phoneNumber;
   if (call.direction === "web") return "Web call";
-  return "Unknown number";
+  return call.localAccountName ? "Withheld" : "Unknown number";
 }
 
 export function CallRow({
@@ -54,11 +54,20 @@ export function CallRow({
   const direction = directionLabel[call.direction] ?? "Call";
   const tooltip = formatTenantCallTooltip(call.createdAt, timezone);
 
+  const local = call.localAccountName && (call.direction === "incoming" || call.direction === "outgoing")
+    ? (call.direction === "incoming" ? "To " : "From ") + call.localAccountName + (call.localExtension ? " · " + call.localExtension : "")
+    : null;
   const content = (
     <>
       <span className="flex min-w-0 self-start items-center gap-2 font-mono text-sm font-semibold" title={direction}>
         <DirectionIcon aria-label={direction} role="img" className={`size-4 shrink-0 ${directionColor[call.direction]}`} />
-        <span className="truncate">{label}</span>
+        <span className="min-w-0">
+          <span className="block truncate">{label}</span>
+          {local &&
+            <span className="mt-1 block truncate font-sans text-xs font-normal text-[var(--admin-muted)]" title={call.localAccountName}>
+              {local}
+            </span>}
+        </span>
       </span>
       <span className="col-start-3 flex self-start">
         <CallStateBadge state={call.state} />
@@ -87,7 +96,7 @@ export function CallRow({
     <li className={`group grid min-w-0 grid-cols-[minmax(165px,0.75fr)_minmax(250px,1.25fr)_104px_210px_16px] items-center gap-x-4 px-4 ${linkDetails ? "hover:bg-[var(--admin-soft)]" : ""}`}>
       {linkDetails ? (
         <a
-          aria-label={`Open call ${call.id}, ${direction}${label === direction ? "" : `, ${label}`} (opens in a new tab)`}
+          aria-label={`Open call ${call.id}, ${direction}${label === direction ? "" : `, ${label}`}${local ? ", " + local : ""} (opens in a new tab)`}
           className={rowClass}
           href={href ?? `/admin/tenants/${encodeURIComponent(tenant.key)}/calls/${encodeURIComponent(call.id)}`}
           rel="noopener noreferrer"

@@ -13,7 +13,13 @@ defmodule Vxpipe.Calls.CallDirectorySummary do
     :terminal_reason,
     :archive_state
   ]
-  defstruct @enforce_keys ++ [direction: :unknown, phone_number: nil]
+  defstruct @enforce_keys ++
+              [
+                direction: :unknown,
+                phone_number: nil,
+                local_account_name: nil,
+                local_extension: nil
+              ]
 
   @type direction :: :incoming | :outgoing | :web | :unknown
 
@@ -29,6 +35,8 @@ defmodule Vxpipe.Calls.CallDirectorySummary do
           terminal_reason: atom() | nil,
           archive_state: :complete | :incomplete | :unconfirmed,
           direction: direction(),
-          phone_number: String.t() | nil
+          phone_number: String.t() | nil,
+          local_account_name: String.t() | nil,
+          local_extension: String.t() | nil
         }
 end

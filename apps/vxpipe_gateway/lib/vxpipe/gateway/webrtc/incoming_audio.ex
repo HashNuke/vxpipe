@@ -47,6 +47,7 @@ defmodule Vxpipe.Gateway.WebRTC.IncomingAudio do
                  Keyword.fetch!(options, :received_at)
                ) do
           frame = %{frame | source_epoch: Keyword.get(options, :source_epoch)}
+          _ = Vxpipe.CallEngine.Diagnostics.ProbeCapture.offer(:caller_rtp, frame)
           deliver(frame, options)
         else
           error -> {error, input}
@@ -114,7 +115,12 @@ defmodule Vxpipe.Gateway.WebRTC.IncomingAudio do
 
     results = [
       sts_result,
-      deliver_speech_audio(attachment, frame, Keyword.get(options, :speech_input)),
+      deliver_speech_audio(
+        attachment,
+        frame,
+        Keyword.get(options, :speech_input),
+        STSInput.capture_recognition_normalization?(sts_result)
+      ),
       RoomAudioIngress.push(Keyword.get(options, :room_audio_ingress), frame)
     ]
 
@@ -129,11 +135,11 @@ defmodule Vxpipe.Gateway.WebRTC.IncomingAudio do
     {result, input}
   end
 
-  defp deliver_speech_audio(%ConnectionAttachment{media_ingress: nil}, _frame, _input),
+  defp deliver_speech_audio(%ConnectionAttachment{media_ingress: nil}, _frame, _input, _observe?),
     do: :disabled
 
-  defp deliver_speech_audio(%ConnectionAttachment{} = attachment, frame, input) do
-    with {:ok, speech_frame} <- SpeechInput.frame(frame, input),
+  defp deliver_speech_audio(%ConnectionAttachment{} = attachment, frame, input, observe?) do
+    with {:ok, speech_frame} <- SpeechInput.frame(frame, input, observe?),
          do: CallEngine.push_audio(attachment, speech_frame)
   end
 

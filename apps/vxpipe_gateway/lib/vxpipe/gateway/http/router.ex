@@ -92,6 +92,13 @@ defmodule Vxpipe.Gateway.HTTP.Router do
     do: Vxpipe.Gateway.HTTP.TenantDirectory.show(conn, options.tenant_directory, tenant)
 
   def call(
+        %Plug.Conn{path_info: ["api", "tenants", tenant, "sip-accounts" | segments]} = conn,
+        options
+      ) do
+    Vxpipe.Gateway.HTTP.SIPAccounts.route(conn, options.account_management, tenant, segments)
+  end
+
+  def call(
         %Plug.Conn{path_info: ["api", "tenants", tenant, "providers" | segments]} = conn,
         options
       ) do
@@ -173,6 +180,24 @@ defmodule Vxpipe.Gateway.HTTP.Router do
         options
       ),
       do: Vxpipe.Gateway.HTTP.VariablePatches.request(conn, options.variable_patches, tenant, id)
+
+  def call(
+        %Plug.Conn{
+          method: "GET",
+          path_info: ["api", "tenants", tenant, "calls", id, "diagnostics"]
+        } = conn,
+        options
+      ),
+      do: Vxpipe.Gateway.HTTP.Probes.route(conn, options.call_admission, tenant, id, :read)
+
+  def call(
+        %Plug.Conn{
+          method: "POST",
+          path_info: ["api", "tenants", tenant, "calls", id, "diagnostics", "renew"]
+        } = conn,
+        options
+      ),
+      do: Vxpipe.Gateway.HTTP.Probes.route(conn, options.call_admission, tenant, id, :renew)
 
   def call(
         %Plug.Conn{method: "POST", path_info: ["api", "tenants", tenant, "calls", id, "hangup"]} =

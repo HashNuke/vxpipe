@@ -108,7 +108,11 @@ defmodule Vxpipe.Calls.FlowCallerIds do
     end)
   end
 
-  defp choice(nil, _, _, _), do: :caller_id_required
+  defp choice(nil, service, _, snapshots) do
+    if Map.fetch!(snapshots, service).service.provider == "asterisk",
+      do: nil,
+      else: :caller_id_required
+  end
 
   defp choice(%{type: :number, number: number}, _, _, _) do
     if Regex.match?(~r/\A\+[1-9][0-9]{1,14}\z/, number),

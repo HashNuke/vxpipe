@@ -1,3 +1,4 @@
+import { effectiveParticipantName } from "./participant-names";
 import { useState } from "react";
 import { useKeepInspectorMounted } from "./inspector-viewport";
 import type { InspectorProps } from "./inspectorTypes";
@@ -137,7 +138,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
       {choices.map(value => <label key={value} className="flex items-center gap-2 wrap-anywhere">
         <input type="checkbox" checked={draft.transfers.includes(value)} onChange={event => setDraft({ ...draft,
           transfers: event.target.checked ? [...draft.transfers, value] : draft.transfers.filter(item => item !== value),
-        })} />{value}{!destinations.includes(value) && " (unavailable)"}
+        })} />{effectiveParticipantName(document.source, value)}{!destinations.includes(value) && " (unavailable)"}
       </label>)}
       {stale && <p role="alert" className="text-destructive">Clear unavailable transfer destinations.</p>}
     </fieldset>}

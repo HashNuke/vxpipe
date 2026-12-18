@@ -1,0 +1,131 @@
+"""Private ElevenLabs worker. Stdout is exclusively a bounded local protocol."""
+
+import asyncio
+import base64
+import json
+import os
+import sys
+
+import numpy as np
+from elevenlabs.client import AsyncElevenLabs
+from elevenlabs.realtime import AudioFormat, CommitStrategy, RealtimeEvents
+
+from .analysis import Audio
+
+
+class Provider:
+    def __init__(self, client, emit):
+        self.client = client
+        self.emit = emit
+        self.closed = False
+
+    async def start(self, voice):
+        self.voice = voice
+        self.realtime = await self.client.speech_to_text.realtime.connect(
+            {
+                "model_id": "scribe_v2_realtime",
+                "audio_format": AudioFormat.PCM_16000,
+                "sample_rate": 16000,
+                "commit_strategy": CommitStrategy.VAD,
+            }
+        )
+        for event, name in [
+            (RealtimeEvents.PARTIAL_TRANSCRIPT, "listener_partial"),
+            (RealtimeEvents.COMMITTED_TRANSCRIPT, "listener_final"),
+        ]:
+            self.realtime.on(
+                event,
+                lambda value, label=name: self.emit(
+                    label, str(value.get("text", ""))[:2000]
+                ),
+            )
+
+        def failed(*args):
+            if not self.closed:
+                self.emit("provider_error", None)
+
+        self.realtime.on(RealtimeEvents.ERROR, failed)
+        self.realtime.on(RealtimeEvents.CLOSE, failed)
+
+    async def listen(self, pcm):
+        if len(pcm) != 640:
+            raise ValueError()
+        await self.realtime.send(
+            {"audio_base_64": base64.b64encode(pcm).decode(), "sample_rate": 16000}
+        )
+
+    async def synthesize(self, text):
+        if not 0 < len(text) <= 300:
+            raise ValueError()
+        pcm = bytearray()
+        async for chunk in self.client.text_to_speech.stream(
+            text=text,
+            voice_id=self.voice,
+            model_id="eleven_flash_v2_5",
+            output_format="pcm_24000",
+        ):
+            pcm.extend(chunk)
+            if len(pcm) > 480000:
+                raise ValueError()
+        if not pcm:
+            raise ValueError()
+        audio = Audio(np.frombuffer(pcm, dtype="<i2"), 24000)
+        return (await asyncio.to_thread(audio.resample, 48000)).astype("<i2").tobytes()
+
+    async def close(self):
+        self.closed = True
+        await self.realtime.close()
+
+
+async def main():
+    output = sys.stdout
+    sys.stdout = sys.stderr
+
+    def emit(kind, payload):
+        print(json.dumps([kind, payload]), file=output, flush=True)
+
+    provider = Provider(
+        AsyncElevenLabs(api_key=os.environ.pop("ELEVENLABS_API_KEY")), emit
+    )
+    reader = asyncio.StreamReader(limit=4096)
+    await asyncio.get_running_loop().connect_read_pipe(
+        lambda: asyncio.StreamReaderProtocol(reader), sys.stdin.buffer
+    )
+    kind, voice = json.loads(await reader.readline())
+    if kind != "start":
+        raise ValueError()
+    await provider.start(voice)
+    emit("ready", None)
+
+    async def say(text):
+        pcm = await provider.synthesize(text)
+        emit("audio", base64.b64encode(pcm).decode())
+
+    try:
+        async with asyncio.TaskGroup() as jobs:
+            synthesis = None
+            budget = 4000
+            while line := await reader.readline():
+                kind, value = json.loads(line)
+                if kind == "listen":
+                    await provider.listen(base64.b64decode(value, validate=True))
+                elif (
+                    kind == "say"
+                    and (synthesis is None or synthesis.done())
+                    and len(value) <= budget
+                ):
+                    budget -= len(value)
+                    synthesis = jobs.create_task(say(value))
+                else:
+                    raise ValueError()
+            if synthesis:
+                synthesis.cancel()
+    finally:
+        await provider.close()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(asyncio.wait_for(main(), 185))
+    except Exception:  # noqa: BLE001 - suppress sensitive worker and transport details
+        raise SystemExit(1) from None

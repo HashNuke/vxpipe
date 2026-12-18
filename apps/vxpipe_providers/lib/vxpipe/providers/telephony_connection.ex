@@ -8,9 +8,18 @@ defmodule Vxpipe.Providers.TelephonyConnection do
   }
   @additional Application.compile_env(:vxpipe_providers, :additional_telephony_connections, %{})
 
-  def stored("telnyx", type, features), do: stored_type(:telnyx, type, features)
-  def stored("twilio", type, features), do: stored_type(:twilio, type, features)
-  def stored(_, _, _), do: {:error, :unsupported_telephony_connection}
+  def stored(provider, type, features) do
+    case connection_key(provider, type) do
+      {:ok, carrier, selected} -> stored_type(carrier, selected, features)
+      error -> error
+    end
+  end
+
+  @doc false
+  def connection_key("asterisk", "sip"), do: {:ok, :asterisk, "sip"}
+  def connection_key("telnyx", type), do: {:ok, :telnyx, type}
+  def connection_key("twilio", type), do: {:ok, :twilio, type}
+  def connection_key(_, _), do: {:error, :unsupported_telephony_connection}
 
   defp stored_type(provider, nil, features), do: resolve(provider, :default, features)
 
@@ -32,6 +41,15 @@ defmodule Vxpipe.Providers.TelephonyConnection do
     default = Map.fetch!(@defaults, provider)
     type = if type == :default, do: default, else: type
 
+    select(provider, type, default, required)
+  end
+
+  def resolve(:asterisk, :sip, required) when is_list(required),
+    do: select(:asterisk, :sip, nil, required)
+
+  def resolve(_, _, _), do: {:error, :unsupported_telephony_connection}
+
+  defp select(provider, type, default, required) do
     with {:ok, {profile, transport, features}} <- lookup(provider, type, default),
          true <- Enum.all?(required, &(&1 in features)) do
       {:ok, %{type: type, profile: profile, transport: transport, capabilities: features}}
@@ -39,8 +57,6 @@ defmodule Vxpipe.Providers.TelephonyConnection do
       _ -> {:error, :unsupported_telephony_connection}
     end
   end
-
-  def resolve(_, _, _), do: {:error, :unsupported_telephony_connection}
 
   defp lookup(provider, default, default) do
     with {:ok, profile} <-

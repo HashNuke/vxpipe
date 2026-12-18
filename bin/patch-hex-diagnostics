@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fix compiler diagnostics in the locked Qex and Unifex releases."""
+"""Prepare reviewed compatibility fixes for locked Hex releases."""
 from hashlib import sha256
 from pathlib import Path
 import sys
@@ -10,20 +10,103 @@ PATCHES = [
         "qex/lib/qex.ex",
         "d38d1a59a9d89c10d6945a0ce95b211bed0763e45bbc271b09a39505090da2dd",
         "dd281f716cc62537a72d80f3fc4cec7f8290df1ad185d84ed1687bc4d3827262",
-        b"def new(x..y) do", b"def new(x..y//_) do",
+        [(b"def new(x..y) do", b"def new(x..y//_) do")],
     ),
     (
         "unifex/c_src/unifex/cnode/unifex/cnode.c",
         "ffef915f16483863251cdd736b33c94c4d79f91dffc8dcdc4918edfb0d3b48f9",
         "72f779eb0f3c1e70f5d0aea87e18f1e9a35ef3bc61fce54210a3fe9dce836478",
-        b"calloc(sizeof(char), 256)", b"calloc(256, sizeof(char))",
+        [(b"calloc(sizeof(char), 256)", b"calloc(256, sizeof(char))")],
+    ),
+    # Sipper 0.7.2 ignores :port on outgoing TLS sockets. Asterisk can reuse
+    # a verified flow only when its advertised Contact has the same source
+    # port. Opt in with an explicit matching bind and advertised port. Keep
+    # the default dynamic port for other accounts, including Telnyx.
+    (
+        "sipper/lib/sipper/endpoint.ex",
+        "7b8193e0ca82d300962f7333cb73d581e83a95cf82617061d6278e5bbdf6e9f8",
+        "18e0a58e07ed0afc9dab49a8663eb107daaf5d35595fbff802df2d5909c624ae",
+        [
+            (
+                b"      tls: Keyword.get(opts, :tls, []),",
+                b"""      tls:
+        case {Keyword.get(opts, :advertised), Keyword.get(opts, :tls_listen)} do
+          {{_, ^port}, nil} when port > 0 ->
+            [{:bind_port, port} | Keyword.get(opts, :tls, [])]
+
+          _ ->
+            Keyword.get(opts, :tls, [])
+        end,""",
+            ),
+            (
+                b"    tcp_opts = [:binary, active: false, ip: bind_ip, nodelay: true]",
+                b"""    {local_port, tls_opts} =
+      case tls_opts do
+        [{:bind_port, local_port} | rest] -> {local_port, rest}
+        _ -> {0, tls_opts}
+      end
+
+    tcp_opts = [:binary, active: false, ip: bind_ip, port: local_port, nodelay: true]""",
+            ),
+        ],
+    ),
+    # Sipper 0.7.2's standard TLS dialog parser rejects Asterisk's legacy
+    # transport=tls Contact. Keep the Contact on the wire, but route ACK and
+    # BYE through the named TLS proxy at the exact approved private socket.
+    # Leave ordinary hop validation, carrier routing and all Route sets alone.
+    (
+        "sipper/lib/sipper/secure_route.ex",
+        "df04ba30dcfec4dcdb4b747eaa1e7ff3a9c1ba7c73112c0f1d7281181fa00ebf",
+        "631fd400dcecf2e896338560c339280b9c02d93cce8ff224807540125774ffd1",
+        [
+            (
+                b'         true <- target_allowed?(secure, uri.scheme == "sips", compatible?(uri)),',
+                b"""         legacy = pbx_contact?(uri, dialog, policy),
+         true <- target_allowed?(secure, uri.scheme == "sips", compatible?(uri) or legacy),""",
+            ),
+            (
+                b"""      {:ok, %{dialog | secure: secure, route_set: entries},
+       [tls_reference: host, destination: policy.socket, service: next]}""",
+                b"""      route = [tls_reference: host, destination: policy.socket, service: next]
+      route = if legacy, do: Keyword.put(route, :dialog_proxy, URI.to_string(next)), else: route
+      {:ok, %{dialog | secure: secure, route_set: entries}, route}""",
+            ),
+            (
+                b"  @spec compatible?(URI.t()) :: boolean()",
+                br"""  # Compatibility for a private Asterisk PBX behind the configured TLS name.
+  # Never take an address, port or TLS identity from a received Contact.
+  defp pbx_contact?(
+         %URI{scheme: "sip", host: host, port: port, password: nil, headers: [],
+              params: [{key, value}]},
+         %{secure: false, route_set: []},
+         %{dialog_routing: :standard, socket: {peer, port},
+           origin: %URI{scheme: "sip", host: host, port: port, user: number, params: []},
+           proxy: %URI{scheme: "sip", user: nil, params: []}}
+       ) when port in 1..65_535 and is_binary(number) and is_binary(value) do
+    Regex.match?(~r/\A[0-9]{1,32}\z/, number) and
+      pinned_pbx_contact?(peer, Credential.normalize_host(host),
+                          Message.ascii_downcase(key), Message.ascii_downcase(value))
+  end
+
+  defp pbx_contact?(_, _, _), do: false
+
+  @doc false
+  def pinned_pbx_contact?({10, _, _, _} = ip, {:ok, ip}, "transport", "tls"), do: true
+  def pinned_pbx_contact?({172, n, _, _} = ip, {:ok, ip}, "transport", "tls") when n in 16..31,
+    do: true
+  def pinned_pbx_contact?({192, 168, _, _} = ip, {:ok, ip}, "transport", "tls"), do: true
+  def pinned_pbx_contact?(_, _, _, _), do: false
+
+  @spec compatible?(URI.t()) :: boolean()""",
+            ),
+        ],
     ),
 ]
 
 
 def main():
     pending = []
-    for name, original, patched, old, new in PATCHES:
+    for name, original, patched, changes in PATCHES:
         path = DEPS / name
         data = path.read_bytes()
         digest = sha256(data).hexdigest()
@@ -31,7 +114,9 @@ def main():
             continue
         if digest != original:
             raise ValueError(f"{name} differs from the reviewed dependency source")
-        result = data.replace(old, new)
+        result = data
+        for old, new in changes:
+            result = result.replace(old, new)
         if sha256(result).hexdigest() != patched:
             raise ValueError(f"{name} patch failed checksum verification")
         pending.append((path, result))

@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.TelephonyAdmissions do
   @moduledoc "Provider-neutral incoming telephony admission workflows."
 
-  alias Vxpipe.CallEngine.Telephony.{CallerIdentity, Event}
+  alias Vxpipe.CallEngine.Telephony.{AsteriskAccount, CallerIdentity, Event}
 
   alias Vxpipe.Calls.{
     FlowCredentials,
@@ -23,7 +23,9 @@ defmodule Vxpipe.Calls.TelephonyAdmissions do
   def claim_incoming(scope, service, %Event{kind: :incoming} = event, options)
       when is_binary(service) and is_list(options) do
     with :ok <- incoming_event(event),
-         {:ok, route} <- Flows.resolve_telephony_route(scope, service, event.to, options),
+         key = route_key(event.provider, event.provider_connection_id, event.to),
+         {:ok, event} <- normalize_destination(service, event),
+         {:ok, route} <- Flows.resolve_telephony_route(scope, service, key, options),
          {:ok, revision} <-
            Flows.fetch(
              route.tenant_key,
@@ -33,6 +35,13 @@ defmodule Vxpipe.Calls.TelephonyAdmissions do
            ),
          {:ok, call} <- PreparedCallFactory.build(revision, %{}, :telephony, options),
          :ok <- entry_caller(route.participant_ref, call.entry_caller),
+         :ok <-
+           Vxpipe.Calls.ProbePolicy.validate(
+             Keyword.get(options, :probe_actor),
+             event.provider_connection_id,
+             call,
+             options
+           ),
          {:ok, participant} <- Map.fetch(call.plan.participants, route.participant_ref),
          {:ok, repository} <- Repositories.fetch(options, :call_repository) do
       claim = %TelephonyAdmissionClaim{
@@ -115,6 +124,29 @@ defmodule Vxpipe.Calls.TelephonyAdmissions do
   end
 
   def mark_failed(_claim, _reason, _options), do: {:error, :invalid_telephony_call_failure}
+
+  @doc false
+  def route_key(:asterisk, authenticated_account, _reported_to), do: authenticated_account
+  def route_key(_, _provider_connection, reported_to), do: reported_to
+
+  # PBX routing is pinned to the authenticated registration. The SIP To address
+  # and caller-supplied display strings never become routing or history fields.
+  defp normalize_destination(service, %{provider: :asterisk} = event) do
+    id = event.provider_connection_id
+
+    if event.connection_type == "sip" and AsteriskAccount.matches?(service, id) do
+      from =
+        if AsteriskAccount.extension?(event.from),
+          do: event.from,
+          else: CallerIdentity.phone_number(event.from) || "anonymous"
+
+      {:ok, %{event | from: from, to: id, caller_id_name: nil, from_sip_uri: nil}}
+    else
+      {:error, :telephony_service_mismatch}
+    end
+  end
+
+  defp normalize_destination(_service, event), do: {:ok, event}
 
   defp incoming_event(%{connection_type: type} = event) when not is_nil(type) do
     if Event.valid?(event) and is_nil(event.provider_event_id) and

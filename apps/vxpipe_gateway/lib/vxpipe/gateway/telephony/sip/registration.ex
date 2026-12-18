@@ -3,6 +3,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
   @behaviour Sipper.CredentialResolver
   alias Vxpipe.Calls.SIPCredentials
   alias Vxpipe.Gateway.Telephony.LegRegistry
+  alias Vxpipe.Gateway.Telephony.SIP.Asterisk.Login
 
   @domain "sip.telnyx.eu"
   @service "sip:" <> @domain
@@ -41,25 +42,71 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
     [expires: 600, refresh: {:percent, 90}, keepalive: {:crlf, 180}, contact_profile: :legacy_tls]
   end
 
-  def listen(pid, peers) do
-    with {:ok, binding} <- Sipper.register(pid, options()),
+  # Asterisk accepts TLS registration without RFC 5626 CRLF ping/pong.
+  # Refresh the registration on the connection before its lease expires.
+  def options(provider) do
+    if require_pong?(provider),
+      do: options(),
+      else: [expires: 120, refresh: {:percent, 50}, contact_profile: :legacy_tls]
+  end
+
+  @doc false
+  def require_pong?(:asterisk), do: false
+  def require_pong?(_), do: true
+
+  def listen(pid, peers, provider) do
+    with {:ok, binding} <- Sipper.register(pid, options(provider)),
          :ok <- await_grant(binding),
          {:ok, port} <-
            Sipper.listen(pid, self(), binding: binding, peers: peers, routing: :loose_proxy) do
       {:ok, binding, port}
     else
-      _ -> :error
+      {:error, :rejected} -> {:error, :rejected}
+      _ -> {:error, :unreachable}
     end
   end
 
   defp await_grant(binding) do
     receive do
-      {:sipper_registration, ^binding, {:registered, _}} -> :ok
-      {:sipper_registration, ^binding, _} -> :error
+      {:sipper_registration, ^binding, {:registered, _}} ->
+        :ok
+
+      {:sipper_registration, ^binding, {:ended, {_, %Sipper.Error{} = error}}} ->
+        {:error, failure(error)}
+
+      {:sipper_registration, ^binding, _} ->
+        :error
     after
       8000 -> :error
     end
   end
+
+  def failure(%Sipper.Error{kind: kind})
+      when kind in [:auth_rejected, :auth_exhausted, :auth_scope],
+      do: :rejected
+
+  def failure(%Sipper.Error{status: status}) when status in [401, 403, 407], do: :rejected
+  def failure(_), do: :unreachable
+
+  def retry?(:rejected), do: false
+  def retry?(:unreachable), do: true
+
+  def retry(status, delay) do
+    if retry?(status), do: div(delay, 2) + :rand.uniform(div(delay, 2)), else: :park
+  end
+
+  def unregister(binding) do
+    with :ok <- Sipper.unregister(binding) do
+      receive do
+        {:sipper_registration, ^binding, {:ended, _}} -> :ok
+      after
+        1500 -> :unconfirmed
+      end
+    end
+  end
+
+  def settings(%{provider: :asterisk} = config, credential),
+    do: Login.settings(config, credential)
 
   def settings(%{domain: @domain, peers: [peer | _]} = config, credential) do
     account = [
@@ -82,4 +129,19 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Registration do
     advertised = Map.get(config, :advertised, {to_string(:inet.ntoa(config.ip)), config.port})
     [admin: self(), account: account, ip: config.ip, advertised: advertised]
   end
+
+  # The TLS proxy name and next hop remain fixed independently of the
+  # Request-URI. Never infer an Asterisk destination from a received header.
+  def target(config, number) do
+    case invite_origin(Map.get(config, :provider), Map.get(config, :peers), config.domain) do
+      {:peer, peer} -> "sip:#{number}@#{Login.authority(peer)}"
+      {:domain, domain} -> "sip:#{number}@#{domain}"
+      :error -> :error
+    end
+  end
+
+  @doc false
+  def invite_origin(:asterisk, [peer], _), do: {:peer, peer}
+  def invite_origin(:asterisk, _, _), do: :error
+  def invite_origin(_, _, domain), do: {:domain, domain}
 end

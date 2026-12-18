@@ -1,3 +1,4 @@
+import { rewriteTransferRequirement } from "./participants";
 import { editSource, editableSchemaVersions } from "./editSource";
 import type { ModelCatalog } from "../modelCatalog";
 import { DRAFT_ISSUE_CODES, isDraftIssueCode } from "./draft-issues";
@@ -25,5 +26,12 @@ export function applyJson(document: SourceDocument, text: string, participantKey
     (issue.path[0] === "participants" && issue.path[1] === participantKey) || !previous.has(JSON.stringify(issue))));
   if (issues.length) throw new Error(issues.slice(0, 5).map((issue) => `${issue.path.join(".") || "Flow"}: ${issue.reason}`).join("\n"));
   if (Boolean(next.source.outgoing_call) !== Boolean(document.source.outgoing_call)) throw new Error("Call direction cannot be changed. Create a new flow instead.");
+  for (const [key, owner] of Object.entries(next.source.participants)) {
+    const before = document.source.participants[key];
+    if (before?.type !== "agent" || owner.type !== "agent") continue;
+    for (const target of before.transfers ?? []) {
+      if (!owner.transfers?.includes(target)) rewriteTransferRequirement(owner, target, null);
+    }
+  }
   return next;
 }

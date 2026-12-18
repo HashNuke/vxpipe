@@ -658,3 +658,24 @@ if trunks = nonempty_env.("VXPIPE_SIP_TRUNKS") do
       raise "VXPIPE_SIP_TRUNKS must be a JSON array"
   end
 end
+
+if servers = nonempty_env.("VXPIPE_ASTERISK_SERVERS") do
+  case JSON.decode(servers) do
+    {:ok, entries} when is_list(entries) ->
+      config :vxpipe_gateway, Vxpipe.Gateway.Application, asterisk_servers: entries
+
+    _ ->
+      raise "VXPIPE_ASTERISK_SERVERS must be a JSON array"
+  end
+end
+
+# Explicit deployment opt-in. The profile contains a credential identifier, never the API key.
+if profiles = System.get_env("VXPIPE_QA_PROFILES") do
+  case JSON.decode(profiles) do
+    {:ok, configured} when is_map(configured) ->
+      config :vxpipe_gateway, :qa_profiles, configured
+
+    _ ->
+      raise "VXPIPE_QA_PROFILES must be a JSON object"
+  end
+end

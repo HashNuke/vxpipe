@@ -12,6 +12,36 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeechDiagnosticsTest do
   alias Vxpipe.CallEngine.Speech.PrivateInit
   alias Vxpipe.CallEngine.{SpeechTTSUsageProbe, TestAudioOutputSink, TextToSpeechRequest}
 
+  @tag :probe_capture
+  test "QA captures original synthesis and the exact converted reply" do
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    capability = start_capability([])
+    assert {:ok, _, :ready} = await_ready(capability)
+    turn = request("probe", sink)
+
+    handle =
+      Vxpipe.CallEngine.TestProbeCapture.open(
+        turn,
+        turn.participant_id,
+        turn.source_participant_id,
+        make_ref()
+      )
+
+    assert :ok = TextToSpeech.synthesize(capability, turn)
+    assert_receive {:test_audio_output, ^sink, frame}
+    assert_receive {:usage_probe_audio_credited, _, _}
+
+    assert [%{data_b64: original}] =
+             Vxpipe.CallEngine.TestProbeCapture.windows(handle, "provider_reply")
+
+    assert Base.decode64!(original) == :binary.copy(<<1, 0>>, 160)
+
+    assert [%{data_b64: converted}] =
+             Vxpipe.CallEngine.TestProbeCapture.windows(handle, "converted_reply")
+
+    assert Base.decode64!(converted) == frame.payload
+  end
+
   test "stop evidence belongs to the new human and precedes provider cancellation" do
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     capability = start_capability(provider_private: [observer: self(), hold_cancel?: true])

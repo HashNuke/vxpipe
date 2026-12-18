@@ -4,7 +4,7 @@ defmodule Vxpipe.Console.CallInspectionResult do
   alias Vxpipe.Calls.{CallHistory, CallSummary, PreparedCall, UsageReport}
 
   @enforce_keys [:call, :prepared_call, :history, :usage]
-  defstruct @enforce_keys ++ [artifacts: []]
+  defstruct @enforce_keys ++ [artifacts: [], audio_quality: []]
 
   @type availability(value) :: {:available, value} | {:unavailable, term()}
 
@@ -13,6 +13,7 @@ defmodule Vxpipe.Console.CallInspectionResult do
           prepared_call: PreparedCall.t(),
           history: CallHistory.t(),
           usage: availability(UsageReport.t()),
+          audio_quality: [map()] | :unavailable,
           artifacts: [Vxpipe.Calls.CallArtifact.t()]
         }
 end

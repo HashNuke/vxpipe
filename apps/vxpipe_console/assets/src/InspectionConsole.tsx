@@ -14,10 +14,20 @@ export function InspectionConsole(props: CallConsoleProps) {
     let pending = false;
     let timer: number | undefined;
 
+    let remainingFinalChecks = 3;
+
     function schedule() {
       window.clearTimeout(timer);
-      const state = controller.details.getSnapshot().call.state;
-      if (state !== "ended" && state !== "failed" && !document.hidden && navigator.onLine) {
+      if (document.hidden || !navigator.onLine) return;
+      const { call, audioQuality } = controller.details.getSnapshot();
+      if (call.state === "ended" || call.state === "failed") {
+        const pending = audioQuality?.legs.some(leg => leg.inbound?.final === false || leg.outbound?.final === false);
+        const recentEnd = call.endedAt && Math.abs(Date.now() - Date.parse(call.endedAt)) < 15_000;
+        const awaitingFirst = recentEnd && !audioQuality?.legs.length;
+        if ((!pending && !awaitingFirst) || remainingFinalChecks === 0) return;
+        remainingFinalChecks--;
+        timer = window.setTimeout(refresh, 3_000);
+      } else {
         timer = window.setTimeout(refresh, 10_000);
       }
     }

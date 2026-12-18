@@ -646,16 +646,19 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech do
     {pcm, nil}
   end
 
-  defp push_converted(<<>>, audio, _request, state), do: Session.ack_audio(state.session, audio)
-
   defp push_converted(pcm, audio, request, state) do
-    Output.push(
-      state.output,
-      self(),
-      audio,
-      request.output_sink,
-      output_frame(request, pcm, state)
-    )
+    frame = output_frame(request, pcm, state)
+
+    _ =
+      Vxpipe.CallEngine.Diagnostics.ProbeCapture.reply(
+        frame,
+        audio.payload,
+        state.descriptor.format.sample_rate
+      )
+
+    if pcm == <<>>,
+      do: Session.ack_audio(state.session, audio),
+      else: Output.push(state.output, self(), audio, request.output_sink, frame)
   end
 
   defp finish_output(state, reference, request) do
@@ -667,13 +670,9 @@ defmodule Vxpipe.CallEngine.Capability.TextToSpeech do
     if tail == <<>> do
       Output.finish(state.output, self(), reference, request)
     else
-      Output.push_tail(
-        state.output,
-        self(),
-        reference,
-        request.output_sink,
-        output_frame(request, tail, state)
-      )
+      frame = output_frame(request, tail, state)
+      _ = Vxpipe.CallEngine.Diagnostics.ProbeCapture.filtered_tail(frame)
+      Output.push_tail(state.output, self(), reference, request.output_sink, frame)
     end
   end
 

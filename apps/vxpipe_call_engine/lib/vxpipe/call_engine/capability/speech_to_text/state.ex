@@ -136,6 +136,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToText.State do
 
         case push_frame(state, frame) do
           :ok ->
+            _ = Vxpipe.CallEngine.Diagnostics.ProbeCapture.offer(:stt_accepted, frame)
+
             AudioTap.offer(
               state.diagnostic_tap,
               state.session.generation,

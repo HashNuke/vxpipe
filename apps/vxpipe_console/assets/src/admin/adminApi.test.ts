@@ -639,3 +639,10 @@ test("defaults a missing tenant timezone to UTC and parses fallback call rows", 
     }),
   ).toThrow("Invalid call directory response");
 });
+
+test("preserves a pinned SIP account label and extension in a call row",()=>{
+  const call={id:"call",flow_id:"flow",flow_name:"Intake",flow_revision:2,state:"ended",direction:"incoming",phone_number:"1001",created_at:"2026-09-17T02:20:00Z",
+    local_account_name:"Library",local_extension:"2001"};
+  expect(parseCallDirectoryItem(call)).toMatchObject({localAccountName:"Library",localExtension:"2001"});
+  expect(()=>parseCallDirectoryItem({...call,local_extension:"sip:raw"})).toThrow();
+});

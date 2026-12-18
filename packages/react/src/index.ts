@@ -1,3 +1,4 @@
+export type { CallAudioQuality, AudioQualityDirection } from "./AudioQuality.js";
 export { CallConsole } from "./CallConsole.js";
 export type { CallConsoleProps } from "./CallConsole.js";
 export type { HistoryFilters } from "./historyFilters.js";

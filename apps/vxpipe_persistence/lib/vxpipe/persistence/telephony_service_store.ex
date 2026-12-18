@@ -4,6 +4,7 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
 
   import Ecto.Query
 
+  alias Vxpipe.CallEngine.Telephony.AsteriskAccount
   alias Vxpipe.Calls.TelephonyService, as: Service
   alias Vxpipe.Calls.{ResolvedTelephonyService, TelephonyServices}
   alias Vxpipe.Persistence.{ProviderCredentialScope, ProviderCredentialStore, TelnyxRouting}
@@ -72,6 +73,13 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
         usage?,
         &metadata(&1, tenant)
       )
+    end)
+  end
+
+  @impl true
+  def sip_accounts(context, operation) do
+    with_repository(context, fn repo ->
+      Vxpipe.Persistence.SIPAccountStore.run(repo, context, operation)
     end)
   end
 
@@ -187,6 +195,19 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
 
   @impl true
   def fetch(context, tenant_key, name) do
+    case AsteriskAccount.id(name) do
+      nil ->
+        fetch_carrier(context, tenant_key, name)
+
+      id ->
+        with_repository(
+          context,
+          &Vxpipe.Persistence.SIPAccountStore.fetch_service(&1, tenant_key, id)
+        )
+    end
+  end
+
+  defp fetch_carrier(context, tenant_key, name) do
     with_repository(context, fn repo ->
       query =
         from(s in TelephonyService,
@@ -324,6 +345,13 @@ defmodule Vxpipe.Persistence.TelephonyServiceStore do
   end
 
   defp resolve_locked(context, tenant_key, name) do
+    case AsteriskAccount.id(name) do
+      nil -> resolve_carrier(context, tenant_key, name)
+      id -> Vxpipe.Persistence.SIPAccountStore.resolve_locked(context, tenant_key, id)
+    end
+  end
+
+  defp resolve_carrier(context, tenant_key, name) do
     repo = Keyword.fetch!(context, :repo)
     TelnyxRouting.lock(repo, :read)
 

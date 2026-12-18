@@ -55,6 +55,23 @@ defmodule Vxpipe.Console.CallInspection do
     |> validate_response(CallHistory)
   end
 
+  def audio_quality(authority, call_id, options) do
+    {module, backend_options, request_options} = backend(options)
+
+    with true <- Code.ensure_loaded?(module) and function_exported?(module, :audio_quality, 4),
+         {:ok, %{call_id: ^call_id, streams: streams}} when is_list(streams) <-
+           module.audio_quality(backend_options, authority, call_id, request_options) do
+      streams
+    else
+      {:error, reason}
+      when reason in [:repository_unavailable, :invalid_audio_quality, :storage_unavailable] ->
+        :unavailable
+
+      _ ->
+        []
+    end
+  end
+
   @spec usage_report(CallReadAccess.authority(), String.t(), keyword()) ::
           {:ok, UsageReport.t()} | {:error, term()}
   def usage_report(authority, call_id, options \\ [])

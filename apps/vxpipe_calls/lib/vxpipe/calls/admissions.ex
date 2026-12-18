@@ -9,6 +9,7 @@ defmodule Vxpipe.Calls.Admissions do
     JoinToken,
     PreparedCall,
     PreparedCallFactory,
+    ProbePolicy,
     Principal,
     PublicId,
     Repositories
@@ -41,6 +42,7 @@ defmodule Vxpipe.Calls.Admissions do
            ]),
          {:ok, call} <- PreparedCallFactory.build(revision, initial_variables, :web, options),
          :ok <- entry_caller(route.participant_ref, call.entry_caller),
+         :ok <- ProbePolicy.validate(principal, participant_key, call, options),
          {:ok, token_pair} <-
            build_token(call.plan, participant_key, route.participant_ref, options),
          {:ok, stored_call, _stored_token} <-
@@ -70,6 +72,7 @@ defmodule Vxpipe.Calls.Admissions do
          {:ok, repository} <- Repositories.fetch(options, :call_repository),
          {:ok, call} <-
            Repositories.call(repository, :fetch_call, [principal.tenant_key, call_id]),
+         :ok <- ProbePolicy.allow_new_token(call),
          {:ok, participant_ref} <- Map.fetch(call.participant_routes, participant_key),
          {:ok, token_pair} <- build_token(call.plan, participant_key, participant_ref, options),
          {:ok, _stored_token} <-
@@ -93,6 +96,7 @@ defmodule Vxpipe.Calls.Admissions do
          {:ok, repository} <- Repositories.fetch(options, :call_repository),
          {:ok, %PreparedCall{tenant_key: ^tenant, id: ^call_id} = call} <-
            Repositories.call(repository, :fetch_call, [tenant, call_id]),
+         :ok <- ProbePolicy.allow_new_token(call),
          {:ok, key, participant_ref} <- token_participant(call, selector),
          {:ok, token_pair} <- build_token(call.plan, key, participant_ref, options),
          {:ok, _stored_token} <-

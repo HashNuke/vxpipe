@@ -301,7 +301,7 @@ export function ServiceConnectionsPreview({
                 : phase === "registration" ? "Client registration required"
                 : phase === "discovery-error" ? "Connection needs attention"
                 : draft.preset.id === "custom"
-                ? "Connect other MCP"
+                ? "Connect MCP"
                 : `Connect ${draft.preset.name}`;
 
   return (

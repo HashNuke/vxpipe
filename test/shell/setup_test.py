@@ -359,9 +359,11 @@ assert not list((root / '.vxpipe').glob('.worktree.json.*'))
         log.write_text("")
         result = self.setup(SETUP_COMMAND_LOG=str(log))
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(log.read_text().splitlines()[:5],
+        self.assertEqual(log.read_text().splitlines()[:7],
                          ["deps.get", "deps.compile ortex --include-children",
+                          "deps.compile sipper --force",
                           "deps.compile ortex --include-children",
+                          "deps.compile sipper --force",
                           "assets.setup", "assets.build"])
         self.assertIn("bin/dev", result.stdout)
         self.assertIn("mix test", result.stdout)

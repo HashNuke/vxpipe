@@ -16,6 +16,7 @@ import type {
   VariableSnapshot,
 } from "@vxpipe/core";
 
+import { parseAudioQuality } from "./callAudioQuality";
 import { guardrailEntity } from "./callInspectionGuardrails";
 import {
   CallInspectionResponseError, json,
@@ -69,13 +70,19 @@ export function parseCallInspectionResponse(value: unknown): CallDetailsSnapshot
   const root = object(value, "response");
   literal(root.schema_version, 1, "schema_version");
 
+  const identity = call(root.call);
+  const participants = array(root.participants, "participants").map((entry, index) =>
+    participant(entry, `participants[${index}]`),
+  );
   return {
     schemaVersion: 1,
-    call: call(root.call),
+    call: identity,
     incarnation: incarnation(root.incarnation),
-    participants: array(root.participants, "participants").map((entry, index) =>
-      participant(entry, `participants[${index}]`),
-    ),
+    participants,
+    ...(root.audio_quality_unavailable === true && {audioQualityUnavailable: true}),
+    ...(root.audio_quality !== undefined && {
+      audioQuality: parseAudioQuality(root.audio_quality, identity.id, participants),
+    }),
     timeline: array(root.timeline, "timeline").map((entry, index) =>
       timelineEntity(entry, `timeline[${index}]`),
     ),

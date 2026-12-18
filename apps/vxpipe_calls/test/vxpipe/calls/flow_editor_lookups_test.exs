@@ -35,6 +35,22 @@ defmodule Vxpipe.Calls.FlowEditorLookupsTest do
     assert lookups.telephony_services == []
   end
 
+  test "flow readers and operators only see local PBX display fields for their tenant" do
+    account = %{id: "account", service: "asterisk_account", name: "Library", extension: "2001"}
+    metadata = Map.merge(account, %{server: "private-server", auth: "private-auth"})
+
+    opts =
+      options(bindings_fixture(@tenant), services_fixture(@tenant), applications_fixture(@tenant))
+      |> Keyword.put(:telephony_service_repository, {__MODULE__, metadata})
+
+    for principal <- [member_principal(@tenant, ["flows.read"]), InstallationOperator.authority()] do
+      assert {:ok, %{asterisk_accounts: [^account]}} =
+               Vxpipe.Calls.list_flow_editor_lookups(principal, @tenant, opts)
+    end
+  end
+
+  def sip_accounts(metadata, {:list, @tenant}), do: {:ok, [metadata]}
+
   defmodule TestEditorBindingsRepository do
     def list_bindings(result, scope) do
       send(self(), {:editor_bindings_requested, scope})

@@ -2,6 +2,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSSourceCutover do
   @moduledoc false
 
   alias Vxpipe.CallEngine.Capability.SpeechToText
+  alias Vxpipe.CallEngine.Diagnostics.ProbeCapture
   alias Vxpipe.CallEngine.Media.{Ingress, STSIngress}
   alias Vxpipe.CallEngine.RoomAuthority.State
   alias Vxpipe.CallEngine.RoomAuthority.STSSourceCutover.NativeInput
@@ -40,8 +41,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSSourceCutover do
   def hold(%State{} = state, reason, old_generation) when reason in [:transfer, :policy] do
     with {:ok, connection_id, connection} <- source_connection(state),
          true <- Map.get(connection, :source_control?, false) do
-      ingress_close_ok? = close_inputs(state, connection) == :ok
       token = make_ref()
+      _ = ProbeCapture.hold_source(state.snapshot, connection_id, token)
+      ingress_close_ok? = close_inputs(state, connection) == :ok
       deadline_ms = System.monotonic_time(:millisecond) + @connection_budget_ms
 
       request_id =
@@ -217,8 +219,19 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSSourceCutover do
       restart_hold(state, cutover)
     else
       case reopen(state, epoch) do
-        {:ok, state} -> %{state | source_cutover: nil}
-        {:error, reason, state} -> fail(state, reason)
+        {:ok, state} ->
+          _ =
+            ProbeCapture.commit_source(
+              state.snapshot,
+              cutover.connection_id,
+              cutover.token,
+              epoch
+            )
+
+          %{state | source_cutover: nil}
+
+        {:error, reason, state} ->
+          fail(state, reason)
       end
     end
   end
@@ -280,6 +293,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSSourceCutover do
       %{source_control?: true} = connection ->
         with :ok <- close_inputs(state, connection) do
           token = make_ref()
+          _ = ProbeCapture.hold_source(state.snapshot, cutover.connection_id, token)
           deadline_ms = System.monotonic_time(:millisecond) + @connection_budget_ms
 
           request_id =

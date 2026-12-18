@@ -21,6 +21,7 @@ The rest of this section covers each part of a flow:
 
 | Page | What it configures |
 | --- | --- |
+| [Asterisk SIP accounts](asterisk.md) | Private PBX logins, incoming calls and transfers to extensions. |
 | [Configuring telephony and models](telephony-and-models.md) | Phone numbers and carriers, and the LLM, speech and voice models agents use. |
 | [Variables](variables.md) | Structured call state and which agents can read or write it. |
 | [Calling tools](calling-tools.md) | Platform, variable and MCP tools available to agents. |

@@ -1,3 +1,4 @@
+export type { AudioQualityDirection, CallAudioQuality } from "./audioQuality.js";
 export type {
   ActivityEvent,
   JsonValue,

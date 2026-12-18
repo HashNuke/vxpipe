@@ -3,6 +3,8 @@ defmodule Vxpipe.CallEngine.MediaPolicy.Authority do
 
   use GenServer
 
+  alias Vxpipe.CallEngine.Diagnostics.ProbePolicy
+
   alias Vxpipe.CallEngine.MediaPolicy.{
     Barrier,
     Candidate,
@@ -39,6 +41,9 @@ defmodule Vxpipe.CallEngine.MediaPolicy.Authority do
       [] -> nil
     end
   end
+
+  @doc false
+  def watch_probe(server, grant), do: GenServer.call(server, {:watch_probe, grant}, 1_000)
 
   @spec snapshot(GenServer.server(), timeout()) :: Snapshot.t()
   def snapshot(server, timeout \\ @call_timeout), do: GenServer.call(server, :snapshot, timeout)
@@ -151,6 +156,7 @@ defmodule Vxpipe.CallEngine.MediaPolicy.Authority do
          {:ok, effective} <- Effective.compose(host_ceiling, plan.media_policy, %{}) do
       {:ok,
        %{
+         probe: ProbePolicy.prepare(plan),
          host_ceiling: host_ceiling,
          normal_policy: plan.media_policy,
          participant_policies: participant_policies,
@@ -171,6 +177,13 @@ defmodule Vxpipe.CallEngine.MediaPolicy.Authority do
   end
 
   @impl true
+  def handle_call({:watch_probe, grant}, {worker, _}, state) do
+    case ProbePolicy.watch(state.probe, worker, grant, state.snapshot) do
+      {:ok, watcher} -> {:reply, {:ok, watcher.gate}, %{state | probe: watcher}}
+      :error -> {:reply, :error, state}
+    end
+  end
+
   def handle_call(:snapshot, _from, state), do: {:reply, state.snapshot, state}
 
   def handle_call({:preview_presence, present}, _from, state) do
@@ -604,8 +617,12 @@ defmodule Vxpipe.CallEngine.MediaPolicy.Authority do
   defp apply_policy(state, snapshot, deadline, timeout) do
     deadline = min(deadline, System.monotonic_time(:millisecond) + timeout)
 
-    with {:ok, state} <- retire_failed_groups(state, deadline) do
-      apply_policy_enforcers(state, state.enforcers, snapshot, deadline)
+    ProbePolicy.restrict(state.probe, snapshot)
+
+    with {:ok, state} <- retire_failed_groups(state, deadline),
+         {:ok, updated} <- apply_policy_enforcers(state, state.enforcers, snapshot, deadline) do
+      ProbePolicy.commit(state.probe, snapshot)
+      {:ok, updated}
     end
   end
 
