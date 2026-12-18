@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { CallsPageStory } from "./stories/ResourceStories";
+import { CallsPageStory } from "../ResourceStories";
 
 const meta = {
   title: "Vxpipe/Console/Calls/Calls",

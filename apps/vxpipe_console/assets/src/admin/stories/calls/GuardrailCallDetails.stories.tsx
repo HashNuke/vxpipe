@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { GuardrailCallDetails } from "./GuardrailCallDetails";
-import { scenarios } from "./guardrailInspectionFixtures";
+import { GuardrailCallDetails } from "../GuardrailCallDetails";
+import { scenarios } from "../guardrailInspectionFixtures";
 
 const meta = {
-  title: "Vxpipe/Console/Calls/History/Guardrails",
+  title: "Vxpipe/Console/Calls/Guardrails",
   component: GuardrailCallDetails,
   parameters: { layout: "fullscreen" },
   args: { scenario: "blocked-input", theme: "dark" },
