@@ -245,6 +245,10 @@ async def test_playout_recovers_after_a_silent_pbx_without_replaying_old_packets
         assert caller.played == 195 + 372
         assert caller.drops == 1
         assert caller.received == caller.played + caller.drops
+        stats = media.playback_report()
+        assert stats["late"] == 1 and stats["overflow_discarded"] == 0
+        assert stats["resyncs"] == 1 and stats["empty_ms"] >= 3400
+        assert stats["listener_discarded"] == 0
         assert np.max(np.frombuffer(samples[0], "<i2")) > 500
     finally:
         receiver.cancel()

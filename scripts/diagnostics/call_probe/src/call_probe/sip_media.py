@@ -18,6 +18,10 @@ from .media import tick
 from .network import Link
 
 
+def clock():
+    return asyncio.get_running_loop().time()
+
+
 def offer(ip, port, key):
     return (
         f"v=0\r\no=- {secrets.randbits(48)} 1 IN IP4 {ip}\r\ns=-\r\nc=IN IP4 {ip}\r\nt=0 0\r\n"
@@ -120,6 +124,32 @@ class Media:
         self._accept_tick = None
         self.next = None
         self.empty_ticks = 0
+        self.empty_slots = self.missed = self.late = self.resyncs = self.discarded = 0
+        self.max_late_ms = 0.0
+        self.max_depth = self.listener_high_water = self.listener_discarded = 0
+        self.reordered = 0
+        self.transit = None
+        self.jitter = 0.0
+
+    def playback_report(self):
+        return {
+            "empty_ms": 20 * self.empty_slots,
+            "late": self.late,
+            "overflow_discarded": self.discarded,
+            "resyncs": self.resyncs,
+            "buffer_high_water": self.max_depth,
+            "listener_discarded": self.listener_discarded,
+            "listener_high_water": self.listener_high_water,
+            "missed_deadlines": self.missed,
+            "max_late_ms": round(self.max_late_ms, 2),
+            "reordered": self.reordered,
+            "jitter_ms": round(self.jitter / 8, 3)
+            if self.transit is not None and self.owner.received > 1
+            else None,
+            "rtp_lost": self.stats.packets_lost
+            if self.stats.packets_received
+            else None,
+        }
 
     def offer(self):
         return offer(self.owner.cfg.bind, self.audio.getsockname()[1], self.key)
@@ -209,9 +239,17 @@ class Media:
                 continue
             previous = self.stats.max_seq
             self.stats.add(packet)
+            if previous is not None and uint16_gt(previous, packet.sequence_number):
+                self.reordered += 1
             if packet.payload_type != 0 or len(packet.payload) != 160:
                 continue
             self.owner.received += 1
+            # Signed modular transit deltas in the 8 kHz RTP clock (RFC 3550).
+            transit = round(clock() * 8000) - packet.timestamp
+            if self.transit is not None:
+                delta = (transit - self.transit + 2**31) % 2**32 - 2**31
+                self.jitter += (abs(delta) - self.jitter) / 16
+            self.transit = transit
             if tap := getattr(self.owner, "tap", None):
                 for frame in decoder.decode(
                     JitterFrame(packet.payload, packet.timestamp)
@@ -225,20 +263,25 @@ class Media:
                 # playout keeps ticking. Refill the 40 ms jitter cushion only
                 # from a new sequence position, never a delayed old packet.
                 if not uint16_gt(packet.sequence_number, previous):
+                    self.late += 1
                     self.owner.drops += 1
                     continue
+                self.resyncs += 1
                 self.next = (packet.timestamp - 2 * 160) & 0xFFFFFFFF
                 self.empty_ticks = 0
             delta = (packet.timestamp - self.next) & 0xFFFFFFFF
             if delta >= 0x80000000:
+                self.late += 1
                 self.owner.drops += 1
                 continue
             if delta >= 160 * 12 or delta % 160:
+                self.discarded += len(self.packets)
                 self.owner.drops += len(self.packets)
                 self.packets.clear()
                 self.next = packet.timestamp
                 self.owner.emit("receiver_overflow", self.owner.drops)
             self.packets[packet.timestamp] = packet.payload
+            self.max_depth = max(self.max_depth, len(self.packets))
 
     async def reports(self):
         await self.first.wait()
@@ -263,13 +306,19 @@ class Media:
             format="s16", layout="mono", rate=16000, frame_size=320
         )
         await self.first.wait()
-        deadline = asyncio.get_running_loop().time() + 0.04
+        deadline = clock() + 0.04
         index = 0
         while True:
+            due = deadline
             deadline = await tick(deadline)
+            late_ms = round((clock() - due) * 1_000_000_000) / 1_000_000
+            self.max_late_ms = max(self.max_late_ms, late_ms)
+            if late_ms >= 20:
+                self.missed += 1
             data = self.packets.pop(self.next, None)
             self.next = (self.next + 160) & 0xFFFFFFFF
             if data is None:
+                self.empty_slots += 1
                 self.empty_ticks += 1
                 self.owner.emit("listener_gap", 20)
             else:
@@ -280,9 +329,13 @@ class Media:
                     tap("sip_buffered", frame.to_ndarray().tobytes(), 8000)
                 for mono in resampler.resample(frame):
                     if self.owner.output.full():
+                        self.listener_discarded += 1
                         self.owner.output.get_nowait()
                         self.owner.emit("listener_gap", 20)
                     self.owner.output.put_nowait(mono.to_ndarray().tobytes())
+                    self.listener_high_water = max(
+                        self.listener_high_water, self.owner.output.qsize()
+                    )
             index += 160
 
     def close(self):
