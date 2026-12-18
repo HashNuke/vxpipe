@@ -16,7 +16,8 @@ import { AdminShell } from "../AdminShell";
 import { DirectorySkeleton, TenantDirectoryView } from "./TenantDirectoryView";
 import { Pagination } from "../Pagination";
 import { TenantCreationForm } from "./TenantCreationPage";
-import type { SigningAction } from "../webhookSigning";
+import { TenantFormError } from "./TenantFormError";
+import { TenantWebhookKeysView } from "./TenantWebhookKeysView";
 import { TenantEditForm } from "./TenantEditPage";
 import { canCreateTenants, canWritePlatformServices } from "../authentication/access";
 import { Button } from "../Button";
@@ -38,21 +39,31 @@ import { NavigationServices } from "./NavigationServices";
 import { landingPath, navigationItems, tenantAccess, visibleTenants } from "./navigationPolicy";
 import "./navigation.css";
 
+type WebhookOutcome = "ready" | "pending" | "error";
+
+function WebhookKeysFixture({ outcome }: { outcome: WebhookOutcome }) {
+  const [status, setStatus] = useState<WebhookOutcome>("ready");
+  const first = "whpk_" + "A".repeat(43) + "=";
+  const second = "whpk_" + "B".repeat(42) + "A=";
+  const [keys, setKeys] = useState<{ current: string; previous?: string }>({ current: first });
+  if (status === "error") return <TenantWebhookKeysView onRetry={() => setStatus("ready")} />;
+  return <TenantWebhookKeysView key={keys.previous ?? "single"} busy={status === "pending"} {...keys}
+    onConfirm={() => {
+      if (outcome !== "ready") return setStatus(outcome);
+      setKeys(keys.previous
+        ? { current: keys.current }
+        : { current: keys.current === first ? second : first, previous: keys.current });
+    }} />;
+}
+
 export type NavigationState = "ready" | "loading" | "unavailable" | "empty";
-export function NavigationJourney({ persona = "all", initialPath = "/", theme = "dark", state = "ready", pickerState = "ready", initialTenants = tenants, directoryPageSize = 25, creationOutcome = "ready", tenantEditOutcome = "ready", initialTenantDetails = {}, identity, initialTenantKeys = {}, recentCallsUnavailable = false }: {
+export function NavigationJourney({ persona = "all", initialPath = "/", theme = "dark", state = "ready", pickerState = "ready", initialTenants = tenants, directoryPageSize = 25, creationOutcome = "ready", tenantEditOutcome = "ready", initialTenantDetails = {}, identity, initialTenantKeys = {}, recentCallsUnavailable = false, webhookOutcome = "ready" }: {
+  webhookOutcome?: WebhookOutcome;
   recentCallsUnavailable?: boolean;
   tenantEditOutcome?: "ready" | "error" | "pending" | "unavailable"; initialTenantDetails?: Record<string, { name: string; timezone: string }>;
   initialTenantKeys?: Record<string, TenantApiKey[]>;
   creationOutcome?: "ready" | "error" | "pending"; directoryPageSize?: number; identity?: { role: Role; user: User }; initialTenants?: Tenant[]; persona?: Persona; initialPath?: string; theme?: Theme; state?: NavigationState; pickerState?: "ready" | "loading" | "unavailable";
 }) {
-  const [webhookApi] = useState(() => ({
-    async webhookKeys(_key: string, _signal: AbortSignal, change?: { action: SigningAction }) {
-      const current = "whpk_" + "A".repeat(43) + "=";
-      const next = "whpk_" + "B".repeat(42) + "A=";
-      if (change?.action === "rotate") return { version: 2, public_keys: [next, current] };
-      return { version: change ? 3 : 1, public_keys: [change ? next : current] };
-    },
-  }));
   const [tenantKeys, setTenantKeys] = useState(initialTenantKeys);
   const [connectionsApi] = useState(() => connectedClientsFixture());
   const [directoryTenants, setDirectoryTenants] = useState(initialTenants);
@@ -105,7 +116,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
       navigate(href);
     }}>{label}</a>
   );
-  const shell = (content: ReactNode, activePath = path) => <NavigationShell email={user.email} projectedItems={navigationItems(role, user, tenant)} tenants={visible} selected={tenant} path={activePath} onNavigate={navigate} onLogout={() => { setSignedOut(true); setSelection(undefined); }} theme={theme} pickerState={pickerPhase} onRetry={() => setPickerPhase("ready")}><StoryNavigationContext value={storyNavigation(activePath, navigate, tenant)}>{activePath !== "/tenants" && /^\/(users|roles|account|tenants|platform\/installation)(\/|$)/.test(activePath) && <StoryPageBreadcrumbs items={storyPathCrumbs(activePath)} />}{content}</StoryNavigationContext></NavigationShell>;
+  const shell = (content: ReactNode, activePath = path) => <NavigationShell email={user.email} projectedItems={navigationItems(role, user, tenant)} tenants={visible} selected={tenant} path={activePath} onNavigate={navigate} onLogout={() => { setSignedOut(true); setSelection(undefined); }} theme={theme} pickerState={pickerPhase} onRetry={() => setPickerPhase("ready")}><StoryNavigationContext value={storyNavigation(activePath, navigate, tenant)}>{activePath !== "/tenants" && /^\/(users|roles|account|platform\/installation)(\/|$)/.test(activePath) && <StoryPageBreadcrumbs items={storyPathCrumbs(activePath)} />}{content}</StoryNavigationContext></NavigationShell>;
   const heading = (title: string, description?: string, action?: ReactNode) => <div className="navigation-heading"><div><h1>{title}</h1>{description ? <p>{description}</p> : null}</div>{action}</div>;
   const context = tenant ? <StoryPageBreadcrumbs items={storyPathCrumbs(path)} /> : null;
   const empty = (title: string, detail: string) => <div className="navigation-empty"><h2>{title}</h2><p>{detail}</p></div>;
@@ -133,12 +144,13 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
       onInstall={() => setSampleCreated(true)}
       onDashboard={async () => { setOnboardingPending(false); navigate(`/t/${demo.key}/dashboard`); }} />);
   }
+  const back = link("/tenants", "Back to tenants");
   if (path === "/tenants/new") return shell(canCreateTenants(role) ? <TenantCreationForm onCancel={() => navigate("/tenants")} onCreate={async name => {
     if (creationOutcome === "error") throw new Error("Storybook creation unavailable");
     if (creationOutcome === "pending") await new Promise<void>(() => {});
     const next = { id: `example-${directoryTenants.length}`, key: `example_tenant_${directoryTenants.length}`, createdAt: new Date().toISOString(), name };
     setDirectoryTenants(current => [...current, next]); navigate(`/t/${next.key}/dashboard`);
-  }} /> : <main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow tenant creation.")}</main>);
+  }} /> : <TenantFormError reason="creation" back={back} />);
   if (path === "/tenants" || path === "/my-tenants") {
     const title = "Tenants";
     const matching = visible.filter(item => `${item.name} ${item.key}`.toLowerCase().includes(query.toLowerCase()));
@@ -154,11 +166,13 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   if (editMatch) {
     const editKey = decodeURIComponent(editMatch[1]);
     const editTenant = visible.find((item) => item.key === editKey);
-    if (!canCreateTenants(role)) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow tenant editing.")}</main>);
-    if (!editTenant) return shell(<main>{heading("Workspace unavailable")}{empty("Tenant access unavailable", "This tenant may no longer be available to you. Choose another tenant to continue.")}</main>);
-    if (tenantEditOutcome === "unavailable") return shell(<main>{heading("Tenant unavailable")}<div role="alert">{empty("Tenant unavailable", "This tenant could not be loaded.")}</div></main>);
+    if (!canCreateTenants(role)) return shell(<TenantFormError reason="editing" back={back} />);
+    if (!editTenant) return shell(<TenantFormError reason="missing" back={back} />);
+    if (tenantEditOutcome === "unavailable") return shell(<TenantFormError reason="unavailable" back={back} />);
     const detail = tenantDetails[editKey] ?? { name: editTenant.name, timezone: "UTC" };
-    return shell(<TenantEditForm webhookApi={webhookApi} tenantKey={editKey} initialName={detail.name} initialTimezone={detail.timezone}
+    const webhookKeys = tenantAccess(role, user, editTenant, "tenant_services") === "write"
+      ? <WebhookKeysFixture key={webhookOutcome} outcome={webhookOutcome} /> : null;
+    return shell(<TenantEditForm key={editKey} webhookKeys={webhookKeys} tenantKey={editKey} initialName={detail.name} initialTimezone={detail.timezone}
       onCancel={() => navigate("/tenants")}
       onSave={async (input) => {
         if (tenantEditOutcome === "error") throw new Error("Storybook save unavailable");

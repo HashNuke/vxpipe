@@ -368,3 +368,23 @@ test("tenant settings can rotate and retire webhook keys without editing a flow 
     method: "POST", body: JSON.stringify({ version: 2 }),
   }));
 });
+
+test("failed rotation keeps controls disabled while pending and reloads authoritative keys", async () => {
+  const path = "/api/tenants/acme_demo_000001/webhook-signing-keys";
+  const current = "whpk_" + "A".repeat(43) + "=";
+  let finish!: (value: Response) => void;
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+    if (input === path) return response({ version: 1, public_keys: [current] });
+    if (input === path + "/rotate") return pending;
+    return response(strictDetail());
+  });
+  editRoute({ session: { user: users[0], role: roles[0] }, fetchImpl });
+  fireEvent.click(await screen.findByRole("button", { name: "Rotate tenant signing key" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm rotation" }));
+  expect(screen.getByRole("button", { name: "Updating…" })).toBeDisabled();
+  finish(response({}, 503));
+  fireEvent.click(await screen.findByRole("button", { name: "Reload keys" }));
+  expect(await screen.findByLabelText("Tenant public key")).toHaveValue(current);
+  expect(fetchImpl.mock.calls.filter(([url]) => url === path)).toHaveLength(2);
+});
