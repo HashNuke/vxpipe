@@ -191,8 +191,8 @@ test.each(["tenant_services.write", "tenant_api_keys.write", "platform_services.
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
   await screen.findByRole("article", { name: "Tools server" });
   await waitFor(() => expect(screen.getByRole("button", { name: "Edit Google AI Studio" }).hasAttribute("disabled")).toBe(permission !== "tenant_api_keys.write"));
-  if (serviceWriter) expect(await screen.findByRole("button", { name: "Connect other MCP" })).toBeEnabled();
-  else expect(screen.queryByRole("button", { name: "Connect other MCP" })).not.toBeInTheDocument();
+  if (serviceWriter) expect(await screen.findByRole("button", { name: "Connect MCP" })).toBeEnabled();
+  else expect(screen.queryByRole("button", { name: "Connect MCP" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Manage Tools server" }));
   if (serviceWriter) expect(screen.getByRole("button", { name: "Disconnect" })).toBeEnabled();
   else expect(screen.queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument();
@@ -224,19 +224,19 @@ test("the custom MCP action remains available while navigating integration categ
   render(<MemoryRouter initialEntries={["/t/demo/services"]}><IntegrationsApp
     scope={{ kind: "tenant", tenantKey: "demo", tenantName: "Demo" }} csrfToken="csrf"
     canManageMcps fetchImpl={fetchImpl} onNavigate={vi.fn()} /></MemoryRouter>);
-  const action = screen.getByRole("button", { name: "Connect other MCP" });
+  const action = screen.getByRole("button", { name: "Connect MCP" });
   expect(action).toBeVisible();
   expect(action).toBeEnabled();
   await act(async () => complete(Response.json(inventory)));
 
   for (const category of ["Telephony", "AI models", "Connected integrations"]) {
     fireEvent.click(screen.getByRole("link", { name: category }));
-    expect(screen.getByRole("button", { name: "Connect other MCP" })).toBe(action);
+    expect(screen.getByRole("button", { name: "Connect MCP" })).toBe(action);
     expect(action).toBeVisible();
     expect(action).toBeEnabled();
     expect(screen.getByRole("status", { name: "Loading integration directory" })).toBeVisible();
     await act(async () => complete(Response.json(inventory)));
-    expect(screen.getByRole("button", { name: "Connect other MCP" })).toBe(action);
+    expect(screen.getByRole("button", { name: "Connect MCP" })).toBe(action);
   }
 });
 
