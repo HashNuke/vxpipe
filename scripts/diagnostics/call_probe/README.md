@@ -96,3 +96,5 @@ Set `adaptive = true` inside `[sip]` for a bounded startup experiment. The initi
 Live probe sessions release old audio frames even during a pause. A single event-loop timer removes frames after ten seconds and releases analyzed clips ten seconds after creation. Revocation clears both immediately when observed. A comparison finishing after withdrawal cannot republish its clips. The analysis worker can finish processing its bounded snapshot, which is discarded on return.
 
 If the probe cannot confirm recording permission during an evidence request, including a transport failure, it clears capture for the remainder of the session. A failure to collect optional receiver statistics leaves audio comparison available when permission is confirmed.
+
+Exclusions are cumulative. After a hold, the probe can measure the latest continuous segment when its segment number matches the server's exclusion count. It reports only the shared interval and similarity. The whole path stays inconclusive. Missing segment numbers, stale segments, observer losses and filtered tails cannot support this comparison.

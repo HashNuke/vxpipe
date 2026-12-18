@@ -21,4 +21,12 @@ defmodule Vxpipe.Gateway.Laws.ProbePlaybackTest do
     law(no_future(), expects: not recover?(:missing_next, 2, false, :voice))
     law(timestamp_pause(), expects: not recover?(:neighbors, 1, false, :voice))
   end
+
+  def overlap?(segment, excluded, dropped), do: segment == excluded and dropped == 0
+
+  laws "only the latest intact segment can measure overlap after exclusions" do
+    law(current(), expects: overlap?(4, 4, 0))
+    law(stale(), expects: not overlap?(3, 4, 0))
+    law(dropped(), expects: not overlap?(4, 4, 1))
+  end
 end
