@@ -23,9 +23,8 @@ Canonical pages include `/getting-started`, `/tenants`, `/t/:tenant_key/calls`,
 [`App.tsx`](../../../apps/vxpipe_console/assets/src/App.tsx); Phoenix must serve
 its document on direct loads of every supported client route.
 
-The voice playground has its own `/admin/samples` router, with
-`pipecat-console` and `transfer` children. Navigation stories simulate workflows;
-their controls are not proof that a production route starts calls.
+Tagged browser tests serve a dedicated caller on a local test host. The Console
+exposes sample admission and transfer actions through the shared APIs.
 
 ## Editor source is authoritative
 
@@ -64,11 +63,11 @@ For web admission, a backend prepares a call and issues a participant join token
 The client redeems it at
 `POST /api/tenants/:tenant_key/calls/:call_id/participants/:participant_key/sessions`.
 The resulting Gateway session owns subsequent signaling/connection authority.
-The playground uses Pipecat/RTVI and `/api/rtvi/offer` for negotiation; it does not
+The test caller uses Pipecat/RTVI and `/api/rtvi/offer` for negotiation; it does not
 expose a server API key to the browser. Treat tokens and session credentials as
 secrets, never navigation parameters.
 
-The database-backed inspection host and the live playground have different
+The database-backed inspection host and the test caller have different
 capabilities. A read-only snapshot renderer must not show active controls merely
 because the call is marked ongoing. Full reusable live-control integration
 remains tracked by the debug-console milestone.

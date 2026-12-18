@@ -19,6 +19,8 @@ defmodule Vxpipe.Console.CanonicalPageController do
     end
   end
 
+  def not_found(conn, _params), do: send_resp(conn, 404, "Not found")
+
   def legacy(conn, params) do
     case destination(conn.path_info) do
       nil -> AdminPageController.index(conn, params)

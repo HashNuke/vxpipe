@@ -5,7 +5,7 @@ import {
   isSessionResponse,
   requestSampleAdmission,
   type RoomConnection,
-} from "./sampleAdmission";
+} from "../sampleAdmission";
 
 type RoomSnapshot = {
   room_id: string;
@@ -19,7 +19,7 @@ type RoomResponse = {
   room: RoomSnapshot;
 };
 
-export type { RoomConnection } from "./sampleAdmission";
+export type { RoomConnection } from "../sampleAdmission";
 
 type CreateRoomPageProps = {
   onCreated: (connection: RoomConnection) => void;

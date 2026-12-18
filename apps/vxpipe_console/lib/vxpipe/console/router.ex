@@ -126,13 +126,6 @@ defmodule Vxpipe.Console.Router do
   end
 
   scope "/admin/samples" do
-    pipe_through [:browser, :operator_pages, :user_pages]
-
-    get "/pipecat-console", Vxpipe.Console.PageController, :index
-    get "/transfer", Vxpipe.Console.PageController, :index
-  end
-
-  scope "/admin/samples" do
     pipe_through :session_product_api
 
     post "/calls", Vxpipe.Console.SampleCallController, :create
@@ -141,6 +134,8 @@ defmodule Vxpipe.Console.Router do
 
   scope "/" do
     pipe_through :browser
+
+    get "/admin/samples/*path", Vxpipe.Console.CanonicalPageController, :not_found
 
     get "/operator/sign-in", Vxpipe.Console.LegacyOperatorSessionController, :guidance
     post "/operator/session", Vxpipe.Console.LegacyOperatorSessionController, :reject

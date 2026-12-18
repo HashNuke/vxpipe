@@ -161,7 +161,7 @@ defmodule Vxpipe.Console.Integration.StructuredAgentBrowserTest do
         )
 
       on_exit(fn -> :telemetry.detach(handler) end)
-      url = "http://127.0.0.1:#{port}/admin/samples/pipecat-console"
+      url = "http://127.0.0.1:#{port}/__structured/caller"
       IO.puts("structured_browser_ready " <> url)
       owner = self()
 

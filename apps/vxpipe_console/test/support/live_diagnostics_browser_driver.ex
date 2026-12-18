@@ -48,7 +48,7 @@ defmodule Vxpipe.Console.Test.LiveDiagnosticsBrowserDriver do
   def run!(origin, email, password, session, check_artifact) do
     with_browser(
       fn command ->
-        command.(["--args", @args, "open", origin <> "/admin/samples/pipecat-console"])
+        command.(["--args", @args, "open", origin <> "/__structured/caller"])
         command.(["set", "viewport", "1440", "1000"])
         command.(["eval", File.read!(@probe)])
         command.(["find", "role", "button", "click", "--name", "Create room", "--exact"])
