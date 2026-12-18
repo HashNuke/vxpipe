@@ -160,7 +160,9 @@ def test_human_speech_codec_control():
 def test_narrowband_baseline_preserves_sibilants_and_detects_real_loss(speech):
     # A 6 kHz consonant has no representation on an 8 kHz phone line.
     samples = (speech.astype(float) / 3).astype(np.int16)
-    samples[3200:4160] += (6000 * np.sin(np.arange(960) * 0.75 * np.pi)).astype(np.int16)
+    samples[3200:4160] += (6000 * np.sin(np.arange(960) * 0.75 * np.pi)).astype(
+        np.int16
+    )
     source = Audio(samples, 16000)
     phone = source.resample(8000).copy()
     assert compare(source, Audio(phone, 8000))["issues"] == []
@@ -182,3 +184,23 @@ def test_observed_all_zero_output_is_distinct_from_missing_frames(speech):
     }
     assert compare(source, missing).get("reason") != "observed_silent_output"
     assert compare(silence, silence).get("reason") != "observed_silent_output"
+
+
+@pytest.mark.parametrize(
+    "rate,target", [(8000, 16000), (24000, 8000), (48000, 16000), (44100, 16000)]
+)
+def test_comparison_resampling_keeps_last_frame_without_spawning_tools(
+    monkeypatch, rate, target
+):
+    import subprocess
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("live comparisons must not spawn a process for each conversion")
+
+    monkeypatch.setattr(subprocess, "run", forbidden)
+    raw = np.zeros(rate, dtype=np.int16)
+    raw[-rate // 50 :] = 1200
+    converted = Audio(raw, rate).resample(target)
+    assert len(converted) == target
+    assert np.allclose(converted[-target // 100 :], 1200, atol=2)
+    assert not Audio(raw[:0], rate).resample(target).size

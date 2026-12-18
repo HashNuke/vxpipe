@@ -1,10 +1,9 @@
 """Compare authorized mono PCM windows from the same direction. No transcript input."""
 
 import itertools
-import os
-import subprocess
 from dataclasses import dataclass
 
+import av
 import numpy as np
 
 
@@ -22,33 +21,17 @@ class Audio:
     def resample(self, rate):
         if self.rate == rate:
             return self.samples
-        data = subprocess.run(
-            [
-                "ffmpeg",
-                "-nostdin",
-                "-loglevel",
-                "error",
-                "-f",
-                "s16le",
-                "-ar",
-                str(self.rate),
-                "-ac",
-                "1",
-                "-i",
-                "pipe:0",
-                "-ar",
-                str(rate),
-                "-f",
-                "s16le",
-                "pipe:1",
-            ],
-            input=self.samples.astype("<i2").tobytes(),
-            capture_output=True,
-            env={"PATH": os.defpath},
-            check=True,
-            timeout=5,
+        if not self.samples.size:
+            return self.samples
+        converter = av.AudioResampler(format="s16", layout="mono", rate=rate)
+        frame = av.AudioFrame.from_ndarray(
+            np.ascontiguousarray(self.samples)[None, :], format="s16", layout="mono"
         )
-        return np.frombuffer(data.stdout, dtype="<i2")
+        frame.sample_rate = self.rate
+        frames = converter.resample(frame) + converter.resample(None)
+        if not frames:
+            return np.empty(0, dtype=np.int16)
+        return np.concatenate([part.to_ndarray().ravel() for part in frames])
 
 
 def _overlap_lag(x, y, corr):
