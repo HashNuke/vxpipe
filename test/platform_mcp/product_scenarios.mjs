@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 
 export const allTools = [
-  "list_tenants", "get_tenant", "list_flows", "get_flow", "create_flow",
+  "list_tenants", "get_tenant", "list_flows", "get_flow", "describe_flow_schema", "validate_flow", "create_flow",
   "update_flow", "publish_flow_revision", "list_services", "list_provider_models",
   "list_flow_tools", "list_flow_connections", "list_flow_destinations", "list_flow_numbers", "list_flow_voices",
   "create_call", "create_join_token", "hangup_call", "list_users", "list_role_options",
@@ -79,6 +79,11 @@ export async function exerciseProducts(client, { tenant, mount, secrets, progres
     assert.equal(unavailable.isError, true);
     assert.deepEqual(unavailable.structuredContent, { error: { code } });
   }
+  const schema = await tool("describe_flow_schema", { tenant_key: tenant });
+  assert.equal(schema.schema_version, source.schema_version);
+  const check = await tool("validate_flow", { tenant_key: tenant, flow_definition: source });
+  assert.equal(check.can_save, true);
+  assert.deepEqual(check.validation_errors, []);
   const draft = await tool("create_flow", { tenant_key: tenant, flow_definition: source });
   assert.equal(draft.revision, 1);
   const identity = { tenant_key: tenant, flow_id: draft.flow_id };

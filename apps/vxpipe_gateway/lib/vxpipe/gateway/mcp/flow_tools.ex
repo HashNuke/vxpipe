@@ -34,6 +34,15 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
     {"get_flow",
      "Read portable source and revision metadata; defaults to the latest saved revision.",
      Map.put(@identity, :revision, @revision), ["tenant_key", "flow_id"]},
+    {"describe_flow_schema", "Read portable flow fields and an example for the supported schema.",
+     Map.merge(@tenant, %{
+       schema_version: %{type: "string", maxLength: 128},
+       section: %{type: "string", enum: ~w(call human agent entry)}
+     }), ["tenant_key"]},
+    {"validate_flow",
+     "Check a draft without saving. May read carrier caller ID inventory. For edits provide both flow_id and base_revision.",
+     Map.merge(@identity, %{flow_definition: %{type: "object"}, base_revision: @revision}),
+     ["tenant_key", "flow_definition"]},
     {"create_flow",
      "Save a new draft with a server-generated ID. Does not publish or start a call.",
      Map.put(@tenant, :flow_definition, %{type: "object"}), ["tenant_key", "flow_definition"]},
@@ -69,7 +78,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
                readOnlyHint: read?,
                destructiveHint: not read?,
                idempotentHint: read?,
-               openWorldHint: false
+               openWorldHint: name in ["validate_flow" | @write_names]
              }
            }
          end)
@@ -136,6 +145,42 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
         ])
 
       {:ok, Map.put(result, :flow_definition, flow.source)}
+    end
+  end
+
+  def call(actor, "describe_flow_schema", args, _options) do
+    with :ok <- Calls.authorize_flows(actor, :read, args["tenant_key"]),
+         do: Vxpipe.Gateway.MCP.FlowSchema.describe(args)
+  end
+
+  def call(actor, "validate_flow", args, options) do
+    options = Keyword.drop(options, [:flow_id, :base_revision])
+
+    options =
+      if args["flow_id"],
+        do:
+          Keyword.merge(options, flow_id: args["flow_id"], base_revision: args["base_revision"]),
+        else: options
+
+    with {:ok, checked} <-
+           Vxpipe.Calls.FlowAuthoring.validate(
+             actor,
+             args["tenant_key"],
+             args["flow_definition"],
+             options
+           ) do
+      errors = FlowErrors.validation_errors(checked.validation_errors)
+
+      {:ok,
+       %{
+         can_save: true,
+         validation_errors: errors,
+         validation_warnings: checked.validation_warnings,
+         effective: checked.effective,
+         publication_blockers: FlowErrors.validation_errors(checked.publication_blockers),
+         probe_blockers: ["probe_unavailable"],
+         deferred_checks: ["credential_activation", "route_availability", "call_preparation"]
+       }}
     end
   end
 
@@ -217,6 +262,12 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
          do: CatalogPage.paginate(models, args["page"], args["page_size"])
   end
 
+  def error("describe_flow_schema", :unsupported_flow_schema),
+    do: %{
+      code: "unsupported_flow_schema",
+      supported_version: Vxpipe.CallEngine.Flow.schema_version()
+    }
+
   def error(name, reason) when name in ["list_flows", "get_flow"] do
     {_status, projected} = FlowErrors.read_response(reason)
     projected
@@ -235,12 +286,22 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
     projected
   end
 
+  defp action("validate_flow"), do: :write
   defp action(name), do: if(name in @write_names, do: :write, else: :read)
+
+  @doc false
+  def valid_target?(id?, base?), do: (id? and base?) or (not id? and not base?)
 
   defp validate(name, arguments) when is_map(arguments) do
     with %{inputSchema: schema} <- Enum.find(@tools, &(&1.name == name)),
          {:ok, validated} <- Vxpipe.Gateway.MCP.ToolArguments.validate(arguments, schema) do
-      {:ok, validated}
+      if name == "validate_flow" and
+           not valid_target?(
+             Map.has_key?(validated, "flow_id"),
+             Map.has_key?(validated, "base_revision")
+           ),
+         do: {:error, :invalid_tool_arguments},
+         else: {:ok, validated}
     else
       _invalid -> {:error, :invalid_tool_arguments}
     end

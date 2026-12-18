@@ -238,6 +238,9 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
 
   def transfer_allowlist(%{kind: :human}), do: nil
 
+  @doc false
+  def source_fields(kind), do: kind_fields(kind)
+
   defp kind_fields(:entry), do: @entry_fields
   defp kind_fields(:human), do: @human_fields
   defp kind_fields(:agent), do: @agent_fields
