@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { workspaceMeta } from "./workspaceMeta";
+import { workspaceMeta } from "../workspaceMeta";
 
 const meta = {
   ...workspaceMeta,
-  title: "Vxpipe/Console/Tenants/Dashboard",
+  title: "Vxpipe/Console/Dashboard/Overview",
   args: { ...workspaceMeta.args, recentCallsUnavailable: false },
   argTypes: { ...workspaceMeta.argTypes, recentCallsUnavailable: { control: "boolean" } },
 } satisfies Meta<typeof workspaceMeta.component>;
