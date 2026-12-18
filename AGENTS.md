@@ -191,6 +191,65 @@ each checkout.
 - Keep tests in the umbrella application that owns the behavior. Run focused
   tests from that child application's directory when iterating.
 
+## Storybook organization and page composition
+
+- Treat the root Storybook as the UI source of truth across milestones. Keep
+  the design system, feature components and assembled pages in one catalogue.
+  Keep React SDK stories under `Vxpipe/React`. For Console, use
+  `Vxpipe/Console/shared/<Component>` for shared controls and patterns,
+  `Vxpipe/Console/<Domain>/components/<Component>` for feature compositions
+  and `Vxpipe/Console/<Domain>/<Page>` for assembled pages.
+- Maintain one canonical `*.stories.tsx` file per component or page. Update
+  existing stories in place, preserve story IDs and reuse typed fixtures.
+  Add stories for distinct states. Never fork a page by milestone, theme
+  or viewport.
+- Grow the design system as features need it. Extend existing components
+  with reusable variants first. When promoting shared behavior out of a
+  feature, migrate consumers in the same change. Review shared stories
+  alongside all affected pages and user flows.
+
+### Presentational views and containers
+
+- Build the presentational view first. Compose pages from shared and feature
+  views. Define typed display props and callbacks for user actions. Keep
+  markup, styling and local interaction state such as focus or tooltip
+  visibility in the view.
+- Keep page and feature containers separate from reusable views. Containers
+  fetch data, handle navigation, apply permission and business rules, and
+  translate results into display props. Keep the app shell independent of
+  feature workflows by passing it translated navigation and authorized actions.
+- Render the actual production UI components and page views in Storybook.
+  Never create Storybook-only UI components, duplicate page implementations
+  or recreate production markup and styling in stories. Limit stories to
+  typed fixtures, callbacks, decorators and interaction checks.
+
+## Storybook approval for every milestone
+
+- Read the milestone and audit the catalogue before implementation. Map each
+  affected page, component and user flow to existing stories and identify
+  gaps. Design the full milestone in Storybook before wiring production
+  containers, backend logic, database changes or integrations.
+- Build or update the views and interaction checks for applicable loading,
+  empty, success, error, validation, disabled and permission states. Show
+  intermediate states during refreshes, filtering, pagination and submissions.
+  Use shared skeletons matching the affected layout, preserve entered values
+  and unaffected controls, prevent duplicate submissions and clear pending
+  states on success, failure or cancellation.
+- Use the same localization and formatting as production. Announce loading
+  status, mark busy regions, hide decorative placeholders from assistive
+  technology and respect reduced motion.
+- Support light and dark themes for every page and component. Default to
+  light regardless of operating system settings. Review both themes with
+  the Storybook toolbar on phone and desktop, including keyboard focus,
+  contrast, long text and overlays.
+- Run `npm run storybook` and `npm run build-storybook` from the umbrella
+  root. Present links to every affected story and wait for explicit user
+  design approval before integration. Record the approved scope and revision
+  in Vxpipe labnotes. Return material UI changes for approval.
+- For milestones with no visible changes, document that finding and confirm
+  scope with the user at the same checkpoint. Keep design approval separate
+  from implementation acceptance and rendered production UI verification.
+
 ## UI and browser verification
 
 - Inspect every UI or web application change in a rendered browser. Source
