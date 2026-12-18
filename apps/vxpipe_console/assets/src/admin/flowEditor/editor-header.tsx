@@ -40,7 +40,22 @@ export type EditorHeaderProps = {
   toolbar?: ReactNode;
 };
 
-export function FlowEditorHeader({
+export function FlowEditorHeader({ revision, publishedRevision, publication, allIssues, saveDisabled = false,
+  authoringDisabled = false, ...props }: EditorHeaderProps) {
+  const { saving, loading, publishing, readOnly = false, dirty = false, issueCount = 0, jsonDraftCount = 0 } = props;
+  const disabled = !!(saving || loading || publishing || readOnly);
+  const draftDisabled = disabled || saveDisabled || authoringDisabled;
+  const publishDisabled = disabled || authoringDisabled || jsonDraftCount > 0 ||
+    (saveDisabled && (dirty || revision === undefined)) ||
+    (allIssues ? allIssues.some(isPublishBlockingIssue) : issueCount > 0);
+  return <FlowEditorHeaderView {...props} {...{ disabled, draftDisabled, publishDisabled }}
+    publicationStatus={props.publicationStatus ?? <PublicationStatus publication={publication ?? {
+            version: publishedRevision ?? null, revision: publishedRevision ?? null,
+            unpublishedChanges: revision !== publishedRevision, draftSavedAt: null, history: [],
+          }} />} />;
+}
+
+export function FlowEditorHeaderView({
   backHref,
   onBack,
   flowName,
@@ -48,13 +63,9 @@ export function FlowEditorHeader({
   publishing = false,
   loading,
   layout = "canvas",
-  revision,
-  publishedRevision,
   publicationStatus,
-  publication,
   dirty = false,
   issueCount = 0,
-  allIssues,
   readOnly = false,
   onEditFlowName,
   onSaveDraft,
@@ -63,13 +74,15 @@ export function FlowEditorHeader({
   onShowSource,
   jsonDraftCount = 0,
   onShowJsonDraft,
-  saveDisabled = false,
-  authoringDisabled = false,
   toolbar,
-}: EditorHeaderProps) {
-  const busy = saving || loading || publishing;
-  const disabled = busy || readOnly;
-  const draftDisabled = disabled || saveDisabled || authoringDisabled;
+  disabled,
+  draftDisabled,
+  publishDisabled,
+}: Omit<EditorHeaderProps, "revision" | "publishedRevision" | "publication" | "allIssues" | "saveDisabled" | "authoringDisabled"> & {
+  disabled: boolean;
+  draftDisabled: boolean;
+  publishDisabled: boolean;
+}) {
   const openingSource = useRef(false);
   return (
     <div
@@ -102,10 +115,7 @@ export function FlowEditorHeader({
             </button>
           </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {publicationStatus ?? <PublicationStatus publication={publication ?? {
-            version: publishedRevision ?? null, revision: publishedRevision ?? null,
-            unpublishedChanges: revision !== publishedRevision, draftSavedAt: null, history: [],
-          }} />}
+          {publicationStatus}
           {dirty && <span>Unsaved changes</span>}
           {readOnly && <Badge variant="outline">Read only</Badge>}
         </div>
@@ -115,11 +125,7 @@ export function FlowEditorHeader({
             <CircleAlert className="h-4 w-4" />{issueCount} {issueCount === 1 ? "issue" : "issues"}
           </Button>}
           <div role="group" aria-label="Publish actions" className="inline-flex shrink-0 items-stretch border-l border-border">
-            <Button variant="ghost" size="sm" className="h-auto min-h-10 rounded-none px-3 has-[>svg]:px-3 focus-visible:ring-inset" onClick={onPublish} disabled={(() => {
-              if (disabled || authoringDisabled || jsonDraftCount > 0 || (saveDisabled && (dirty || revision === undefined))) return true;
-              if (allIssues) return allIssues.some(isPublishBlockingIssue);
-              return issueCount > 0;
-            })()}>
+            <Button variant="ghost" size="sm" className="h-auto min-h-10 rounded-none px-3 has-[>svg]:px-3 focus-visible:ring-inset" onClick={onPublish} disabled={publishDisabled}>
               {saving || publishing ? <LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Rocket className="h-4 w-4" />}
               {saving ? "Saving…" : publishing ? "Publishing…" : "Publish"}
             </Button>
