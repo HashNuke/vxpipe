@@ -1,9 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Button } from "../Button";
-import { PageToast } from "../PageToast";
-import { SetupDialog } from "../SetupDialog";
-import { DiagnosticsSettingsControl } from "./DiagnosticsSettingsControl";
-import { FormField, FormMessage } from "./FormField";
+import { InstallationAccessUnavailable, InstallationSettingsView } from "./InstallationSettingsView";
 import { normalizeInstanceUrl } from "./instanceUrl";
 import type { DiagnosticsSettings, InstallationSettings } from "./authenticationApi";
 import type { PageState, SystemKind } from "./types";
@@ -22,7 +18,7 @@ export type InstallationSaveOutcome = {
   needsDiagnosticsReload?: boolean;
 };
 
-/** Shared presentation for persisted settings and interactive Storybook fixtures. */
+/** Owns drafts, validation and independent save outcomes for both settings sections. */
 export function InstallationSettingsPage({ roleKind, publicUrl, diagnostics, diagnosticsState = "ready", onSave, state = "ready", onRetry, onReloadDiagnostics }: {
   roleKind: SystemKind; publicUrl: string; installationRevision?: number;
   diagnostics?: DiagnosticsSettings; diagnosticsState?: "loading" | "ready" | "unavailable";
@@ -53,10 +49,7 @@ export function InstallationSettingsPage({ roleKind, publicUrl, diagnostics, dia
     setDiagnosticsError(undefined);
   }, [diagnostics]);
 
-  if (roleKind !== "superadmin" && roleKind !== "admin") return <main className="access-page">
-    <h1>Access unavailable</h1>
-    <p className="access-lead">Only Admins and Superadmins can manage installation settings.</p>
-  </main>;
+  if (roleKind !== "superadmin" && roleKind !== "admin") return <InstallationAccessUnavailable />;
 
   const isSuperadmin = roleKind === "superadmin";
   const urlEditable = isSuperadmin && state === "ready";
@@ -144,61 +137,37 @@ export function InstallationSettingsPage({ roleKind, publicUrl, diagnostics, dia
     }
   }
 
-  const dismissDiagnosticsNotice = () => setDiagnosticsNotice(undefined);
+  function closeConfirmation() {
+    setProposedUrl(undefined);
+    setUrlError(undefined);
+  }
 
-  return <main className="access-page access-narrow installation-settings">
-    <h1>Installation</h1>
-    {isSuperadmin ? <>
-    <p className="access-lead">Manage the address used by this VxPipe installation. This URL is used by users to access this app and by integrations within the app, such as Telephony and MCPs.</p>
-    {state === "loading" ? <p role="status" className="access-message">Loading installation settings…</p> : state === "unavailable" ? <>
-      <FormMessage error>Installation settings could not be loaded.</FormMessage>
-      <Button onClick={onRetry}>Try again</Button>
-    </> : null}
-    </> : null}
-    <form className="access-form" onSubmit={submit} noValidate>
-      {isSuperadmin && state === "ready" ? <>
-        <FormField label="Vxpipe URL" type="url" autoComplete="url" spellCheck={false}
-          value={draft} disabled={pending}
-          hint="Include https:// and a port if needed. HTTP is allowed for localhost."
-          onChange={event => { setDraft(event.target.value); setUrlError(undefined); setUrlNotice(undefined); }} />
-        {!proposedUrl && urlError ? <FormMessage error>{urlError}</FormMessage> : null}
-        {urlNotice ? <p role="status">{urlNotice}</p> : null}
-      </> : null}
-      <section className="installation-diagnostics" aria-labelledby="installation-diagnostics-heading">
-        <h2 id="installation-diagnostics-heading">Diagnostics</h2>
-        {diagnosticsState === "loading" ? <p role="status">Loading diagnostics settings…</p>
-          : !diagnosticsReady ? <>
-            <FormMessage error>Diagnostics settings could not be loaded. Try again.</FormMessage>
-            <Button type="button" onClick={onReloadDiagnostics}>Reload diagnostics settings</Button>
-          </>
-          : <>
-            <DiagnosticsSettingsControl enabled={enabledDraft} morseProviderEnabled={morseDraft}
-              disabled={pending || needsReload}
-              onChange={next => {
-                setEnabledDraft(next.enabled); setMorseDraft(next.morseProviderEnabled);
-                setDiagnosticsError(undefined); setDiagnosticsNotice(undefined);
-              }} />
-            {pending ? <p role="status">Saving…</p> : null}
-            {diagnosticsNotice ? <PageToast message={diagnosticsNotice} onDismiss={dismissDiagnosticsNotice} /> : null}
-            {diagnosticsError ? <FormMessage error>{diagnosticsError}</FormMessage> : null}
-            {needsReload ? <Button type="button" onClick={onReloadDiagnostics}>Reload diagnostics settings</Button> : null}
-          </>}
-      </section>
-      <div className="access-actions"><Button className="access-primary" type="submit" disabled={saveDisabled}>{pending ? "Saving…" : "Save changes"}</Button></div>
-    </form>
-    {proposedUrl ? <SetupDialog title="Change Vxpipe URL?" busy={pending} onClose={() => { setProposedUrl(undefined); setUrlError(undefined); }}>
-      <div className="installation-url-confirm">
-        <dl>
-          <div><dt>Current URL</dt><dd>{savedUrl}</dd></div>
-          <div><dt>New URL</dt><dd>{proposedUrl}</dd></div>
-        </dl>
-        <p className="access-muted">Update phone-provider webhooks that use this installation’s address. MCP clients may need to reconnect with OAuth. Keep the old address reachable until existing calls end.</p>
-        {urlError ? <FormMessage error>{urlError}</FormMessage> : null}
-        <div className="access-actions">
-          <Button type="button" disabled={pending} onClick={() => { setProposedUrl(undefined); setUrlError(undefined); }}>Cancel</Button>
-          <Button type="button" className="access-primary" disabled={pending} onClick={() => void persist(proposedUrl, diagnosticsForUrlSave.enabled, diagnosticsForUrlSave.morseProviderEnabled)}>{pending ? "Saving…" : "Change URL"}</Button>
-        </div>
-      </div>
-    </SetupDialog> : null}
-  </main>;
+  return <InstallationSettingsView
+    state={state}
+    url={isSuperadmin ? {
+      draft, savedUrl, proposedUrl, urlError, urlNotice, onRetry,
+      onChange: value => { setDraft(value); setUrlError(undefined); setUrlNotice(undefined); },
+      onClose: closeConfirmation,
+      onConfirm: () => {
+        if (proposedUrl) void persist(proposedUrl, diagnosticsForUrlSave.enabled, diagnosticsForUrlSave.morseProviderEnabled);
+      },
+    } : undefined}
+    diagnosticsState={diagnosticsState === "loading" ? "loading" : diagnosticsReady ? "ready" : "unavailable"}
+    enabledDraft={enabledDraft}
+    morseDraft={morseDraft}
+    diagnosticsError={diagnosticsError}
+    diagnosticsNotice={diagnosticsNotice}
+    needsReload={needsReload}
+    pending={pending}
+    saveDisabled={saveDisabled}
+    onDiagnostics={next => {
+      setEnabledDraft(next.enabled);
+      setMorseDraft(next.morseProviderEnabled);
+      setDiagnosticsError(undefined);
+      setDiagnosticsNotice(undefined);
+    }}
+    dismissDiagnosticsNotice={() => setDiagnosticsNotice(undefined)}
+    onReloadDiagnostics={onReloadDiagnostics}
+    onSubmit={submit}
+  />;
 }

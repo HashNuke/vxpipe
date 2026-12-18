@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { InstallationSettingsPage } from "./InstallationSettingsPage";
+import { InstallationSettingsView } from "./InstallationSettingsView";
 import type { DiagnosticsSettings } from "./authenticationApi";
 
 afterEach(cleanup);
@@ -161,4 +162,16 @@ test("invalid edits and a normalized unchanged URL never trigger a save", () => 
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(save).not.toHaveBeenCalled();
+});
+
+test("the installation display renders a diagnostics-only draft without a role or URL", () => {
+  const onDiagnostics = vi.fn();
+  render(<InstallationSettingsView
+    state="ready" diagnosticsState="ready" enabledDraft={false} morseDraft={false}
+    onDiagnostics={onDiagnostics} onSubmit={vi.fn()} pending={false} needsReload={false}
+    saveDisabled dismissDiagnosticsNotice={vi.fn()}
+  />);
+  expect(screen.queryByLabelText("Vxpipe URL")).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Enable MorseCode provider" }));
+  expect(onDiagnostics).toHaveBeenCalledWith({ enabled: false, morseProviderEnabled: true });
 });
