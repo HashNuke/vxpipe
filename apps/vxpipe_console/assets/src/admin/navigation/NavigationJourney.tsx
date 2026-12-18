@@ -1,5 +1,3 @@
-import { CreateRoomView } from "../../CreateRoomPage";
-import { TransferDeskView } from "../../TransferPage";
 import { AccessFrame } from "../authentication/AccessFrame";
 import { AccessStatus } from "../authentication/AccessStatus";
 import { accountStatus, passwordChangedNotice } from "../authentication/accountMessages";
@@ -83,7 +81,6 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   const [selection, setSelection] = useState<string>();
   const [signedOut, setSignedOut] = useState(false);
   const [loginNotice, setLoginNotice] = useState<string>();
-  const [roomError, setRoomError] = useState<string>();
   const [tenantSaved, setTenantSaved] = useState(false);
   const [query, setQuery] = useState("");
   const [directoryPage, setDirectoryPage] = useState(1);
@@ -96,7 +93,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   useEffect(() => {
     const listener = () => {
       const next = window.location.hash.slice(1);
-      if (!next && (/\/(dashboard|flows|calls)$/.test(entryPath) || entryPath.startsWith("/samples/"))) {
+      if (!next && /\/(dashboard|flows|calls)$/.test(entryPath)) {
         setPath(entryPath);
         setFilter(new URLSearchParams(initialPath.split("?")[1]).get("flow_id"));
       }
@@ -163,21 +160,7 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   if (/\/calls\/[^/]+$/.test(path)) return <CallDetailsStory scenario={tenant && tenantAccess(role, user, tenant, "calls") !== "none" ? "ended" : "unavailable"} theme={theme} />;
   if (/^\/platform\/services(?:\/|$)/.test(path) && !navigationItems(role, user).platform.some(item => item.href === "/platform/services")) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow this action.")}</main>);
   if (/^\/platform\/services(?:\/|$)/.test(path)) return shell(<NavigationServices tenant={tenants[0]} platform canManagePlatform={canWritePlatformServices(role)} readOnly={!canWritePlatformServices(role)} onNavigate={navigate} />);
-  if (["/getting-started", "/samples/voice", "/samples/transfer"].includes(path) && !canCreateTenants(role)) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow platform sample setup.")}</main>);
-  if (path === "/samples/voice") return shell(<CreateRoomView creating={false} error={roomError}
-    onCreate={() => setRoomError("The gateway could not create a room. Check that bin/dev is running, then try again.")} />);
-  if (path === "/samples/transfer") return shell(
-    <div style={{ display: "contents" }} onClick={event => {
-      if (!shouldInterceptNavigation(event) || !(event.target instanceof Element)) return;
-      if (event.target.closest("a")?.pathname !== "/admin/samples/pipecat-console") return;
-      event.preventDefault();
-      navigate("/samples/voice");
-    }}>
-      <TransferDeskView phase="idle" status="Desk offline" events={[]}
-        action={{ kind: "connect", disabled: true, run: () => undefined }}
-        error="Open the transfer desk from the caller console to select a call." />
-    </div>
-  );
+  if (path === "/getting-started" && !canCreateTenants(role)) return shell(<main>{heading("Access unavailable")}{empty("Permission required", "Your role does not allow platform sample setup.")}</main>);
   if (path === "/api-keys" || path === "/api-keys/new") {
     const permitted = navigationItems(role, user).platform.some(item => item.href === "/api-keys");
     return shell(permitted ? <ApiKeysPage key={path} api={keysApi} initialCreating={path.endsWith("/new")} onCreatingChange={creating => navigate(creating ? "/api-keys/new" : "/api-keys")} /> : <main>{heading("Access unavailable")}</main>);

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 vi.mock("@pipecat-ai/voice-ui-kit", () => ({
   ConsoleTemplate: ({
@@ -37,11 +37,7 @@ vi.mock("@pipecat-ai/voice-ui-kit", () => ({
   ),
 }));
 
-import PlaygroundApp from "./PlaygroundApp";
-
-beforeEach(() => {
-  window.history.replaceState({}, "", "/admin/samples/pipecat-console");
-});
+import SampleCaller from "./SampleCaller";
 
 afterEach(() => {
   cleanup();
@@ -50,21 +46,12 @@ afterEach(() => {
 });
 
 test("starts on the Pipecat Console room-creation page", () => {
-  render(<PlaygroundApp />);
+  render(<SampleCaller />);
 
   expect(screen.getByRole("button", { name: "Create room" })).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "RTVI console" })).not.toBeInTheDocument();
 });
 
-test("keeps transfer acceptance on its own destination page", () => {
-  window.history.replaceState({}, "", "/admin/samples/transfer");
-
-  render(<PlaygroundApp />);
-
-  expect(screen.getByRole("button", { name: "Connect transfer desk" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Create room" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: "RTVI console" })).not.toBeInTheDocument();
-});
 
 test("creates a room when randomUUID is unavailable on an HTTP origin", async () => {
   vi.stubGlobal("crypto", {
@@ -80,7 +67,7 @@ test("creates a room when randomUUID is unavailable on an HTTP origin", async ()
     .mockResolvedValueOnce({ ok: false });
   vi.stubGlobal("fetch", fetchMock);
 
-  render(<PlaygroundApp />);
+  render(<SampleCaller />);
   fireEvent.click(screen.getByRole("button", { name: "Create room" }));
 
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -103,13 +90,12 @@ test("enters the uncluttered Pipecat page after creating a room", async () => {
 
   const fetchMock = stubDurableAdmission();
 
-  render(<PlaygroundApp />);
+  render(<SampleCaller />);
   fireEvent.click(screen.getByRole("button", { name: "Create room" }));
 
   const console = await screen.findByRole("region", { name: "RTVI console" });
 
-  expect(console).toHaveTextContent("Vxpipe RTVI Playground");
-  expect(screen.getByRole("link", { name: "Open transfer desk" })).toHaveAttribute("href", "/admin/samples/transfer?tenant_key=BBBBBBBBBBBBBBBB&call_id=30000000-0000-4000-8000-000000000003");
+  expect(console).toHaveTextContent("Voice acceptance");
   expect(console).toHaveAttribute("data-transport", "smallwebrtc");
   expect(console).toHaveAttribute("data-webrtc-url", "/api/rtvi/offer");
   expect(console).toHaveAttribute("data-session-id", "sess_demo");
@@ -141,7 +127,7 @@ test("enters the uncluttered Pipecat page after creating a room", async () => {
 test("returns to room creation after a connected client disconnects", async () => {
   stubDurableAdmission();
 
-  render(<PlaygroundApp />);
+  render(<SampleCaller />);
   fireEvent.click(screen.getByRole("button", { name: "Create room" }));
 
   expect(await screen.findByRole("region", { name: "RTVI console" })).toBeInTheDocument();
@@ -188,7 +174,7 @@ test("keeps the database-free trusted room fallback", async () => {
 
   vi.stubGlobal("fetch", fetchMock);
 
-  render(<PlaygroundApp />);
+  render(<SampleCaller />);
   fireEvent.click(screen.getByRole("button", { name: "Create room" }));
 
   const console = await screen.findByRole("region", { name: "RTVI console" });
@@ -204,7 +190,7 @@ test("keeps the database-free trusted room fallback", async () => {
 test("missing or forbidden samples never fall back to unmanaged rooms", async () => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: { code: "sample_call_not_found" } }) });
   vi.stubGlobal("fetch", fetchMock);
-  render(<PlaygroundApp />);
+  render(<SampleCaller />);
   fireEvent.click(screen.getByRole("button", { name: "Create room" }));
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledOnce();

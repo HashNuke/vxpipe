@@ -113,9 +113,6 @@ defmodule Vxpipe.Console.RequireUser do
   defp permitted?(principal, ["admin", "diagnostics" | _]),
     do: principal.account_kind == :superadmin
 
-  defp permitted?(principal, ["admin", "samples" | _]),
-    do: installed?(principal, "tenants.write")
-
   defp permitted?(principal, ["admin", "tenants", tenant, "flows" | _]),
     do: tenant?(principal, "flows.read", tenant)
 
