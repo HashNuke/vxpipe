@@ -8,7 +8,7 @@ import {
 
 import { dataRequestCallFixture } from "./dataRequestCallFixture";
 import { keypadCallFixture } from "./keypadCallFixture";
-import { calls, demoFlow } from "./callFixtures";
+import { calls, demoFlow, directoryItem } from "./callFixtures";
 import type { CallSummary, FlowContext } from "./callTypes";
 import type { CallDetailsPageState } from "./callDetailsTypes";
 import { demoTenant } from "./flowFixtures";
@@ -42,8 +42,10 @@ const longFlow: FlowContext = {
   name: "International delivery rescheduling and customer resolution",
 };
 
+type DetailCall = CallSummary & { phoneNumber?: string | null; localAccountName?: string };
+
 function snapshot(
-  selectedCall: CallSummary,
+  selectedCall: DetailCall,
   completeness: "complete" | "incomplete" | "unconfirmed",
   content: "default" | "long" | "metrics" = "default",
   recording: CallRecordingStatus = { status: "not_requested" },
@@ -86,9 +88,9 @@ function snapshot(
           role: "caller",
           state: selectedCall.startedAt === null ? "inactive" : ended ? "left" : "listening",
           description: null,
-          connection: { kind: "webrtc" },
+          connection: selectedCall.phoneNumber ? { kind: "phone", phoneNumber: selectedCall.phoneNumber } : { kind: "webrtc" },
           capabilities: [
-            { name: "Audio input", provider: "Browser" },
+            { name: "Audio input", provider: selectedCall.localAccountName ? "SIP" : selectedCall.phoneNumber ? "Phone" : "Browser" },
             { name: "Speech to text", provider: "Deepgram", model: "flux-general-en" },
           ],
           systemPrompt: null,
@@ -330,7 +332,7 @@ function liveController(
 }
 
 function readyState(
-  selectedCall: CallSummary,
+  selectedCall: DetailCall,
   completeness: "complete" | "incomplete" | "unconfirmed",
   flow: FlowContext = demoFlow,
   tenant: TenantContext = demoTenant,
@@ -410,5 +412,6 @@ export function callDetailsFixtureForCall(
   flow: FlowContext,
   tenant: TenantContext,
 ): CallDetailsPageState {
-  return readyState(call, call.archiveState, flow, tenant);
+  const { phoneNumber, localAccountName } = directoryItem(call);
+  return readyState({ ...call, phoneNumber, localAccountName }, call.archiveState, flow, tenant);
 }

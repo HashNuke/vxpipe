@@ -169,3 +169,18 @@ test("the filtered Calls story shows the remote number and local SIP line in bot
   expect(screen.getByRole("link", { name: /Incoming call, \+15550001001, To Library desk · 101/ })).toBeVisible();
   expect(screen.getByRole("link", { name: /Outgoing call, \+15550001002, From Library desk · 101/ })).toBeVisible();
 });
+
+test.each([
+  ["018f27cb-6f87-7d1c-a61f-8873cb667342", "+15550001001"],
+  ["018f27a2-51d5-77c9-a44f-e5c648bf8495", "+15550001002"],
+])("SIP call %s keeps its phone number when opening participant details", (id, number) => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  history.replaceState({}, "", "#/admin/tenants/library/calls/" + id);
+  render(<CallDetailsStory scenario="ongoing" theme="dark" />);
+  const caller = screen.getByRole("button", { name: "View Caller details" });
+  expect(caller).toHaveTextContent(number);
+  fireEvent.click(caller);
+  const panel = within(screen.getByRole("region", { name: "Participant details" }));
+  expect(panel.getByText(number)).toBeVisible();
+  expect(panel.getByText("SIP")).toBeVisible();
+});
