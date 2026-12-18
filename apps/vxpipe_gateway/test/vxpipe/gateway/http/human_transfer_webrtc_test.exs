@@ -200,6 +200,85 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
   end
 
   @tag morse: true
+  test "probe hears the reason and notice only on the accepting staff leg" do
+    alias Vxpipe.Gateway.Probe.Peer
+    plan = compile_plan(morse: true, transfer_notice: "T", wait_sounds: nil)
+    assert {:ok, room} = Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan)
+    stop_room_on_exit(plan)
+    caller_session = issue_session(plan, room, plan.participants["caller"].participant_id)
+    assert {:ok, caller} = Peer.open(caller_session.session_id)
+    assert_receive {:probe_peer, ^caller, :ready}, 10000
+    assert {:ok, config} = MorseCodeConfig.new(Keyword.put(@morse_options, :sample_rate, 16000))
+    assert {:ok, pcm} = MorseEncoder.encode(config, "SOS")
+    assert :ok = Peer.play(caller, pcm)
+    assert_receive {:test_agent_runtime_stream, provider, _}, 6000
+
+    assert {:ok, tool} =
+             ToolCall.new(
+               id: "handoff",
+               name: "transfer",
+               arguments: %{"destination" => "human-support", "reason" => "E"}
+             )
+
+    assert {:ok, response} = ModelResponse.new(text: "", tool_calls: [tool])
+    send(provider, {:test_agent_runtime_response, {:ok, response}})
+    assert_receive {:probe_peer, ^caller, {:transfer, "preparing"}}, 5000
+    session = issue_session(plan, room, plan.participants["human-support"].participant_id)
+    assert {:ok, staff} = Peer.open(session.session_id, :staff)
+    assert {:error, :not_ready} = Peer.accept(staff)
+    assert_receive {:probe_peer, ^staff, :acceptance_ready}, 10000
+    assert {:ok, decoder} = MorseDecoder.new(config)
+    assert_private_audio(staff, caller, decoder, System.monotonic_time(:millisecond) + 4000)
+    assert :ok = Peer.accept(staff)
+    assert_receive {:probe_peer, ^staff, :active}, 5000
+    assert_receive {:probe_peer, ^caller, {:transfer, "completed"}}, 5000
+    refute Peer.accept(staff) == :ok
+
+    tone =
+      for i <- 1..8000,
+          into: <<>>,
+          do: <<round(4000 * :math.sin(i * :math.pi() / 8))::signed-little-16>>
+
+    assert :ok = Peer.play(staff, tone)
+    assert_bridge_audio(caller, System.monotonic_time(:millisecond) + 5000)
+    Peer.close(staff)
+    Peer.close(caller)
+  end
+
+  defp assert_bridge_audio(caller, deadline) do
+    assert deadline > System.monotonic_time(:millisecond)
+
+    receive do
+      {:probe_peer, ^caller, {:pcm, pcm}} ->
+        refute tone?(pcm, 700, 16000)
+        unless tone?(pcm, 1000, 16000), do: assert_bridge_audio(caller, deadline)
+    after
+      max(deadline - System.monotonic_time(:millisecond), 0) ->
+        flunk("No staff audio after acceptance")
+    end
+  end
+
+  defp assert_private_audio(staff, caller, staff_decoder, deadline) do
+    assert deadline > System.monotonic_time(:millisecond)
+
+    receive do
+      {:probe_peer, ^staff, {:pcm, pcm}} ->
+        {:ok, next, events} =
+          if staff_decoder.current_kind == nil and not tone?(pcm, 700, 16000),
+            do: {:ok, staff_decoder, []},
+            else: MorseDecoder.push(staff_decoder, pcm)
+
+        unless {:final, "E T"} in events, do: assert_private_audio(staff, caller, next, deadline)
+
+      {:probe_peer, ^caller, {:pcm, pcm}} ->
+        refute tone?(pcm, 700, 16000)
+        assert_private_audio(staff, caller, staff_decoder, deadline)
+    after
+      max(deadline - System.monotonic_time(:millisecond), 0) -> flunk("No private briefing heard")
+    end
+  end
+
+  @tag morse: true
   test "native peers exchange Morse speech and transcripts before and after human transfer" do
     plan = compile_plan(morse: true, transfer_notice: "E")
     caller = Map.fetch!(plan.participants, "caller")

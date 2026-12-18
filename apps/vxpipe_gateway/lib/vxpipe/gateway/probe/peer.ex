@@ -8,11 +8,11 @@ defmodule Vxpipe.Gateway.Probe.Peer do
 
   @frame 640
 
-  def open(session) do
+  def open(session, role \\ :caller) when role in [:caller, :staff] do
     with {:ok, tree} <-
            DynamicSupervisor.start_child(
              Vxpipe.Gateway.Probe.Supervisor,
-             {PeerTree, {self(), session}}
+             {PeerTree, {self(), session, role}}
            ) do
       {:ok, PeerTree.child(tree, __MODULE__)}
     end
@@ -23,6 +23,7 @@ defmodule Vxpipe.Gateway.Probe.Peer do
   def start_link(args), do: GenServer.start_link(__MODULE__, args)
   def play(pid, pcm), do: request(pid, {:play, pcm})
   def interrupt(pid), do: request(pid, :interrupt)
+  def accept(pid), do: request(pid, :accept)
   def close(pid), do: request(pid, :close)
 
   defp request(pid, command) do
@@ -33,7 +34,7 @@ defmodule Vxpipe.Gateway.Probe.Peer do
   end
 
   @impl true
-  def init({tree, owner, session}) do
+  def init({tree, owner, session, role}) do
     ref = Process.monitor(owner)
     Process.send_after(self(), :expire, 180_000)
 
@@ -42,6 +43,9 @@ defmodule Vxpipe.Gateway.Probe.Peer do
        owner: owner,
        monitor: ref,
        ready: false,
+       role: role,
+       attempt: nil,
+       acceptance: :waiting,
        turn: nil,
        pending: <<>>,
        sequence: 0,
@@ -53,9 +57,10 @@ defmodule Vxpipe.Gateway.Probe.Peer do
   def handle_continue({tree, session}, state) do
     pc = PeerTree.child(tree, PeerConnection)
     track = MediaStreamTrack.new(:audio)
+    label = if state.role == :staff, do: "vxpipe", else: "chat"
 
     with :ok <- PeerConnection.controlling_process(pc, self()),
-         {:ok, channel} <- PeerConnection.create_data_channel(pc, "chat", ordered: true),
+         {:ok, channel} <- PeerConnection.create_data_channel(pc, label, ordered: true),
          {:ok, _} <- PeerConnection.add_transceiver(pc, track, direction: :sendrecv),
          {:ok, offer} <- PeerConnection.create_offer(pc),
          :ok <- PeerConnection.set_local_description(pc, offer),
@@ -83,6 +88,14 @@ defmodule Vxpipe.Gateway.Probe.Peer do
     do: {:reply, {:error, :forbidden}, state}
 
   def handle_call(:close, _, state), do: {:stop, :normal, :ok, state}
+
+  def handle_call(:accept, _, %{role: :staff, acceptance: :ready} = state) do
+    message = %{id: "staff-accept", type: "transfer.accept", data: %{attempt_id: state.attempt}}
+    :ok = PeerConnection.send_data(state.pc, state.channel, JSON.encode!(message))
+    {:reply, :ok, %{state | acceptance: :sent}}
+  end
+
+  def handle_call(:accept, _, state), do: {:reply, {:error, :not_ready}, state}
 
   def handle_call(:interrupt, _, state) do
     if state.turn, do: notify(state, :interrupted)
@@ -159,7 +172,7 @@ defmodule Vxpipe.Gateway.Probe.Peer do
     end
   end
 
-  defp event({:data_channel_state_change, ref, :open}, %{channel: ref} = state) do
+  defp event({:data_channel_state_change, ref, :open}, %{channel: ref, role: :caller} = state) do
     ready = %{
       id: "setup-ready",
       label: "rtvi-ai",
@@ -171,15 +184,10 @@ defmodule Vxpipe.Gateway.Probe.Peer do
     {:noreply, state}
   end
 
-  defp event({:data, ref, payload}, %{channel: ref, ready: false} = state) do
+  defp event({:data, ref, payload}, %{channel: ref} = state) when byte_size(payload) <= 8192 do
     case JSON.decode(payload) do
-      {:ok, %{"id" => "setup-ready", "type" => "bot-ready", "label" => "rtvi-ai"}} ->
-        send(self(), {:tick, System.monotonic_time(:millisecond)})
-        notify(state, :ready)
-        {:noreply, %{state | ready: true}}
-
-      _ ->
-        {:noreply, state}
+      {:ok, message} -> sideband(message, state)
+      _ -> {:noreply, state}
     end
   end
 
@@ -196,9 +204,76 @@ defmodule Vxpipe.Gateway.Probe.Peer do
   end
 
   defp event(_, state), do: {:noreply, state}
+
+  defp sideband(
+         %{"id" => "setup-ready", "type" => "bot-ready", "label" => "rtvi-ai"},
+         %{role: :caller, ready: false} = state
+       ) do
+    send(self(), {:tick, System.monotonic_time(:millisecond)})
+    notify(state, :ready)
+    {:noreply, %{state | ready: true}}
+  end
+
+  defp sideband(
+         %{
+           "type" => "server-message",
+           "label" => "rtvi-ai",
+           "data" => %{"t" => "vxpipe.transfer", "v" => 1, "d" => %{"phase" => phase}}
+         },
+         %{role: :caller} = state
+       )
+       when phase in ["preparing", "completed", "failed", "recovering", "recovered"] do
+    notify(state, {:transfer, phase})
+    {:noreply, state}
+  end
+
+  defp sideband(
+         %{"type" => "transfer.preparation", "data" => %{"attempt_id" => id}},
+         %{role: :staff, attempt: nil} = state
+       )
+       when is_binary(id) do
+    notify(state, :briefing)
+    {:noreply, %{state | attempt: id}}
+  end
+
+  defp sideband(
+         %{"type" => "transfer.acceptance_ready", "data" => %{"attempt_id" => id}},
+         %{role: :staff, attempt: attempt} = state
+       )
+       when is_binary(id) do
+    if arm?(attempt == id, state.acceptance == :waiting) do
+      notify(state, :acceptance_ready)
+      {:noreply, %{state | acceptance: :ready}}
+    else
+      {:noreply, state}
+    end
+  end
+
+  defp sideband(
+         %{"type" => "transfer.active", "data" => %{"attempt_id" => id}},
+         %{role: :staff, attempt: id, acceptance: :sent} = state
+       ) do
+    send(self(), {:tick, System.monotonic_time(:millisecond)})
+    notify(state, :active)
+    {:noreply, %{state | ready: true, acceptance: :active}}
+  end
+
+  defp sideband(
+         %{"id" => "staff-accept", "type" => "error"},
+         %{role: :staff, acceptance: :sent} = state
+       ) do
+    notify(state, :acceptance_rejected)
+    {:noreply, %{state | acceptance: :rejected}}
+  end
+
+  defp sideband(_, state), do: {:noreply, state}
+
   defp notify(state, message), do: send(state.owner, {:probe_peer, self(), message})
 
   @impl true
   def format_status(status),
     do: Map.merge(status, %{state: :redacted, message: :redacted, reason: :redacted, log: []})
+
+  @doc false
+  def arm?(same, waiting), do: same and waiting
 end
