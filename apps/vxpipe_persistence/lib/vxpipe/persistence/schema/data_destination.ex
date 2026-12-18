@@ -8,6 +8,7 @@ defmodule Vxpipe.Persistence.Schema.DataDestination do
     field(:fields, :map)
     field(:key_id, :string)
     field(:ciphertext, :binary, redact: true)
+    field(:retired_at, :utc_datetime_usec)
     field(:disabled_at, :utc_datetime_usec)
     timestamps(type: :utc_datetime_usec)
   end

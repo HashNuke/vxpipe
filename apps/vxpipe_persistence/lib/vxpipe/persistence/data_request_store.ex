@@ -4,6 +4,7 @@ defmodule Vxpipe.Persistence.DataRequestStore do
   and credentials remain outside this table. Only the room can decide an outcome.
   """
   import Ecto.Query
+  alias Vxpipe.Persistence.DataDestinationRetirement
   alias Vxpipe.Persistence.Schema.{Call, DataDestination, DataRequest, Tenant}
   @private [log: false, telemetry_event: nil]
   @owner [:incarnation_id, :participant_key, :participant_id, :activation_id]
@@ -55,7 +56,7 @@ defmodule Vxpipe.Persistence.DataRequestStore do
   defp current_call(repo, pin, request) do
     query =
       from([c, _, d] in calls(pin),
-        where: is_nil(d.disabled_at),
+        where: ^DataDestinationRetirement.available(),
         lock: "FOR SHARE",
         where:
           c.public_id == ^request.call_id and c.room_id == ^request.room_id and
@@ -71,7 +72,7 @@ defmodule Vxpipe.Persistence.DataRequestStore do
     query =
       from([c, t, d, r] in registered(id),
         where: r.token_digest == ^digest,
-        where: is_nil(d.disabled_at),
+        where: ^DataDestinationRetirement.available(),
         select: {r, c.public_id, c.room_id, d.url, t.key}
       )
 
@@ -161,6 +162,7 @@ defmodule Vxpipe.Persistence.DataRequestStore do
       join: t in Tenant,
       on: t.id == c.tenant_id,
       join: d in DataDestination,
+      as: :destination,
       on: d.tenant_id == t.id
     )
   end

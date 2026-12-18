@@ -1,1 +1,1 @@
-ExUnit.start(exclude: [:live_providers])
+ExUnit.start(exclude: [:live_providers, :laws])

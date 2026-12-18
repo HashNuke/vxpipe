@@ -37,6 +37,54 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     [tenant: tenant, options: options]
   end
 
+  test "only the last draft or publication releasing a URL starts its grace period", %{
+    tenant: tenant,
+    options: options
+  } do
+    alias Vxpipe.Persistence.Schema.DataDestination
+    alias Vxpipe.Persistence.Test.DataRequestRegistration
+    ctx = Vxpipe.Persistence.TenantWebhookKeys.configured(Repo)
+    pin = DataRequestRegistration.destination(ctx, tenant.key)
+    other = DataRequestRegistration.tenant("Other")
+    foreign = DataRequestRegistration.destination(ctx, other.key)
+    marker = fn registration -> Repo.get!(DataDestination, registration.id).retired_at end
+    source = webhook_flow_input(pin.url)
+    opts = Keyword.put(options, :uuid_generator, &Ecto.UUID.generate/0)
+    assert {:ok, first} = Flows.save(tenant.key, source, opts)
+    assert {:ok, second} = Flows.save(tenant.key, source, opts)
+    edit = Keyword.put(opts, :flow_id, first.flow_id)
+    assert {:ok, _} = Flows.save(tenant.key, flow_input(), edit)
+    assert is_nil(marker.(pin))
+
+    assert {:ok, _} =
+             FlowStore.publish_revision(Repo, tenant.key, second.flow_id, 1, DateTime.utc_now())
+
+    assert {:ok, _} =
+             Flows.save(tenant.key, flow_input(), Keyword.put(opts, :flow_id, second.flow_id))
+
+    assert is_nil(marker.(pin))
+
+    assert {:ok, _} =
+             FlowStore.publish_revision(Repo, tenant.key, second.flow_id, 2, DateTime.utc_now())
+
+    assert %DateTime{} = retired = marker.(pin)
+    assert is_nil(marker.(foreign))
+    assert {:ok, _} = Flows.save(tenant.key, flow_input(), edit)
+    assert retired == marker.(pin)
+    assert {:ok, _} = Flows.save(tenant.key, source, edit)
+    assert is_nil(marker.(pin))
+    assert :ok = Vxpipe.Persistence.DataDestinationCleanup.sweep(Repo, DateTime.add(retired, 600))
+    assert is_nil(Repo.get!(DataDestination, pin.id).disabled_at)
+
+    assert {:ok, _} = Flows.save(tenant.key, flow_input(), edit)
+    assert %DateTime{} = marker.(pin)
+
+    assert {:ok, _} =
+             FlowStore.publish_revision(Repo, tenant.key, second.flow_id, 1, DateTime.utc_now())
+
+    assert is_nil(marker.(pin))
+  end
+
   test "draft saves do not advance publication versions and unchanged publication preserves live routes",
        %{tenant: tenant, options: options} do
     assert {:ok, first} = Flows.save(tenant.key, flow_input(), options)
@@ -587,6 +635,29 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
         }
       }
     }
+  end
+
+  defp webhook_flow_input(url) do
+    binding = %{
+      type: "platform",
+      tool: "data_request",
+      settings: %{
+        url: url,
+        export_approved: true,
+        success_field: %{section: "crm", variable: "found"}
+      }
+    }
+
+    flow_input()
+    |> Map.put(:call_variables, %{
+      sections: %{
+        "crm" => %{
+          schema: %{"type" => "object", "properties" => %{"found" => %{"type" => "boolean"}}}
+        }
+      }
+    })
+    |> put_in([:participants, "assistant", :variable_permissions], %{"crm" => ["read"]})
+    |> put_in([:participants, "assistant", :tools], %{"data_request" => binding})
   end
 
   defp phone_flow_input do

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { WebhookClient } from "./webhook-client";
 import type { SipChoice } from "../sipCredentials";
 import type { IssueRequest } from "./issue-context";
@@ -17,7 +18,10 @@ export type PhoneNumberPage = { numbers: PhoneNumber[]; nextPage: string | null 
  * inbound numbers stay selectable (`available: false` still lists).
  */
 export type PhoneNumberLoader = (service: string, search: string, page: string | null, signal: AbortSignal) => Promise<PhoneNumberPage>;
+export type AsteriskAccount = {id:string; name:string; service:string; extension:string|null};
 export type EditorLookups = {
+  asteriskAccounts?: AsteriskAccount[];
+  renderConnection?: (props: InspectorProps & { participantKey: string }) => ReactNode;
   phoneNumbers?: PhoneNumberLoader;
   telephonyServices: NamedService[];
   credentialNames: Record<string, string[]>;

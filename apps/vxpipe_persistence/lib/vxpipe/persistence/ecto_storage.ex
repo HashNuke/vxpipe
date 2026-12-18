@@ -37,6 +37,7 @@ defmodule Vxpipe.Persistence.EctoStorage do
     :usage_observation_insert_failed,
     :invalid_call_artifact,
     :invalid_call_fact,
+    :invalid_audio_quality,
     :variable_snapshot_conflict,
     :variable_snapshot_revision_conflict
   ]
@@ -58,6 +59,14 @@ defmodule Vxpipe.Persistence.EctoStorage do
     fact
     |> EngineArchiveProjection.project()
     |> store_call_fact(options)
+  end
+
+  def write(options, %Vxpipe.CallEngine.AudioQuality{} = record) when is_list(options) do
+    case Calls.archive_audio_quality(record, options) do
+      :ok -> :ok
+      {:error, reason} when reason in @terminal_errors -> {:discard, reason}
+      {:error, reason} -> {:retry, reason}
+    end
   end
 
   def write(_options, _unsupported), do: {:discard, :unsupported_archive_fact}

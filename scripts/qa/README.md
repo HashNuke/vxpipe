@@ -56,3 +56,7 @@ For database migrations in the running container:
 ```sh
 docker exec vxpipe /app/bin/migrate
 ```
+
+### Private PBX
+
+For [Asterisk](../../docs/en/usage/flows/asterisk.md), install the public CA certificate as `/etc/vxpipe/qa-pbx-ca/ca.crt`. Compose mounts that directory read-only at `/run/vxpipe/pbx-ca`. Keep private keys outside that directory. Use an internal bridge with no published ports. The host-network QA process can reach the private bridge directly. Keep the PBX out of the public reverse proxy.

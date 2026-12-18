@@ -57,12 +57,23 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
     end
   end
 
-  def speech_frame(%AudioFrame{} = frame, :passthrough), do: {:ok, frame}
+  def speech_frame(frame, normalizer, observe? \\ true) do
+    case convert_frame(frame, normalizer) do
+      {:ok, %{codec: :linear16} = pcm} = result when observe? ->
+        _ = Vxpipe.CallEngine.Diagnostics.ProbeCapture.offer(:normalized_input, pcm)
+        result
 
-  def speech_frame(
-        %AudioFrame{codec: :opus, sample_rate: source} = frame,
-        {:opus_to_pcm, decoder, source, rate}
-      ) do
+      result ->
+        result
+    end
+  end
+
+  defp convert_frame(%AudioFrame{} = frame, :passthrough), do: {:ok, frame}
+
+  defp convert_frame(
+         %AudioFrame{codec: :opus, sample_rate: source} = frame,
+         {:opus_to_pcm, decoder, source, rate}
+       ) do
     with {:ok, payload} <- OpusDecoder.decode(decoder, frame.payload) do
       {:ok,
        %{
@@ -75,10 +86,10 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
     end
   end
 
-  def speech_frame(
-        %AudioFrame{codec: :opus, sample_rate: source} = frame,
-        {:opus_resample, decoder, source, rate}
-      ) do
+  defp convert_frame(
+         %AudioFrame{codec: :opus, sample_rate: source} = frame,
+         {:opus_resample, decoder, source, rate}
+       ) do
     with {:ok, pcm} <- OpusDecoder.decode(decoder, frame.payload) do
       decoded_timestamp = div(frame.timestamp * 48_000, source)
       {payload, timestamp} = PCMResampler.resample(pcm, decoded_timestamp, 48_000, rate)
@@ -88,7 +99,10 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
     end
   end
 
-  def speech_frame(%AudioFrame{codec: :pcmu, sample_rate: 8_000} = frame, {:pcmu_resample, rate}) do
+  defp convert_frame(
+         %AudioFrame{codec: :pcmu, sample_rate: 8_000} = frame,
+         {:pcmu_resample, rate}
+       ) do
     with {:ok, pcm} <- Codec.decode(frame.payload) do
       {payload, timestamp} = PCMResampler.resample(pcm, frame.timestamp, 8_000, rate)
 
@@ -97,12 +111,12 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
     end
   end
 
-  def speech_frame(%AudioFrame{codec: :pcmu, sample_rate: 8_000} = frame, :pcmu_to_pcm) do
+  defp convert_frame(%AudioFrame{codec: :pcmu, sample_rate: 8_000} = frame, :pcmu_to_pcm) do
     with {:ok, payload} <- Codec.decode(frame.payload),
          do: {:ok, %{frame | codec: :linear16, payload: payload}}
   end
 
-  def speech_frame(%AudioFrame{codec: :pcmu, sample_rate: 8_000} = frame, :pcmu_to_pcm16) do
+  defp convert_frame(%AudioFrame{codec: :pcmu, sample_rate: 8_000} = frame, :pcmu_to_pcm16) do
     with {:ok, payload} <- Codec.decode(frame.payload) do
       {:ok,
        %{
@@ -115,7 +129,7 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
     end
   end
 
-  def speech_frame(_frame, _normalizer), do: {:error, :unsupported_audio}
+  defp convert_frame(_frame, _normalizer), do: {:error, :unsupported_audio}
 
   @spec deliver(module(), ConnectionAttachment.t(), pid() | nil, struct(), term(), map() | nil) ::
           {:ok | :drop | :unavailable, map() | nil}
@@ -131,7 +145,13 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
 
     results = [
       sts_result,
-      deliver_speech_audio(engine, attachment, frame, normalizer),
+      deliver_speech_audio(
+        engine,
+        attachment,
+        frame,
+        normalizer,
+        STSInput.capture_recognition_normalization?(sts_result)
+      ),
       RoomAudioIngress.push(room_audio_ingress, frame)
     ]
 
@@ -161,12 +181,19 @@ defmodule Vxpipe.Gateway.Telephony.IncomingAudio do
          _engine,
          %ConnectionAttachment{media_ingress: nil},
          _frame,
-         _normalizer
+         _normalizer,
+         _observe?
        ),
        do: :disabled
 
-  defp deliver_speech_audio(engine, %ConnectionAttachment{} = attachment, frame, normalizer) do
-    with {:ok, speech_frame} <- speech_frame(frame, normalizer),
+  defp deliver_speech_audio(
+         engine,
+         %ConnectionAttachment{} = attachment,
+         frame,
+         normalizer,
+         observe?
+       ) do
+    with {:ok, speech_frame} <- speech_frame(frame, normalizer, observe?),
          do: engine.push_audio(attachment, speech_frame)
   end
 

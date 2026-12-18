@@ -1,3 +1,4 @@
+import { AudioQuality, type CallAudioQuality } from "./AudioQuality.js";
 import {
   useMemo,
   useRef,
@@ -34,7 +35,7 @@ import { Variables } from "./Variables.js";
 
 import { TimelineFormatters, timelineFormatters } from "./TimelineTimestamp.js";
 
-type Tab = "chat" | "variables" | "metrics" | "participants";
+type Tab = "chat" | "variables" | "metrics" | "audioQuality" | "participants";
 
 const detachedSession: LocalSessionSnapshot = {
   connectionState: "ready",
@@ -126,6 +127,7 @@ export interface CallConsoleProps {
   header?: ReactNode;
   headerVisibility?: "always" | "desktop";
   headerContext?: ReactNode;
+  audioQuality?: CallAudioQuality;
   initialTab?: Tab;
   inspectConversation?: boolean;
   initialHistoryFilters?: Partial<HistoryFilters>;
@@ -140,6 +142,7 @@ export function CallConsole({
   header,
   headerVisibility = "always",
   headerContext,
+  audioQuality,
   initialTab = "chat",
   inspectConversation = false,
   initialHistoryFilters,
@@ -200,7 +203,11 @@ export function CallConsole({
     return { label: `Keypad press ${keypad.key} by ${name}`, show: () => showActivity("events", id) };
   }
   const [evaluationTarget, setEvaluationTarget] = useState<{callId: string; id: string} | null>(null);
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [requestedTab, setTab] = useState<Tab>(initialTab);
+  audioQuality ??= details.audioQuality;
+  const quality = audioQuality?.callId === snapshot.callId && audioQuality.legs.length ? audioQuality : undefined;
+  const showQuality = quality && historyFilters.audioQuality !== "Hide";
+  const tab = requestedTab === "audioQuality" && !showQuality ? "chat" : requestedTab;
   const [transcriptTarget, setTranscriptTarget] = useState<{ callId: string | null; messageId: string } | null>(null);
   const [selectedParticipantId, setSelectedParticipantId] = useState<string | null>(
     defaultParticipantId(snapshot),
@@ -337,6 +344,9 @@ export function CallConsole({
           {error}
         </p>
       )}
+      {details.audioQualityUnavailable && !quality && historyFilters.audioQuality !== "Hide" && (
+        <p className="vx-notice" role="status">Audio quality measurements could not be loaded.</p>
+      )}
       {snapshot.notice && (
         <p className="vx-notice" role="status">
           {snapshot.notice}
@@ -351,7 +361,7 @@ export function CallConsole({
         <main className="vx-main">
           <nav className="vx-tabs" aria-label="Call views">
             <div className="vx-tab-list">
-              {(["chat", "variables", "metrics", "participants"] as const).map((item) => (
+              {(["chat", "variables", "metrics", "audioQuality", "participants"] as const).filter(item => item !== "audioQuality" || showQuality).map((item) => (
                 <button
                   className={tab === item ? "vx-tab-active" : ""}
                   aria-current={tab === item ? "page" : undefined}
@@ -361,11 +371,11 @@ export function CallConsole({
                 >
                   {item === "chat"
                     ? "Conversation"
-                    : item[0].toUpperCase() + item.slice(1)}
+                    : item === "audioQuality" ? "Audio Quality" : item[0].toUpperCase() + item.slice(1)}
                 </button>
               ))}
             </div>
-            {tab === "chat" && inspection ? <ConversationHistoryFilters filters={historyFilters} defaults={historyDefaults} change={setHistoryFilters} theme={theme} /> : tab === "chat" ? (
+            {tab === "chat" && inspection ? <ConversationHistoryFilters hasAudioQuality={!!quality} filters={historyFilters} defaults={historyDefaults} change={setHistoryFilters} theme={theme} /> : tab === "chat" ? (
               <ConversationFilterControls
                 filters={conversationFilters}
                 onReset={() =>
@@ -394,6 +404,7 @@ export function CallConsole({
             </TimelineFormatters.Provider>
           )}
           {tab === "variables" && <Variables snapshot={snapshot.variables} resolveSetter={resolveSetter} />}
+          {tab === "audioQuality" && quality && <AudioQuality quality={quality} />}
           {tab === "metrics" && <div className="vx-call-metrics" key={snapshot.callId}>
             <Metrics snapshot={snapshot} theme={theme} onShowGuardrail={id => {
               const check = snapshot.guardrails?.find(value => value.id === id);

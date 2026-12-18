@@ -12,6 +12,16 @@ defmodule Vxpipe.Persistence.ArchiveStore do
   alias Vxpipe.Persistence.Schema.VariableSnapshot, as: StoredSnapshot
 
   @impl true
+  defdelegate store_audio_quality(repo, record),
+    to: Vxpipe.Persistence.AudioQualityStore,
+    as: :store
+
+  @impl true
+  defdelegate fetch_audio_quality(repo, tenant_key, call_id, limit),
+    to: Vxpipe.Persistence.AudioQualityStore,
+    as: :fetch
+
+  @impl true
   def store_call_fact(repo, %CallFact{} = fact) do
     repo.transaction(fn ->
       with %Call{} = call <- fetch_call(repo, fact, lock: "FOR UPDATE"),

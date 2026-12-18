@@ -701,6 +701,96 @@ defmodule Vxpipe.CallEngine.Capability.GoogleSTSControllerTest do
     refute_received {:vxpipe_sts_agent_transcript, ^capability, _, "LATE OLD", _, _, _, _}
   end
 
+  for profile <- [false, true] do
+    test "transfer hold fences a live tool response and permits rollback with response-start #{profile}" do
+      {context, turn, call} = hold_for_transfer(unquote(profile))
+      capability = context.capability
+      wire = context.wire
+      deliver(context, content(%{"outputTranscription" => %{"text" => "STALE"}}))
+      deliver(context, audio_message(2))
+      deliver(context, content(%{"generationComplete" => true}))
+      deliver(context, interaction_end("IDLE"))
+      refute_received {:test_audio_output, _, _}
+      refute_received {:vxpipe_sts_agent_transcript, ^capability, _, _, ^turn, _, _, _}
+      refute_received {:vxpipe_sts_turn_completed, ^capability, _, ^turn, _}
+      assert :ok = SpeechToSpeech.send_tool_result(capability, call, %{"value" => "failed"})
+      assert_receive {:test_google_sts_control, ^wire, result}, 1_000
+      assert JSON.decode!(result)["toolResponse"]
+    end
+  end
+
+  for boundary <- ["generationComplete", "interrupted"] do
+    test "a restored origin waits beyond #{boundary} for the old model turn to end" do
+      {context, turn, call} = hold_for_transfer(true)
+      capability = context.capability
+      wire = context.wire
+      result = %{"error" => "transfer_denied"}
+      assert {:error, :busy} = SpeechToSpeech.send_tool_result(capability, call, result)
+      deliver(context, content(%{"outputTranscription" => %{"text" => "STALE"}}))
+      deliver(context, audio_message(2))
+      deliver(context, content(%{unquote(boundary) => true}))
+      assert {:error, :busy} = SpeechToSpeech.send_tool_result(capability, call, result)
+      refute_received {:test_google_sts_control, ^wire, _}
+      deliver(context, content(%{"outputTranscription" => %{"text" => "DELAYED"}}))
+      deliver(context, audio_message(4))
+      deliver(context, interaction_end("IDLE"))
+      assert :ok = SpeechToSpeech.send_tool_result(capability, call, result)
+      assert_receive {:test_google_sts_control, ^wire, _}
+      deliver(context, content(%{"outputTranscription" => %{"text" => "NEXT"}}))
+      deliver(context, audio_message(3))
+      assert_receive {:vxpipe_sts_turn_started, ^capability, "agent", next, _}
+      assert next != turn
+      assert_audio(context, 3)
+      finish_generation(context)
+      finish_playback(context, next, "NEXT", 20)
+    end
+  end
+
+  for timing <- [:before_generation_end, :after_generation_end],
+      interruption <- [:none, :instead_of_generation, :after_generation, :with_turn_end] do
+    test "legacy rollback with caller input #{timing} and interruption #{interruption} drops the tail" do
+      {context, turn, call} = hold_for_transfer(false)
+      capability = context.capability
+      wire = context.wire
+
+      assert :ok =
+               SpeechToSpeech.send_tool_result(capability, call, %{"error" => "transfer_denied"})
+
+      assert_receive {:test_google_sts_control, ^wire, _}
+
+      submit = fn ->
+        assert :ok = SpeechToSpeech.push_text(capability, "New caller input")
+        assert_receive {:test_google_sts_control, ^wire, _}
+      end
+
+      if unquote(timing) == :before_generation_end, do: submit.()
+      deliver(context, content(%{"outputTranscription" => %{"text" => "STALE"}}))
+      deliver(context, audio_message(2))
+      refute_received {:vxpipe_sts_turn_started, ^capability, _, _, _}
+
+      if unquote(interruption) == :instead_of_generation,
+        do: deliver(context, content(%{"interrupted" => true})),
+        else: deliver(context, content(%{"generationComplete" => true}))
+
+      if unquote(timing) == :after_generation_end, do: submit.()
+      assert_receive {:vxpipe_sts_turn_started, ^capability, "agent", next, _}
+      assert next != turn
+
+      if unquote(interruption) == :after_generation,
+        do: deliver(context, content(%{"interrupted" => true}))
+
+      refute_received {:vxpipe_sts_interrupted, ^capability, "agent", ^next, _, _, _}
+      deliver(context, content(%{"outputTranscription" => %{"text" => "DELAYED"}}))
+      deliver(context, audio_message(4))
+
+      if unquote(interruption) == :with_turn_end,
+        do: deliver(context, content(%{"turnComplete" => true, "interrupted" => true})),
+        else: deliver(context, interaction_end("IDLE"))
+
+      complete_reply(context, next, "NEXT", 3)
+    end
+  end
+
   test "manual interruption of the current Google response closes its allocation without old history" do
     context = start_controller()
     capability = context.capability
@@ -1642,11 +1732,50 @@ defmodule Vxpipe.CallEngine.Capability.GoogleSTSControllerTest do
     assert :sys.get_state(context.provider).interaction_context == first_context
   end
 
+  defp hold_for_transfer(profile) do
+    transfer = %{
+      "name" => "transfer",
+      "description" => "Transfer the caller",
+      "parametersJsonSchema" => %{"type" => "object"}
+    }
+
+    context = start_controller("provider", response_start?: profile, tools: [transfer])
+    capability = context.capability
+    wire = context.wire
+    assert :ok = SpeechToSpeech.push_audio(capability, "caller", <<1, 0>>)
+    settle_audio_caller(context)
+    deliver(context, audio_message(1))
+    assert_receive {:vxpipe_sts_turn_started, ^capability, "agent", turn, _}, 1_000
+    assert_audio(context, 1)
+
+    deliver(context, %{
+      "toolCall" => %{
+        "functionCalls" => [%{"id" => "transfer-1", "name" => "transfer", "args" => %{}}]
+      }
+    })
+
+    assert_receive {:vxpipe_sts_tool_event, ^capability, "agent",
+                    %{event: %Event{kind: :tool_call, call_ref: call}}},
+                   1_000
+
+    assert :ok = SpeechToSpeech.hold(capability)
+    assert_receive {:vxpipe_sts_interrupted, ^capability, "agent", ^turn, 0, :no_prefix, _}
+    assert :ok = SpeechToSpeech.release(capability, make_ref())
+    refute_received {:test_google_sts_control, ^wire, _cancel}
+    {context, turn, call}
+  end
+
   defp start_controller(turn_control \\ "provider", provider_options \\ []) do
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
 
+    {tools, provider_options} = Keyword.pop(provider_options, :tools, [])
+
     assert {:ok, config} =
-             STS.new(api_key: "synthetic-google-controller-key", turn_control: turn_control)
+             STS.new(
+               api_key: "synthetic-google-controller-key",
+               turn_control: turn_control,
+               tools: tools
+             )
 
     assert {:ok, private} =
              PrivateInit.open(

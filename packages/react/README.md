@@ -60,3 +60,29 @@ operator administration stories. Use **Admin / Full journey** for the linked ten
 flow. The [workspace README](../README.md) describes the review states and checks. `stories/`
 contains application composition and typed mock endpoint/RTVI fixtures; it is excluded from package
 exports. No packages are published in this checkpoint.
+
+### Audio Quality in Call Details
+
+Use `CallDetailsSnapshot.audioQuality` to refresh measurements with history.
+The optional `CallConsole` prop overrides that data. Use a separate table
+for each stream and observation point within a leg. Inbound
+means audio received by Vxpipe. Outbound means audio sent by Vxpipe.
+Use percentages for packet loss, milliseconds for jitter and missing audio,
+and counts for underruns. Omit unavailable measurements or use `null`.
+A measured zero remains visible.
+
+```tsx
+<CallConsole
+  controller={{ details: history, history }}
+  inspectConversation
+  audioQuality={quality}
+  initialHistoryFilters={{ audioQuality: "Show" }}
+/>
+```
+
+The tab defaults to Show. Use `"Hide"` to start with the tab hidden.
+Conversation → Filters lets the viewer change this setting and reset to
+the host default. Use `initialTab="audioQuality"` to open the tab directly.
+Missing snapshot and prop data, passing an empty leg list or supplying a different
+`callId` removes both the tab and filter. An unavailable Audio Quality tab
+falls back to Conversation. The host supplies the data and controls access.

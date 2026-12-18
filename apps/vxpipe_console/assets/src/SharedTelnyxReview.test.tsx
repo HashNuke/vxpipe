@@ -34,7 +34,7 @@ test.each(["", "/telephony"])("a tenant service writer edits the application onl
         connection: { provider_id: "telnyx" }, can_connect: false, connections: [binding] }] });
   });
   render(<App csrfToken="synthetic-csrf" fetchImpl={fetchImpl} />);
-  await screen.findByRole("button", { name: "Connect other MCP" });
+  await screen.findByRole("button", { name: "Connect MCP" });
   const edit = await screen.findByRole("button", { name: "Edit Telnyx" });
   expect(edit).toBeEnabled();
   expect(screen.queryByRole("heading", { name: "Phone routing" })).not.toBeInTheDocument();

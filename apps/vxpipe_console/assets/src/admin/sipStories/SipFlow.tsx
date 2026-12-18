@@ -1,0 +1,97 @@
+import { FlowEditor } from "../flowEditor/flow-editor";
+import { pageSnapshot } from "../flowEditor/page-fixtures";
+import {
+  storyPhoneNumbers,
+  storyTelnyx,
+  storyTwilio,
+  storyTwilioNumbers,
+} from "../flowEditor/phone-number-fixtures";
+import { modelCatalogFixture } from "../modelCatalogFixtures";
+import { VoiceCatalogContext } from "../voiceCatalog";
+import { storyVoiceCatalog } from "../voiceCatalogFixtures";
+import type { Account } from "./SipReview";
+import type { PhoneNumberLoader } from "../flowEditor/inspectorTypes";
+const loadNumbers: PhoneNumberLoader = (service, ...args) =>
+  (service === storyTwilio.key ? storyTwilioNumbers : storyPhoneNumbers)(service, ...args);
+
+export function SipFlow({
+  accounts,
+  back,
+  twilioConnected,
+  telnyxEntry,
+  connectedTransfer,
+}: {
+  accounts: Account[];
+  back: () => void;
+  twilioConnected: boolean;
+  telnyxEntry: boolean;
+  connectedTransfer: boolean;
+}) {
+  const asteriskAccounts = accounts.map(({ name, extension }, index) => {
+    const id = "11111111-1234-4321-8000-" + String(index).padStart(12,"0");
+    return { id, extension, name, service:"asterisk_" + id };
+  });
+  const services = twilioConnected ? [storyTelnyx, storyTwilio] : [storyTelnyx];
+  const snapshot = pageSnapshot("default");
+  snapshot.saved = { flowId: "library", revision: 3, publishedRevision: null };
+  snapshot.document.source.name = "Library enquiries";
+  snapshot.document.source.participants = {
+    caller: {
+      type: "human",
+      name: "Member",
+      connection: {
+        ...(telnyxEntry ? { service:"telnyx", number:"+15550001000" } : {
+          service:asteriskAccounts[0]!.service, connection_type:"sip" as const, sip_credential_id:asteriskAccounts[0]!.id,
+        }),
+        mode: "receive",
+        admission: "start_call",
+      },
+    },
+    intake: {
+      type: "agent",
+      name: "Librarian",
+      prompt:
+        "Help the member with their library account. Answer questions about opening hours and explain how to renew borrowed books.",
+    },
+  };
+  if (connectedTransfer) {
+    snapshot.document.source.participants.desk = {
+      type: "human",
+      name: "Front desk",
+      connection: {
+        service: "telnyx",
+        mode: "dial",
+        admission: "transfer",
+        number: "+12025550183",
+        caller_id: { type: "incoming_number" },
+      },
+    };
+    const agent = snapshot.document.source.participants.intake;
+    if (agent?.type === "agent") agent.transfers = ["desk"];
+  }
+  delete snapshot.document.source.call_variables;
+  return (
+    <VoiceCatalogContext.Provider value={storyVoiceCatalog}>
+      <FlowEditor
+        snapshot={snapshot}
+        catalog={modelCatalogFixture}
+        lookups={{
+          asteriskAccounts,
+          phoneNumbers: loadNumbers,
+          telephonyServices: services,
+          credentialNames: {},
+          mcpIntegrations: [],
+        }}
+        backHref="#integrations"
+        servicesHref="#integrations"
+        onNavigate={back}
+        onReload={async () => snapshot}
+        execute={async (request) =>
+          request.action === "publish"
+            ? { status: 200, revision: request.revision }
+            : { status: 201, revision: (request.revision ?? 0) + 1, flowId: request.flowId }
+        }
+      />
+    </VoiceCatalogContext.Provider>
+  );
+}

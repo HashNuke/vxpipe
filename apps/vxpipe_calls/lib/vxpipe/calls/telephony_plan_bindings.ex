@@ -58,10 +58,7 @@ defmodule Vxpipe.Calls.TelephonyPlanBindings do
                                                                   {:ok, bound} ->
       service = Map.fetch!(services, participant.connection.service)
 
-      from =
-        if outbound_required?(plan, key),
-          do: service.outbound_number,
-          else: participant.outbound_from
+      from = outbound_from(plan, key, participant, service)
 
       cond do
         not ConnectionIntent.matches_login?(
@@ -73,7 +70,7 @@ defmodule Vxpipe.Calls.TelephonyPlanBindings do
         not supports_participant?(plan, key, participant, service) ->
           {:halt, unavailable(service_path(key))}
 
-        participant.connection.mode != :dial or valid_number?(from) or
+        participant.connection.mode != :dial or valid_origin?(service, from) or
             (draft? and not outbound_required?(plan, key)) ->
           participant = %{
             participant
@@ -113,7 +110,18 @@ defmodule Vxpipe.Calls.TelephonyPlanBindings do
     end)
   end
 
-  defp valid_number?(number), do: is_binary(number) and Regex.match?(@phone_number, number)
+  defp outbound_from(_, _, %{connection: %{mode: :dial, admission: :transfer}}, %{
+         provider: "asterisk",
+         id: id
+       }),
+       do: id
+
+  defp outbound_from(plan, key, participant, service) do
+    if outbound_required?(plan, key), do: service.outbound_number, else: participant.outbound_from
+  end
+
+  defp valid_origin?(%{provider: "asterisk", id: id}, from), do: id == from
+  defp valid_origin?(_, number), do: is_binary(number) and Regex.match?(@phone_number, number)
 
   defp pinned_requirements(plan) do
     plan

@@ -2,6 +2,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.Archive.Recorder
+  alias Vxpipe.CallEngine.Diagnostics.ProbeCapture
 
   alias Vxpipe.CallEngine.Event.{
     AgentTurnCompleted,
@@ -691,7 +692,30 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
       |> bind_capability(capability, @agent)
       |> Map.put(:speech_to_speech_ready?, true)
 
+    source_frame = %{
+      tenant_id: @tenant,
+      room_id: @room,
+      incarnation_id: state.snapshot.incarnation_id,
+      participant_id: @human,
+      connection_id: @human_connection,
+      source_epoch: make_ref(),
+      sample_rate: 16000,
+      channels: 1,
+      codec: :linear16,
+      payload: <<42, 0>>
+    }
+
+    probe =
+      Vxpipe.CallEngine.TestProbeCapture.open(
+        source_frame,
+        @agent,
+        @human,
+        source_frame.source_epoch
+      )
+
+    assert :ok = ProbeCapture.offer(:native_accepted, source_frame)
     held = SpeechToSpeech.hold(state)
+    assert :ignored = ProbeCapture.offer(:native_accepted, source_frame)
 
     assert_receive {:sts_source_control_request, ^peer, :hold,
                     %{attachment: ^attachment, token: token, deadline_ms: deadline}}
@@ -705,7 +729,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
       attachment: attachment,
       token: token,
       receiver: self(),
-      old_epoch: make_ref(),
+      old_epoch: source_frame.source_epoch,
       held_epoch: make_ref()
     }
 
@@ -758,6 +782,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
 
     assert %{phase: :holding, token: next_token} = after_arm.source_cutover
     refute next_token == token
+
+    assert :ignored =
+             ProbeCapture.offer(:native_accepted, %{source_frame | source_epoch: active_epoch})
+
     assert :sys.get_state(capability).held?
 
     assert_receive {:sts_source_control_request, ^peer, :hold,
@@ -814,6 +842,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeechTest do
              )
 
     assert completed.source_cutover == nil
+    assert :ignored = ProbeCapture.offer(:native_accepted, source_frame)
+    assert :ok = ProbeCapture.offer(:native_accepted, %{source_frame | source_epoch: final_epoch})
+
+    assert [%{epoch: first}, %{epoch: last}] =
+             Vxpipe.CallEngine.TestProbeCapture.windows(probe, "native_accepted")
+
+    assert last == first + 1
     assert is_reference(completed.speech_to_speech_capability.input_epoch)
     assert :sys.get_state(capability).held? == false
   end

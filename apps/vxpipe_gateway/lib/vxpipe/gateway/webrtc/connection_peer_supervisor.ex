@@ -68,22 +68,25 @@ defmodule Vxpipe.Gateway.WebRTC.ConnectionPeerSupervisor do
           connection_id: connection_id,
           peer_connection: peer_connection,
           track_id: track_id,
+          quality_profile: {:webrtc, :opus},
           maximum_packets: maximum_packets
         ]
 
     with {:ok, native} <-
-           DynamicSupervisor.start_child(via(connection_id), {AudioEgress, options}) do
-      DynamicSupervisor.start_child(
-        via(connection_id),
-        {OutputArbiter,
-         identity ++
-           [
-             connection_id: connection_id,
-             native_output: native,
-             native_adapter: AudioEgress,
-             owner: self()
-           ]}
-      )
+           DynamicSupervisor.start_child(via(connection_id), {AudioEgress, options}),
+         {:ok, arbiter} <-
+           DynamicSupervisor.start_child(
+             via(connection_id),
+             {OutputArbiter,
+              identity ++
+                [
+                  connection_id: connection_id,
+                  native_output: native,
+                  native_adapter: AudioEgress,
+                  owner: self()
+                ]}
+           ) do
+      {:ok, arbiter, native}
     end
   end
 
@@ -125,6 +128,14 @@ defmodule Vxpipe.Gateway.WebRTC.ConnectionPeerSupervisor do
 
   def stop_room_audio_output_pipeline(connection_id, pipeline) when is_pid(pipeline) do
     DynamicSupervisor.terminate_child(via(connection_id), pipeline)
+  end
+
+  def start_room_audio(connection_id, attachment, identity, output, ingress_options) do
+    with {:ok, ingress} <-
+           start_room_audio_ingress(connection_id, attachment, identity, ingress_options),
+         {:ok, egress} <- start_room_audio_egress(connection_id, attachment, identity, output) do
+      {:ok, ingress, egress}
+    end
   end
 
   def start_room_audio_ingress(connection_id, attachment, identity, options \\ []) do

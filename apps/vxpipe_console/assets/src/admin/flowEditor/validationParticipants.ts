@@ -1,4 +1,4 @@
-import { sipId } from "../sipCredentials";
+import { isAsteriskService, sipId } from "../sipCredentials";
 import { briefingIssue } from "./briefing-variables";
 import { Fields, record, type ObjectValue } from "./validationFields";
 import { editableSchemaVersions } from "./editSource";
@@ -636,6 +636,17 @@ function connection(fields: Fields, source: ObjectValue, key: string, value: unk
   if (Object.hasOwn(item, "connection_type")) fields.enumeration(item.connection_type, [...path, "connection_type"], ["sip"]);
   if (Object.hasOwn(item, "sip_credential_id") && !sipId(item.sip_credential_id))
     fields.issue([...path, "sip_credential_id"], "Choose a saved SIP login.");
+  if (isAsteriskService(item.service)) {
+    if (item.connection_type !== "sip" || !sipId(item.sip_credential_id) || item.service !== "asterisk_" + item.sip_credential_id)
+      fields.issue([...path, "service"], "Choose a saved Asterisk account.");
+    if (callee || item.admission !== (item.mode === "receive" ? "start_call" : "transfer"))
+      fields.issue(path, "Choose an incoming SIP account or a transfer destination.");
+    for (const field of ["caller_id","number_from_variable",...(item.mode === "receive" ? ["number"] : [])])
+      if (Object.hasOwn(item,field)) fields.issue([...path,field],"The PBX manages this field.");
+    if (item.mode === "dial" && (typeof item.number !== "string" || !/^[0-9]{1,32}$/.test(item.number)))
+      fields.issue([...path,"number"],"Enter a destination extension.");
+    return;
+  }
   const variable = Object.hasOwn(item, "number_from_variable");
   const number = Object.hasOwn(item, "number");
   if (variable) {

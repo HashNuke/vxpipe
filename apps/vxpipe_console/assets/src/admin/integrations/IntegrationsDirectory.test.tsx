@@ -78,7 +78,7 @@ describe("production integrations directory", () => {
     expect(manage).toHaveBeenCalledWith("google", undefined);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "google" } });
     await waitFor(() => expect(fetcher.mock.calls.some(([url]) => String(url) === "/api/platform/integrations?q=google")).toBe(true));
-    expect(screen.queryByRole("button", { name: "Connect other MCP" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Connect MCP" })).not.toBeInTheDocument();
   });
 
   it("keeps the current page and retries the failed cursor", async () => {
@@ -130,7 +130,7 @@ it.each(["local", "unavailable"])("connects, manages and disconnects a tenant MC
     return response({ ...local, directory_status: directoryStatus, local_items: [], tenant: { key: "tenant-a", name: "Tenant A" }, mcp_connections: connected ? [saved] : [], [directoryStatus === "local" ? "local_items" : "fallback_items"]: connected ? [{ id: "mcp-mcp-id", kind: "mcp", name: "Tools server", connection: { endpoint: saved.endpoint }, connections: [], mcp_connections: [saved], can_connect: false }] : [] });
   });
   render(<MemoryRouter initialEntries={["/t/tenant-a/services"]}><IntegrationsDirectory tenantKey="tenant-a" csrfToken="csrf" canManageMcps fetchImpl={fetcher} onManage={vi.fn()} /></MemoryRouter>);
-  fireEvent.click(await screen.findByRole("button", { name: "Connect other MCP" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Connect MCP" }));
   fireEvent.change(screen.getByLabelText("MCP server URL"), { target: { value: saved.endpoint } });
   fireEvent.change(screen.getByLabelText("Authentication Type"), { target: { value: "none" } });
   fireEvent.click(screen.getByRole("button", { name: "Connect" }));
@@ -147,7 +147,7 @@ it("read-only tenant users can inspect saved MCPs but cannot connect or disconne
   const fetcher = vi.fn(async (url: RequestInfo | URL) => response(String(url).endsWith("/categories") ? { categories: [] } : String(url).endsWith("/mcp-id") ? { connection: { ...saved, tools: [] } } : { ...local, tenant: { key: "tenant-a", name: "Tenant A" }, mcp_connections: [saved], local_items: [{ id: "mcp-mcp-id", kind: "mcp", name: "Tools server", connection: { endpoint: saved.endpoint }, connections: [], mcp_connections: [saved], can_connect: false }] }));
   render(<MemoryRouter initialEntries={["/t/tenant-a/services"]}><IntegrationsDirectory tenantKey="tenant-a" csrfToken="csrf" canEdit={false} fetchImpl={fetcher} onManage={vi.fn()} /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: "Manage Tools server" }));
-  expect(screen.queryByRole("button", { name: "Connect other MCP" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Connect MCP" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument();
 });
 
@@ -209,4 +209,76 @@ it("reads cached categories on Connected and refreshes only the sidebar on deman
   expect(refresh).toBeEnabled();
   expect(row).toBeVisible();
   expect(fetcher.mock.calls.filter(([url]) => String(url).includes("/integrations?"))).toHaveLength(1);
+});
+
+it("manages SIP credentials through the tenant endpoint and keeps the saved password masked", async () => {
+  const account = {id:"account",name:"Library",server:"pbx.example.test",port:5061,username:"2001",extension:"2001",
+    auth:null, version:2, service:"asterisk_account", flows:0, status:"registered"};
+  const updates: unknown[] = [];
+  const fetcher = async (url: RequestInfo | URL, init?:RequestInit) => {
+    if(String(url).includes("/sip-accounts")) {
+      if(init?.method==="PUT") updates.push(JSON.parse(String(init.body)));
+      return response({accounts:[account],account});
+    }
+    return response(String(url).endsWith("categories") ? {categories:[]} :
+      {...local,tenant:{key:"tenant-a",name:"Tenant A"},mcp_connections:[]});
+  };
+  render(<MemoryRouter initialEntries={["/t/tenant-a/services"]}>
+    <IntegrationsDirectory tenantKey="tenant-a" canManageMcps canEdit csrfToken="csrf" fetchImpl={fetcher} onManage={vi.fn()} />
+  </MemoryRouter>);
+  expect(screen.getByRole("button", { name: "Connect SIP" })).toBeVisible();
+  fireEvent.click(await screen.findByRole("button",{name:"Manage Library"}));
+  expect(screen.getByText("Password saved")).toBeInTheDocument();
+  expect(document.body).toHaveAttribute("data-admin-editor-theme","dark");
+  expect(screen.queryByLabelText("Password")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Edit credentials"}));
+  expect(screen.getByLabelText("Password")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("Connection name"), { target: { value: "Cancelled" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "discarded" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  const preview = within(screen.getByRole("dialog"));
+  for (const value of ["Library", "pbx.example.test", "5061"]) {
+    expect(preview.getByText(value)).toBeVisible();
+  }
+  expect(updates).toHaveLength(0);
+  fireEvent.click(preview.getByRole("button", { name: "Edit credentials" }));
+  expect(screen.getByLabelText("Connection name")).toHaveValue("Library");
+  expect(screen.getByLabelText("Password")).toHaveValue("");
+  fireEvent.click(screen.getByRole("button",{name:"Save changes"}));
+  await waitFor(()=>expect(updates).toHaveLength(1));
+  expect(updates[0]).toMatchObject({name:"Library", version:2, port:5061});
+  expect(updates[0]).not.toHaveProperty("password");
+});
+
+it("creates a SIP account and refreshes the directory without displaying the submitted password", async () => {
+  const account = { id: "account", name: "Returns", server: "pbx.example.test", port: 5061,
+    username: "returns", extension: "0042", service: "asterisk_account", status: "registered", version: 1 };
+  const create = vi.fn();
+  const fetcher = async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url) === "/api/tenants/tenant-a/sip-accounts") {
+      if (init?.method === "POST") {
+        create(JSON.parse(String(init.body)));
+        return response({ account }, 201);
+      }
+      return response({ accounts: create.mock.calls.length ? [account] : [] });
+    }
+    return response(String(url).endsWith("categories") ? { categories: [] } :
+      { ...local, tenant: { key: "tenant-a", name: "Tenant A" }, mcp_connections: [] });
+  };
+  render(<MemoryRouter initialEntries={["/t/tenant-a/services"]}>
+    <IntegrationsDirectory tenantKey="tenant-a" canManageMcps canEdit csrfToken="csrf" fetchImpl={fetcher} onManage={vi.fn()} />
+  </MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "Connect SIP" }));
+  const form = within(screen.getByRole("dialog", { name: "Connect SIP" }));
+  for (const [label, value] of Object.entries({
+    "Connection name": account.name, "SIP server": account.server, "SIP username": account.username,
+    Password: "sample-input", Extension: account.extension,
+  })) {
+    fireEvent.change(form.getByLabelText(label, { exact: false }), { target: { value } });
+  }
+  fireEvent.click(form.getByRole("button", { name: "Connect SIP" }));
+  expect(await screen.findByRole("button", { name: "Manage Returns" })).toBeVisible();
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ extension: "0042", password: "sample-input" }));
+  expect(screen.getByText(/0042/)).toBeVisible();
+  expect(document.body).not.toHaveTextContent("sample-input");
 });

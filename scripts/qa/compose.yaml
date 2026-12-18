@@ -13,6 +13,7 @@ services:
     network_mode: host
     volumes:
       - /var/run/postgresql:/var/run/postgresql:ro
+      - /etc/vxpipe/qa-pbx-ca:/run/vxpipe/pbx-ca:ro
     mem_limit: 2g
     memswap_limit: 2g
     stop_grace_period: 60s

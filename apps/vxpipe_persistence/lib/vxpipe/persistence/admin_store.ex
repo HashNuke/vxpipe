@@ -545,6 +545,8 @@ defmodule Vxpipe.Persistence.AdminStore do
         to_number: call.to_number,
         caller_id_number: call.caller_id_number,
         incoming_from: call.incoming_from,
+        local_account_name: call.local_account_name,
+        local_extension: call.local_extension,
         revision_direction: fragment(@compiled_direction_sql, revision.compiled_metadata),
         entry_service:
           fragment(@compiled_service_sql, revision.compiled_metadata, revision.compiled_metadata)
@@ -595,6 +597,8 @@ defmodule Vxpipe.Persistence.AdminStore do
          to_number: to_number,
          caller_id_number: caller_id_number,
          incoming_from: incoming_from,
+         local_account_name: local_account_name,
+         local_extension: local_extension,
          revision_direction: revision_direction,
          entry_service: entry_service
        }) do
@@ -619,9 +623,17 @@ defmodule Vxpipe.Persistence.AdminStore do
       terminal_reason: terminal_reason,
       archive_state: archive_state || :unconfirmed,
       direction: direction,
-      phone_number: phone_number
+      local_account_name: local_account_name,
+      local_extension: local_extension,
+      phone_number: display_number(direction, phone_number, local_account_name, incoming_from)
     }
   end
+
+  defp display_number(:incoming, nil, name, from) when is_binary(name) do
+    if Vxpipe.CallEngine.Telephony.AsteriskAccount.extension?(from), do: from
+  end
+
+  defp display_number(_, number, _, _), do: number
 
   # Remote party is the dialed destination for outgoing calls and the inbound
   # caller for incoming calls. Only validated telephone numbers are shown; SIP

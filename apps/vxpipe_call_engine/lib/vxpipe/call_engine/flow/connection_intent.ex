@@ -3,6 +3,7 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
 
   alias Vxpipe.CallEngine.Flow.NumberFromVariable
   alias Vxpipe.CallEngine.FlowValidation
+  alias Vxpipe.CallEngine.Telephony.AsteriskAccount
 
   @phone_number ~r/\A\+[1-9][0-9]{1,14}\z/
 
@@ -161,9 +162,34 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
     end
   end
 
+  defp destination(input, service, mode, code, message, path, options) do
+    case AsteriskAccount.id(service) do
+      nil -> ordinary_destination(input, service, mode, code, message, path, options)
+      id -> pbx_destination(input, id, mode, code, message, path, options)
+    end
+  end
+
+  defp pbx_destination(input, id, mode, code, message, path, options) do
+    if AsteriskAccount.destination?(
+         input,
+         id,
+         mode,
+         Keyword.get(options, :outgoing_callee?, false)
+       ) do
+      {:ok, Map.get(input, :number), nil}
+    else
+      FlowValidation.invalid(
+        code,
+        message,
+        path,
+        "select a saved SIP account and supply an extension only for a transfer"
+      )
+    end
+  end
+
   # An outgoing callee's number is fixed here or supplied by the outgoing call request's
   # `to`; a call variable never selects whom Vxpipe dials first.
-  defp destination(input, service, :dial, code, message, path, options)
+  defp ordinary_destination(input, service, :dial, code, message, path, options)
        when is_binary(service) do
     if Keyword.get(options, :outgoing_callee?, false) do
       callee_destination(input, code, message, path)
@@ -172,7 +198,7 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
     end
   end
 
-  defp destination(input, service, mode, code, message, path, _options),
+  defp ordinary_destination(input, service, mode, code, message, path, _options),
     do: destination(input, service, mode, code, message, path)
 
   defp callee_destination(input, code, message, path) do

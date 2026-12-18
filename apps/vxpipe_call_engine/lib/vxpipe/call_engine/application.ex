@@ -22,6 +22,11 @@ defmodule Vxpipe.CallEngine.Application do
 
     base_children = [
       Vxpipe.CallEngine.ProcessNames,
+      {Registry, keys: :unique, name: Vxpipe.CallEngine.Diagnostics.ProbeRegistry},
+      {DynamicSupervisor,
+       name: Vxpipe.CallEngine.Diagnostics.ProbeSupervisor,
+       strategy: :one_for_one,
+       max_children: 16},
       {Registry, keys: :duplicate, name: Vxpipe.CallEngine.ReadinessWatchRegistry},
       {Registry, keys: :duplicate, name: Vxpipe.CallEngine.DataDestinationRegistry},
       Vxpipe.CallEngine.DataRequest.Destination.child_spec(),

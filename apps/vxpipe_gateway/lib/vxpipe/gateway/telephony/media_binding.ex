@@ -65,7 +65,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaBinding do
 
   @spec valid?(t()) :: boolean()
   def valid?(%__MODULE__{} = binding) do
-    binding.provider in [:telnyx, :twilio] and is_pid(binding.leg) and
+    valid_provider?(binding) and is_pid(binding.leg) and
       Enum.all?(
         [
           binding.service_id,
@@ -82,6 +82,15 @@ defmodule Vxpipe.Gateway.Telephony.MediaBinding do
       ) and valid_transport?(binding) and optional_identifier?(binding.provider_call_session_id) and
       match?({:ok, _}, cleanup_binding(binding))
   end
+
+  defp valid_provider?(%{
+         provider: :asterisk,
+         connection_type: "sip",
+         direct_profile: Vxpipe.Gateway.Telephony.SIP.Asterisk.Profile
+       }),
+       do: true
+
+  defp valid_provider?(binding), do: binding.provider in [:telnyx, :twilio]
 
   defp valid_transport?(%{direct_profile: nil} = binding),
     do:

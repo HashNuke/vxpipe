@@ -75,6 +75,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionSetup do
           connection_id: connection_id,
           owner: self(),
           maximum_frames: Keyword.get(options, :maximum_audio_frames, 500),
+          quality_profile: quality_profile(Keyword.fetch!(options, :binding)),
           pipeline: Keyword.fetch!(options, :media_pipelines).direct_output,
           playback_clearer: Keyword.fetch!(options, :media_pipelines).playback_clearer,
           playback_control: %{socket_owner: socket_owner, stream_id: stream_id},
@@ -99,6 +100,11 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionSetup do
       )
     end
   end
+
+  defp quality_profile(%{connection_type: "sip"}), do: {:sip, :pcmu}
+  defp quality_profile(%{provider: :twilio, direct_profile: nil}), do: {:websocket, :pcmu}
+  defp quality_profile(%{provider: :telnyx, direct_profile: nil}), do: {:websocket, :opus}
+  defp quality_profile(_), do: nil
 
   defp attach_command(actor_id, %MediaBinding{} = binding) do
     AttachConnection.new(

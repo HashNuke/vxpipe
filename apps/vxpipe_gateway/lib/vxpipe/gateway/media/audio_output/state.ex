@@ -19,6 +19,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.State do
   defstruct @enforce_keys ++
               [
                 current: nil,
+                playout: nil,
                 clock: nil,
                 schedule: nil,
                 pace_ref: nil,
@@ -48,6 +49,7 @@ defmodule Vxpipe.Gateway.Media.AudioOutput.State do
   def new(options) do
     %__MODULE__{
       room_format: Vxpipe.CallEngine.Media.RoomFormat.from_options(options),
+      playout: Vxpipe.Gateway.AudioQuality.Playout.new(options),
       connection_id: Keyword.fetch!(options, :connection_id),
       clock: Keyword.get(options, :clock, fn -> System.monotonic_time(:millisecond) end),
       schedule: Keyword.get(options, :schedule, &Process.send_after/3),

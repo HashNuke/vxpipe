@@ -26,8 +26,12 @@ defmodule Vxpipe.Gateway.Application do
       {Task.Supervisor, name: Vxpipe.Gateway.AdmissionTaskSupervisor},
       {Registry, keys: :unique, name: Vxpipe.Gateway.CallCleanupRegistry},
       Vxpipe.Gateway.CallCleanupSupervisor,
+      {Registry, keys: :unique, name: Vxpipe.Gateway.Probe.Registry},
+      {DynamicSupervisor,
+       strategy: :one_for_one, name: Vxpipe.Gateway.Probe.Supervisor, max_children: 128},
       {Registry, keys: :unique, name: Vxpipe.Gateway.SessionRegistry},
       SessionSupervisor,
+      {DynamicSupervisor, strategy: :one_for_one, name: Vxpipe.Gateway.AudioQuality.Supervisor},
       {Registry, keys: :unique, name: Vxpipe.Gateway.Telephony.LegRegistry},
       MediaAdmission,
       DialSupervisor,
@@ -47,7 +51,13 @@ defmodule Vxpipe.Gateway.Application do
         http
       )
 
-    children ++ cleanup_children(settings) ++ trunks ++ http_children(http)
+    registrations =
+      Vxpipe.Gateway.Telephony.SIP.Asterisk.Directory.children(
+        Keyword.get(settings, :asterisk_servers, []),
+        http
+      )
+
+    children ++ cleanup_children(settings) ++ trunks ++ registrations ++ http_children(http)
   end
 
   @doc "Composes the same trusted admission configuration for standalone and embedded HTTP."

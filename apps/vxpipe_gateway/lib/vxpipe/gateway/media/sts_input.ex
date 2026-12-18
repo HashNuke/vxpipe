@@ -52,6 +52,11 @@ defmodule Vxpipe.Gateway.Media.STSInput do
     end
   end
 
+  # The probe follows the native path when both converters run. Even a
+  # rejected native push can have already emitted its normalization.
+  def capture_recognition_normalization?(:disabled), do: true
+  def capture_recognition_normalization?(_native_result), do: false
+
   def push(_attachment, _frame, nil), do: {:disabled, nil}
 
   def push(attachment, %AudioFrame{} = frame, input) do

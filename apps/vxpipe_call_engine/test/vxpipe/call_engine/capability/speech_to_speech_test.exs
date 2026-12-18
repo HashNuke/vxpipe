@@ -10,6 +10,72 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeechTest do
   @human "human1"
   @agent "agent1"
 
+  @tag :probe_capture
+  test "QA observes native reply samples without needing recognition" do
+    identity = %{
+      tenant_id: "native-tenant",
+      room_id: "native-room",
+      incarnation_id: "native-#{System.unique_integer([:positive])}",
+      connection_id: "native-connection",
+      participant_id: @human
+    }
+
+    handle = Vxpipe.CallEngine.TestProbeCapture.open(identity, @agent, @human, make_ref())
+    {_tree, capability, sink} = start_capability(policy: unrestricted(), frame_identity: identity)
+    push_morse(capability, "HI")
+    assert_receive {:test_audio_output, ^sink, frame}, 1_000
+
+    assert [%{data_b64: original} | _] =
+             Vxpipe.CallEngine.TestProbeCapture.windows(handle, "provider_reply")
+
+    assert Base.decode64!(original) != <<>>
+
+    assert [%{data_b64: converted} | _] =
+             Vxpipe.CallEngine.TestProbeCapture.windows(handle, "converted_reply")
+
+    assert Base.decode64!(converted) == frame.payload
+  end
+
+  @tag :probe_capture
+  test "only admitted native input is retained and a held utterance does not become a clean clip" do
+    %{capability: capability, ingress: ingress, epoch: epoch} = bound_external_capability()
+    identity = :sys.get_state(ingress).identity
+    handle = Vxpipe.CallEngine.TestProbeCapture.open(identity, @agent, @human, epoch)
+    assert {:ok, format} = SpeechToSpeech.input_format(capability)
+
+    frame =
+      struct!(
+        Vxpipe.CallEngine.Media.AudioFrame,
+        Map.merge(
+          identity,
+          Map.merge(format, %{
+            track_id: "microphone",
+            sequence_number: 1,
+            timestamp: 320,
+            received_at: System.monotonic_time(:millisecond),
+            payload: :binary.copy(<<1, 0>>, 320),
+            source_epoch: epoch
+          })
+        )
+      )
+
+    assert :ok = Vxpipe.CallEngine.Media.STSIngress.push(ingress, frame)
+    _ = :sys.get_state(capability)
+
+    assert [%{data_b64: samples}] =
+             Vxpipe.CallEngine.TestProbeCapture.windows(handle, "native_accepted")
+
+    assert Base.decode64!(samples) == frame.payload
+    assert :ok = SpeechToSpeech.push_text(capability, "TOOL echo {}")
+    assert_receive {:vxpipe_sts_tool_event, ^capability, @agent, %{event: %{kind: :tool_call}}}
+    assert :ok = Vxpipe.CallEngine.Media.STSIngress.push(ingress, %{frame | sequence_number: 2})
+    _ = :sys.get_state(capability)
+    assert [_] = Vxpipe.CallEngine.TestProbeCapture.windows(handle, "native_accepted")
+
+    assert {:ok, %{held_input_frames: 1}} =
+             Vxpipe.CallEngine.Diagnostics.ProbeCapture.evidence(handle)
+  end
+
   test "one human audio turn produces morse reply audio and agent-attributed transcript" do
     {_tree, capability, _sink} = start_capability(policy: unrestricted())
 
@@ -1713,7 +1779,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeechTest do
                Keyword.get(options, :provider, {Vxpipe.Providers.MorseCode.STSSession, []}),
              provider_private: private_init,
              sink: sink,
-             frame_identity: %{},
+             frame_identity: Keyword.get(options, :frame_identity, %{}),
              caller_source: Keyword.get(options, :caller_source, :sts),
              opening_pending?: Keyword.get(options, :opening_pending?, false),
              policy: Keyword.fetch!(options, :policy),

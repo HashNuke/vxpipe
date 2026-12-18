@@ -15,7 +15,15 @@ defmodule Vxpipe.Console.CallDirectoryPayload do
       created_at: DateTime.to_iso8601(call.created_at),
       duration_ms: duration(call)
     }
+    |> sip_identity(call)
   end
+
+  defp sip_identity(row, %{local_account_name: name, local_extension: extension})
+       when is_binary(name) do
+    Map.merge(row, %{local_account_name: name, local_extension: extension})
+  end
+
+  defp sip_identity(row, _), do: row
 
   defp duration(%{state: state, started_at: %DateTime{} = started, ended_at: %DateTime{} = ended})
        when state in [:ended, :failed], do: max(DateTime.diff(ended, started, :millisecond), 0)

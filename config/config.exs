@@ -10,6 +10,8 @@
 import Config
 
 telephony_connections = %{
+  {:asterisk, :sip} =>
+    {Vxpipe.Gateway.Telephony.SIP.Asterisk.Profile, :direct, [:keypad, :transfer]},
   {:telnyx, :sip} => {Vxpipe.Gateway.Telephony.SIP.Profile, :direct, [:transfer]}
 }
 

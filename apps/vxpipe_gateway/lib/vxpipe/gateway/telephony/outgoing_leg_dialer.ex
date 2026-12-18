@@ -39,7 +39,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegDialer do
     identity = service.identity
 
     if valid_leg_id?(leg_id) and OutboundLegRequest.valid?(request) and
-         identity.provider in [:telnyx, :twilio] and
+         permitted?(identity, request) and
          (request.purpose == :initial or :transfer in service.capabilities) and
          identity.service_id == request.service_id and
          matching_scope?(identity.scope, request.tenant_id) do
@@ -48,6 +48,18 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegDialer do
       {:error, :invalid_outbound_telephony_request}
     end
   end
+
+  defp permitted?(identity, %{service_reference: %{provider: "asterisk"} = reference} = request) do
+    supported?(identity.provider, request.purpose, true) and
+      identity.service_reference == reference
+  end
+
+  defp permitted?(identity, request), do: supported?(identity.provider, request.purpose, false)
+
+  @doc false
+  def supported?(:asterisk, :transfer, true), do: true
+  def supported?(provider, _, false), do: provider in [:telnyx, :twilio]
+  def supported?(_, _, _), do: false
 
   defp matching_scope?({:tenant, tenant_id}, tenant_id), do: true
   defp matching_scope?(_scope, _tenant_id), do: false

@@ -39,6 +39,7 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
          :ok <- FlowCallerIds.verify_plan(plan, references),
          {:ok, plan} <- FlowCredentials.pin(flow, plan, options),
          {:ok, plan} <- Vxpipe.CallEngine.prepare_call_audio(plan, options) do
+      plan = Vxpipe.Calls.ProbePolicy.pin(plan, options)
       {:ok, prepared_call(plan, revision.routes, initial_variables, options)}
     end
   end

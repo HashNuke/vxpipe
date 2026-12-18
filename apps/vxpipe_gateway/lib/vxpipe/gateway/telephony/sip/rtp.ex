@@ -3,6 +3,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTP do
 
   alias ExRTP.Packet
   alias Vxpipe.CallEngine.Telephony.MediaPacket
+  alias Vxpipe.Gateway.AudioQuality.Observer
 
   @sequence 65_536
   @clock 4_294_967_296
@@ -45,6 +46,24 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTP do
 
     {Packet.encode(packet), %{state | tx: next}}
   end
+
+  # Observe arrival before the reorder queue discards late packets. The
+  # socket owner has already checked the endpoint and authenticated SRTP.
+  def observe(nil, _, _), do: :ok
+
+  def observe(observer, state, raw) when byte_size(raw) <= 1500 do
+    arrival = System.monotonic_time(:microsecond)
+
+    with {:ok, packet} <- Packet.decode(raw),
+         true <- state.source in [nil, packet.ssrc] do
+      # Comfort noise, telephone events and other payload types still
+      # consume sequence numbers. Only negotiated PCMU informs jitter.
+      timestamp = if packet.payload_type == 0, do: packet.timestamp
+      Observer.packet(observer, packet.ssrc, packet.sequence_number, timestamp, arrival)
+    end
+  end
+
+  def observe(_, _, _), do: :ok
 
   def receive_packet(%{peer: peer} = state, source, raw) do
     with {:ok, packet} <- Packet.decode(raw),
