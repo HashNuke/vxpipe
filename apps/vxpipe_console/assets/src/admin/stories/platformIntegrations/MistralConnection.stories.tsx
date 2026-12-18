@@ -1,18 +1,18 @@
 import type { ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { savedConnectionFixture } from "./stories/savedConnectionFixture";
-import { ServiceSetupModal } from "./ServiceSetupModal";
-import { StoryWorkspace } from "./stories/StoryWorkspace";
-import type { CredentialTestResult } from "./serviceTypes";
+import { savedConnectionFixture } from "../savedConnectionFixture";
+import { ServiceSetupModal } from "../../ServiceSetupModal";
+import { StoryWorkspace } from "../StoryWorkspace";
+import type { CredentialTestResult } from "../../serviceTypes";
 
 const meta = {
-  title: "Vxpipe/Console/Services/ZenMux connection",
+  title: "Vxpipe/Console/Platform Integrations/components/Mistral connection",
   component: ServiceSetupModal,
   parameters: { layout: "fullscreen" },
   render: ({ theme, ...args }) => <StoryWorkspace path="/platform/services" theme={theme}><ServiceSetupModal {...args} /></StoryWorkspace>,
   args: {
     theme: "light",
-    state: { provider: "zenmux", status: "idle" },
+    state: { provider: "mistral", status: "idle" },
     scope: { kind: "platform" },
     onSubmit: () => {}, onSelect: () => {}, onClose: () => {},
     onTest: async (): Promise<CredentialTestResult> => ({ status: "valid" }),
@@ -21,5 +21,5 @@ const meta = {
 export default meta;
 export const Connect: StoryObj<typeof meta> = {};
 export const ReplaceKey: StoryObj<typeof meta> = {
-  args: { connections: [savedConnectionFixture("zenmux")] },
+  args: { connections: [savedConnectionFixture("mistral")] },
 };

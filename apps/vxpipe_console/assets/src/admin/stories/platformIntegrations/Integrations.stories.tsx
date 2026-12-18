@@ -2,9 +2,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import { useMemo } from "react";
 import { MemoryRouter } from "react-router";
-import { IntegrationsApp } from "../../IntegrationsApp";
-import { modelCatalogFixture } from "../modelCatalogFixtures";
-import { setupProviders } from "../setupCatalog";
+import { IntegrationsApp } from "../../../IntegrationsApp";
+import { modelCatalogFixture } from "../../modelCatalogFixtures";
+import { setupProviders } from "../../setupCatalog";
 
 /** Exercise production components with local fixture responses, never real HTTP. */
 function fixtureFetch(readOnly: boolean, removalFails: boolean, settingsDelay: number, savedProvider: "google" | "fish_audio") {
@@ -44,7 +44,7 @@ function Preview({ readOnly = false, removalFails = false, settingsDelay = 0, sa
 }
 
 const meta = {
-  title: "Vxpipe/Console/Integrations/Production native inventory",
+  title: "Vxpipe/Console/Platform Integrations/Native inventory",
   component: Preview,
   parameters: { layout: "fullscreen", docs: { description: { component: "Production native inventory and credential components with in-memory fixture responses. No real HTTP requests or stored credentials." } } },
 } satisfies Meta<typeof Preview>;
