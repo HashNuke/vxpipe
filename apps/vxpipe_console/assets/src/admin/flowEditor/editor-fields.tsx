@@ -1,4 +1,3 @@
-import { parseSourceNumber } from "./source-json";
 import { useId, type ReactNode } from "react";
 import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
@@ -34,9 +33,6 @@ export function DurationField({ value, onChange, min, max, ...props }: FieldProp
   return <Field {...props}>{(control) => <Input {...control} type="number" min={min} max={max} step="0.001" value={value === undefined ? "" : value / 1000} onChange={(event) => onChange(event.target.value === "" ? undefined : Math.round(Number(event.target.value) * 1000))} />}</Field>;
 }
 /** Unlike bounded timing controls, arbitrary source values must retain integer precision. */
-export function SourceNumberField({ value, onChange, ...props }: FieldProps & { value?: number | bigint; onChange: (value: number | bigint | undefined) => void }) {
-  return <Field {...props}>{(control) => <Input {...control} type="number" aria-valuetext={value === undefined ? undefined : String(value)} value={value === undefined ? "" : String(value)} onChange={(event) => onChange(event.target.value === "" ? undefined : parseSourceNumber(event.target.value))} />}</Field>;
-}
 export type Choice = { value: string; label: string; disabled?: boolean };
 export function ChoiceField({ value, onChange, choices, ...props }: FieldProps & { value: string; onChange: (value: string) => void; choices: Choice[] }) {
   const unset = "\u0001unset";
