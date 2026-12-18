@@ -275,9 +275,13 @@ defmodule Vxpipe.CallEngine.PlanStartup.InlineActivationTest do
         {context, pcm}
       )
 
-    assert_receive {:vxpipe_speech_audio, %Audio{session: ^session, payload: ^pcm} = audio}
-    assert :ok = Session.validate_audio(session, audio)
-    assert :ok = Session.ack_audio(session, audio)
+    assert_receive {:vxpipe_speech_audio, %Audio{session: ^session} = first}
+    assert :ok = Session.validate_audio(session, first)
+    assert :ok = Session.ack_audio(session, first)
+    assert_receive {:vxpipe_speech_audio, %Audio{session: ^session} = last}
+    assert first.payload <> last.payload == pcm
+    assert :ok = Session.validate_audio(session, last)
+    assert :ok = Session.ack_audio(session, last)
     assert_receive {:test_tts_audio_result, ^wire_reference, :ok}
 
     Vxpipe.CallEngine.TestTextToSpeechTransport.deliver_control(wire, {:final, context})
@@ -669,9 +673,13 @@ defmodule Vxpipe.CallEngine.PlanStartup.InlineActivationTest do
         {context, pcm}
       )
 
-    assert_receive {:vxpipe_speech_audio, %Audio{session: ^session, payload: ^pcm} = audio}
-    assert :ok = Session.validate_audio(session, audio)
-    assert :ok = Session.ack_audio(session, audio)
+    assert_receive {:vxpipe_speech_audio, %Audio{session: ^session} = first}
+    assert :ok = Session.validate_audio(session, first)
+    assert :ok = Session.ack_audio(session, first)
+    assert_receive {:vxpipe_speech_audio, %Audio{session: ^session} = last}
+    assert first.payload <> last.payload == pcm
+    assert :ok = Session.validate_audio(session, last)
+    assert :ok = Session.ack_audio(session, last)
     assert_receive {:test_tts_audio_result, ^wire_reference, :ok}
 
     Vxpipe.CallEngine.TestTextToSpeechTransport.deliver_control(wire, {:final, context})
