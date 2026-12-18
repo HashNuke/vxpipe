@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { NavigationJourney } from "./NavigationJourney";
+import { NavigationJourney } from "../../navigation/NavigationJourney";
 
 const meta = {
-  title: "Vxpipe/Console/Tenants/Edit",
+  title: "Vxpipe/Console/Tenant Settings/Edit tenant",
   component: NavigationJourney,
   parameters: {
     layout: "fullscreen",
