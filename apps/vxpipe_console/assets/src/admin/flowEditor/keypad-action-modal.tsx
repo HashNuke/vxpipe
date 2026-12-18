@@ -19,49 +19,86 @@ const targetIcons = { variable: <Braces />, agent: <Bot />, human: <UserRound />
 export function KeypadActionModal({ document, participantKey, actions, editing: initial, issues = [], onClose, onSave, returnFocus }: Props) {
   const human = document.source.participants[participantKey]?.type === "human";
   const entry = participantKey === "__entry__";
-  const transferOnly = human || entry;
   const pressers = selectablePressers(document, participantKey);
   const [presser, setPresser] = useState<Presser>(entry ? "caller" : initial?.pressed_by ?? pressers[0] ?? "caller");
   const [key, setKey] = useState<KeypadKey | undefined>(initial?.key);
   const [type, setType] = useState<KeypadAction["type"]>(entry ? "transfer" : initial?.type ?? (human ? "transfer" : "variable"));
-  const [query, setQuery] = useState("");
   const [id, setId] = useState(initial && targetId(initial));
-  const [open, setOpen] = useState(false);
   const { variables, transfers } = keypadOptions(document, participantKey);
   const variable = type === "variable";
   const options = variable ? variables : transfers;
   const selected = options.find(option => targetId(option.action) === id);
-  const label = variable ? "Variable" : transferOnly ? "Transfer destination" : "Destination";
   const availableKey = key && keypadKeys.includes(key) && keyAvailable(actions, presser, key, initial);
 
-  const issueId = useId();
-  function fieldIssue(field: string, unchanged: boolean, names: string[]) {
-    const reasons = unchanged ? issues.filter(issue => names.includes(issue.path[5] ?? "")).map(issue => issue.reason) : [];
-    const id = reasons.length ? issueId + field : undefined;
-    return { id, message: id && <p id={id} className="mt-2 text-xs text-destructive">{reasons.join(" ")}</p> };
+  function reasons(unchanged: boolean, names: string[]) {
+    return unchanged ? issues.filter(issue => names.includes(issue.path[5] ?? "")).map(issue => issue.reason).join(" ") : undefined;
   }
-  const actionIssue = fieldIssue("action", type === initial?.type, ["type"]);
-  const targetIssue = fieldIssue("target", !!initial && type === initial.type && id === targetId(initial), ["participant", "section", "path"]);
+  return <KeypadActionModalView {...{ human, entry, pressers, presser, type, onClose, returnFocus }}
+    editing={!!initial} digitValue={key} availableDigits={keypadKeys.filter(digit => keyAvailable(actions, presser, digit, initial))}
+    onPresser={value => {
+      setPresser(value);
+      if (key && !keyAvailable(actions, value, key, initial)) setKey(undefined);
+    }}
+    onDigit={setKey} onType={mode => { setType(mode); setId(undefined); }}
+    options={options.map(option => ({ id: targetId(option.action), label: option.label, kind: option.kind }))}
+    selectedId={id} onTarget={setId} canSave={!!availableKey && !!selected && pressers.includes(presser) && !document.readOnly}
+    onSave={() => { if (key && selected) onSave({ ...selected.action, key, pressed_by: presser }); }}
+    actionError={reasons(type === initial?.type, ["type"])}
+    targetError={reasons(!!initial && type === initial.type && id === targetId(initial), ["participant", "section", "path"])} />;
+}
 
+export function KeypadActionModalView({ human, entry, editing, pressers, presser, onPresser, digitValue, availableDigits,
+  onDigit, type, onType, options, selectedId, onTarget, canSave, onSave, onClose, returnFocus, actionError, targetError }: {
+  human: boolean;
+  entry: boolean;
+  editing: boolean;
+  pressers: Presser[];
+  presser: Presser;
+  onPresser: (value: Presser) => void;
+  digitValue?: KeypadKey;
+  availableDigits: KeypadKey[];
+  onDigit: (key: KeypadKey) => void;
+  type: KeypadAction["type"];
+  onType: (type: KeypadAction["type"]) => void;
+  options: { id: string; label: string; kind: keyof typeof targetIcons }[];
+  selectedId?: string;
+  onTarget: (id: string) => void;
+  canSave: boolean;
+  onSave: () => void;
+  onClose: () => void;
+  returnFocus?: () => void;
+  actionError?: string;
+  targetError?: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const transferOnly = human || entry;
+  const variable = type === "variable";
+  const label = variable ? "Variable" : transferOnly ? "Transfer destination" : "Destination";
+  const selected = options.find(option => option.id === selectedId);
+  const issueId = useId();
+  function fieldIssue(field: string, reason?: string) {
+    const id = reason ? issueId + field : undefined;
+    return { id, message: id && <p id={id} className="mt-2 text-xs text-destructive">{reason}</p> };
+  }
+  const actionIssue = fieldIssue("action", actionError);
+  const targetIssue = fieldIssue("target", targetError);
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent aria-describedby={undefined} className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden rounded-md p-0"
       onCloseAutoFocus={event => { if (returnFocus) { event.preventDefault(); returnFocus(); } }}>
-      <DialogHeader className="border-b p-4 pr-12 text-left"><DialogTitle>{initial ? "Edit keypad action" : "Add keypad action"}</DialogTitle></DialogHeader>
+      <DialogHeader className="border-b p-4 pr-12 text-left"><DialogTitle>{editing ? "Edit keypad action" : "Add keypad action"}</DialogTitle></DialogHeader>
       <div className="min-h-0 space-y-5 overflow-y-auto p-4">
         {(pressers.length > 1 || !pressers.includes(presser)) && <fieldset><legend className="mb-2 text-sm font-medium">Pressed by</legend>
           <div className="grid grid-cols-2 gap-2">{pressers.map(value =>
             <label key={value} className={choiceStyle}>
-              <input type="radio" className="sr-only" name="keypad-presser" checked={presser === value} onChange={() => {
-                setPresser(value);
-                if (key && !keyAvailable(actions, value, key, initial)) setKey(undefined);
-              }} />{presserLabel(value)}
+              <input type="radio" className="sr-only" name="keypad-presser" checked={presser === value} onChange={() => onPresser(value)} />{presserLabel(value)}
             </label>)}</div>
         </fieldset>}
         <fieldset><legend className="mb-2 text-sm font-medium">Key</legend>
           <div className="grid grid-cols-6 gap-1.5">{keypadKeys.map(digit =>
             <label key={digit} className={choiceStyle + " font-mono"}>
-              <input className="sr-only" type="radio" name="keypad-key" value={digit} checked={key === digit}
-                disabled={!keyAvailable(actions, presser, digit, initial)} onChange={() => setKey(digit)} />{digit}
+              <input className="sr-only" type="radio" name="keypad-key" value={digit} checked={digitValue === digit}
+                disabled={!availableDigits.includes(digit)} onChange={() => onDigit(digit)} />{digit}
             </label>)}</div>
         </fieldset>
         {(!transferOnly || type !== "transfer") && <fieldset aria-describedby={actionIssue.id}><legend className="mb-2 text-sm font-medium">Action</legend>
@@ -69,7 +106,7 @@ export function KeypadActionModal({ document, participantKey, actions, editing: 
             const Icon = mode === "variable" ? Braces : PhoneForwarded;
             return <label key={mode} className={choiceStyle}>
               <input type="radio" className="sr-only" name="keypad-action" disabled={human && mode !== "transfer"} checked={type === mode} onChange={() => {
-                setType(mode); setQuery(""); setId(undefined); setOpen(false);
+                onType(mode); setQuery(""); setOpen(false);
               }} /><Icon className="size-4" />{mode === "variable" ? "Variable" : "Transfer"}
             </label>;
           })}</div>
@@ -97,9 +134,9 @@ export function KeypadActionModal({ document, participantKey, actions, editing: 
                   <CommandInput value={query} onValueChange={setQuery} placeholder={variable ? "Search variables" : "Search destinations"} />
                   <CommandList className="max-h-40"><CommandEmpty>No matches. Try another search.</CommandEmpty><CommandGroup>
                     {options.filter(option => option.label.toLowerCase().includes(query.trim().toLowerCase())).map(option => {
-                      const value = targetId(option.action);
+                      const value = option.id;
                       return <CommandItem key={value} value={value} className="min-h-9" onSelect={() => {
-                        setId(value); setOpen(false);
+                        onTarget(value); setOpen(false);
                       }}>{targetIcons[option.kind]}<span className="min-w-0 wrap-anywhere">{option.label}</span></CommandItem>;
                     })}
                   </CommandGroup></CommandList>
@@ -113,7 +150,7 @@ export function KeypadActionModal({ document, participantKey, actions, editing: 
       </div>
       <DialogFooter className="flex-row justify-end border-t p-4">
         <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button disabled={!availableKey || !selected || !pressers.includes(presser) || document.readOnly} onClick={() => { if (key && selected) onSave({ ...selected.action, key, pressed_by: presser }); }}>Save</Button>
+        <Button disabled={!canSave} onClick={onSave}>Save</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;
