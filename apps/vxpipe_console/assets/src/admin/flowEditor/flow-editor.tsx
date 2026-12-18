@@ -1,6 +1,6 @@
 import { CredentialNamesContext } from "./credential-names";
 import { OpenedParticipantKeys, VoiceSummariesProvider, type VoiceSummaryTransport } from "./voice-summary-context";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ModelCatalog } from "../modelCatalog";
 import { ActionFailureContext } from "./action-failure-context";
 import { isSaveBlockingIssue } from "./draft-issues";
@@ -9,7 +9,7 @@ import { FlowNameDialog } from "./editor-header";
 import type { EditorSnapshot, SavedRevision } from "./editor-state";
 import { EditorToast } from "./editor-toast";
 import { locateIssue, type ActionFeedback } from "./errorPresentation";
-import { FlowEditorLayout } from "./flow-editor-layout";
+import { FlowEditorLayout, type LatestRevisionLink } from "./flow-editor-layout";
 import { projectGraph } from "./graph";
 import { Inspector } from "./inspector";
 import type { EditorLookups } from "./inspectorTypes";
@@ -27,7 +27,7 @@ import { useEditor, type ExecuteEditorRequest } from "./use-editor";
 
 export type FlowEditorProps = {
   snapshot: EditorSnapshot;
-  noticeAction?: ReactNode;
+  latestRevision?: LatestRevisionLink;
   catalog: ModelCatalog;
   lookups: EditorLookups;
   execute: ExecuteEditorRequest;
@@ -42,7 +42,7 @@ export type FlowEditorProps = {
 };
 type Departure = { kind: "leave"; href: string } | { kind: "reload" };
 
-export function FlowEditor({ snapshot, catalog, lookups, execute, backHref, servicesHref, onNavigate, onReload, voiceSummaryTransport, onSessionExpired, onGuardChange, onSaved, noticeAction }: FlowEditorProps) {
+export function FlowEditor({ snapshot, catalog, lookups, execute, backHref, servicesHref, onNavigate, onReload, voiceSummaryTransport, onSessionExpired, onGuardChange, onSaved, latestRevision }: FlowEditorProps) {
   const editor = useEditor(snapshot, execute, onSessionExpired, catalog);
   const { state, reportFeedback } = editor;
   const [selectedNodeId, setSelectedNode] = useState<string | null>(null);
@@ -149,7 +149,7 @@ export function FlowEditor({ snapshot, catalog, lookups, execute, backHref, serv
     selectedNodeId={selectedNodeId} tab={tab} onTabChange={(tab) => { setTab(tab); setFocusRequest(undefined); }}
     onRenamed={selectNode} onRemoved={() => selectNode(null)} /></CredentialNamesContext></OpenedParticipantKeys>;
   const content = <JsonDraftContext value={{ drafts: jsonDrafts, setDrafts: setJsonDrafts, assigningQuestionIds: state.pending?.action === "save" && hasUnsavedQuestions(state.pending.source) }}><ActionFailureContext value={reportFailure}>
-    <FlowEditorLayout noticeAction={noticeAction} document={document} selectedNodeId={selectedNodeId} issues={counts.nodes} onSelectNode={selectNode}
+    <FlowEditorLayout latestRevision={latestRevision} document={document} selectedNodeId={selectedNodeId} issues={counts.nodes} onSelectNode={selectNode}
       onSelectEdge={selectEdge} onAddNode={add}
       onConnect={(from, to) => { change((document) => setTransfer(document, from, to, true), "Couldn't connect these participants. Choose an agent and a transfer destination."); }}
       inspector={inspector} inspectorTitle={selectedNodeId && selectedNodeId !== "$entry" && Object.hasOwn(document.source.participants, selectedNodeId) ? `Participant ${effectiveParticipantName(document.source, selectedNodeId)}` : "Call settings"} inspectorRequest={inspectorRequest}

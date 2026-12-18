@@ -66,3 +66,12 @@ test("front desk shows its configured transfer provider", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Front desk" }));
   expect(await screen.findByRole("combobox", { name: "Transfer connection" })).toHaveTextContent("Telnyx");
 });
+
+test("historical editor links to the current editable story in the same theme", () => {
+  render(<editor.component scenario="historical" theme="light" />);
+  const link = screen.getByRole("link", { name: "Continue editing latest revision" });
+  const href = new URL(link.getAttribute("href")!, location.href);
+  expect(href.searchParams.get("id")).toBe("vxpipe-console-flow-editor-page--default");
+  expect(href.searchParams.get("args")).toBe("theme:light");
+  expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
+});

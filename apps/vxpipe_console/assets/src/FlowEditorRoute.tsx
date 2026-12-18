@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
+import { useHref, useLinkClickHandler, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 import { VoiceCatalogContext } from "./admin/voiceCatalog";
 import { createVoiceCatalogClient } from "./admin/flowEditor/voice-catalog-api";
 import { createModelCatalogClient } from "./admin/flowEditor/model-catalog-client";
@@ -30,6 +30,8 @@ export function FlowEditorRoute({ csrfToken, fetchImpl = defaultFetch, exit }: {
   useEffect(() => () => models.close(), [models]);
   const base = `/admin/tenants/${encodeURIComponent(tenantKey)}`;
   const backHref = `${base}/flows`;
+  const latestPath = `${backHref}/${encodeURIComponent(flowId)}`;
+  const latestRevision = { href: useHref(latestPath), onClick: useLinkClickHandler(latestPath) };
   const [page, setPage] = useState<Page>({ status: "loading" });
   const editorKey = page.status === "ready" ? page.key : undefined;
   const voices = useMemo(() => createVoiceCatalogClient(tenantKey, fetchImpl, csrfToken), [editorKey, tenantKey, fetchImpl, csrfToken]);
@@ -90,7 +92,7 @@ export function FlowEditorRoute({ csrfToken, fetchImpl = defaultFetch, exit }: {
   const phoneNumbers = useCallback((service: string, search: string, page: string | null, signal: AbortSignal) => api.phoneNumbers(service, search, page, signal, created.current ?? flowId), [api, flowId]);
   return <EditorTheme><VoiceCatalogContext value={voices}><ModelCatalogClientContext value={models}>
     {page.status === "ready" ?
-      <FlowEditor noticeAction={revisionQuery !== null ? <Link className="underline" to={`${backHref}/${encodeURIComponent(flowId)}`}>Continue editing latest revision</Link> : undefined} key={page.key} snapshot={page.snapshot} catalog={catalog} lookups={{ ...page.lookups, phoneNumbers }} execute={api.execute}
+      <FlowEditor latestRevision={revisionQuery !== null ? latestRevision : undefined} key={page.key} snapshot={page.snapshot} catalog={catalog} lookups={{ ...page.lookups, phoneNumbers }} execute={api.execute}
         {...(exit ?? { backHref, servicesHref: `${base}/services`, onNavigate: approvedNavigate })} onReload={reload} onGuardChange={onGuardChange} onSaved={onSaved}
         voiceSummaryTransport={{ tenant: page.tenant, fetchImpl }} /> : page.status === "error" && page.expired ? <main className="min-h-dvh bg-background p-6"><h1>Your session expired</h1><a className="underline" href="/auth/login">Sign in to open the editor</a></main> :
       <EditorPageState status={page.status} resource={page.status === "error" ? page.resource : undefined} backHref={exit?.backHref ?? backHref} onRetry={() => {
