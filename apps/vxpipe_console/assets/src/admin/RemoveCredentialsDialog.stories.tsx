@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { RemoveCredentialsDialog } from "./RemoveCredentialsDialog";
 import { withConnectionTheme } from "./stories/withConnectionTheme";
@@ -7,8 +8,8 @@ const meta = {
   component: RemoveCredentialsDialog,
   decorators: [withConnectionTheme],
   parameters: { layout: "fullscreen" },
-  args: { providerName: "MiniMax", bindingName: "narration", onClose: () => {}, onRemove: () => {} },
-} satisfies Meta<typeof RemoveCredentialsDialog>;
+  args: { theme: "light", providerName: "MiniMax", bindingName: "narration", onClose: () => {}, onRemove: () => {} },
+} satisfies Meta<ComponentProps<typeof RemoveCredentialsDialog> & { theme: "dark" | "light" }>;
 
 export default meta;
 export const Confirmation: StoryObj<typeof meta> = {};
