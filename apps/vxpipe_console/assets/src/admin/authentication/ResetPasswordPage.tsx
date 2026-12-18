@@ -1,6 +1,5 @@
-import { StoryNavigationContext } from "../stories/storyNavigation";
-import { useContext, useState, type FormEvent } from "react";
-import { ArrowLeft } from "lucide-react";
+import { AccessBackLink } from "./AccessBackLink";
+import { useState, type FormEvent } from "react";
 import { Button } from "../Button";
 import { PageHeader } from "../PageHeader";
 import { canManageUser, validatePassword } from "./access";
@@ -12,15 +11,16 @@ export function ResetPasswordPage({
   targetRole,
   user,
   onReset,
+  backHref,
   onNavigate,
 }: {
   actorRole: Role;
   targetRole: Role;
   user: User;
   onReset: (password: string) => Promise<SaveResult>;
+  backHref?: string;
   onNavigate: Navigate;
 }) {
-  const storyNavigation = useContext(StoryNavigationContext);
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string>();
@@ -58,17 +58,9 @@ export function ResetPasswordPage({
   }
   return (
     <main className="access-page access-narrow">
-      {!storyNavigation && <a
-        className="access-back"
-        href={`/users/${user.id}`}
-        onClick={(event) => {
-          event.preventDefault();
-          onNavigate(`/users/${user.id}`);
-        }}
-      >
-        <ArrowLeft size={16} aria-hidden />
+      <AccessBackLink href={backHref} path={`/users/${user.id}`} onNavigate={onNavigate}>
         Back to user
-      </a>}
+      </AccessBackLink>
       <PageHeader
         title="Reset password"
         description={`Set a new password for ${user.email}.`}

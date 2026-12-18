@@ -67,6 +67,9 @@ export function AuthenticationJourney({
       window.removeEventListener("hashchange", update);
     };
   }, []);
+  function managementHref(path: string) {
+    return `?id=vxpipe-console-users-management-journey--superadmin&viewMode=story&args=actor:${actor};theme:${theme}#${path}`;
+  }
   function navigate(path: string) {
     window.history.pushState({}, "", `#${path}`);
     setLocation(path);
@@ -205,6 +208,7 @@ export function AuthenticationJourney({
     else if (path.endsWith("/reset-password") && target && targetRole) {
       page = (
         <ResetPasswordPage
+          backHref={managementHref(`/users/${target.id}`)}
           key={target.id}
           actorRole={currentRole}
           targetRole={targetRole}
@@ -227,6 +231,7 @@ export function AuthenticationJourney({
     } else
       page = (
         <UserEditorPage
+          backHref={managementHref("/users")}
           key={creating ? "new" : target!.id}
           actorRole={currentRole}
           roles={roles}
@@ -307,6 +312,7 @@ export function AuthenticationJourney({
         denied
       ) : (
         <RoleEditorPage
+          backHref={managementHref("/roles")}
           key={id}
           role={role}
           affectedUsers={users.filter((user) => user.roleId === id).length}

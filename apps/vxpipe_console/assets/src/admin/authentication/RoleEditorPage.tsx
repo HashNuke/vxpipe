@@ -1,6 +1,5 @@
-import { StoryNavigationContext } from "../stories/storyNavigation";
-import { useContext, useState, type FormEvent } from "react";
-import { ArrowLeft } from "lucide-react";
+import { AccessBackLink } from "./AccessBackLink";
+import { useState, type FormEvent } from "react";
 import { Button } from "../Button";
 import { PageHeader } from "../PageHeader";
 import { FormField, FormMessage } from "./FormField";
@@ -12,6 +11,7 @@ export function RoleEditorPage({
   affectedUsers = 0,
   onSave,
   onDelete,
+  backHref,
   onNavigate,
 }: {
   role?: Role;
@@ -20,9 +20,9 @@ export function RoleEditorPage({
     draft: Pick<Role, "name" | "grants">,
   ) => Promise<SaveResult>;
   onDelete?: () => Promise<SaveResult>;
+  backHref?: string;
   onNavigate: Navigate;
 }) {
-  const storyNavigation = useContext(StoryNavigationContext);
   const [name, setName] = useState(role?.name ?? "");
   const [grants, setGrants] = useState<Grant[]>(
     role?.kind
@@ -65,17 +65,9 @@ export function RoleEditorPage({
   }
   return (
     <main className="access-page access-editor">
-      {!storyNavigation && <a
-        className="access-back"
-        href="/roles"
-        onClick={(event) => {
-          event.preventDefault();
-          onNavigate("/roles");
-        }}
-      >
-        <ArrowLeft size={16} aria-hidden />
+      <AccessBackLink href={backHref} path="/roles" onNavigate={onNavigate}>
         Back to roles
-      </a>}
+      </AccessBackLink>
       <PageHeader
         title={role ? role.name : "Create role"}
         description={

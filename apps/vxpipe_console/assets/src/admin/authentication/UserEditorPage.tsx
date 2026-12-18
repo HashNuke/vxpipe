@@ -1,6 +1,6 @@
-import { StoryNavigationContext } from "../stories/storyNavigation";
-import { useEffect, useRef, useContext, useState, type FormEvent } from "react";
-import { ArrowLeft, KeyRound } from "lucide-react";
+import { AccessBackLink } from "./AccessBackLink";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { KeyRound } from "lucide-react";
 import { Button } from "../Button";
 import { PageHeader } from "../PageHeader";
 import { canManageUser, hasAssignedGrants, validatePassword } from "./access";
@@ -23,6 +23,7 @@ export function UserEditorPage({
   tenants,
   user,
   onSave,
+  backHref,
   onNavigate,
   loadRole,
 }: {
@@ -31,10 +32,10 @@ export function UserEditorPage({
   tenants: Tenant[];
   user?: User;
   onSave: (draft: UserDraft, password?: string) => Promise<SaveResult>;
+  backHref?: string;
   onNavigate: Navigate;
   loadRole?: (id: string) => Promise<Role | null>;
 }) {
-  const storyNavigation = useContext(StoryNavigationContext);
   const [email, setEmail] = useState(user?.email ?? "");
   const [roleId, setRoleId] = useState(
     user?.roleId ?? roles.find((role) => hasAssignedGrants(role))?.id ?? roles.find((role) => !role.kind)?.id ?? roles.find((role) => canManageUser(actorRole, role))?.id ?? "",
@@ -116,17 +117,9 @@ export function UserEditorPage({
   }
   return (
     <main className="access-page access-editor">
-      {!storyNavigation && <a
-        className="access-back"
-        href="/users"
-        onClick={(event) => {
-          event.preventDefault();
-          onNavigate("/users");
-        }}
-      >
-        <ArrowLeft size={16} aria-hidden />
+      <AccessBackLink href={backHref} path="/users" onNavigate={onNavigate}>
         Back to users
-      </a>}
+      </AccessBackLink>
       <PageHeader
         title={user ? "User details" : "Create user"}
         description={
