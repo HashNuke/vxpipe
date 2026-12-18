@@ -1,5 +1,5 @@
 import { permissionRows } from "../authentication/permissionRows";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { CustomMcpDialog } from "./CustomMcpDialog";
@@ -36,7 +36,7 @@ test("tenant inventory uses View for inherited read-only rows", async () => {
   expect(screen.getByRole("button", { name: "View Inherited tools" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Manage Inherited tools" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Connect tenant account for Inherited tools" }));
-  expect(screen.getByText("Tenant A").parentElement).toHaveTextContent("Tenant A tenant");
+  expect(within(screen.getByRole("dialog")).getByText("Tenant A").parentElement).toHaveTextContent("Tenant A tenant");
   expect(screen.getByLabelText("MCP server URL")).toHaveValue(endpoint);
   expect(screen.queryByRole("button", { name: "Disconnect" })).not.toBeInTheDocument();
 });
