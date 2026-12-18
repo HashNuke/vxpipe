@@ -34,7 +34,7 @@ function fixture(tenant: SetupTenant, scenario: OnboardingScenario, sipPreview?:
     telnyx: {
       shared: (inherited && scenario !== "telnyx-inherited-empty") || ["telnyx-credentials-override", "telnyx-override", "tenant-override"].includes(scenario),
       application: (local && scenario !== "telnyx-ai-only") || scenario === "telnyx-application-override",
-      aiOnly: scenario === "telnyx-ai-only", savedSip: sipPreview === "saved",
+      aiOnly: scenario === "telnyx-ai-only", savedSip: sipPreview === "saved" || sipPreview === "add",
     },
   });
   let attempted = false;
