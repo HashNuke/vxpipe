@@ -9,7 +9,7 @@ import {
 import { modelCatalogFixture } from "../modelCatalogFixtures";
 import { VoiceCatalogContext } from "../voiceCatalog";
 import { storyVoiceCatalog } from "../voiceCatalogFixtures";
-import type { Account } from "./SipReview";
+import { libraryId, type SampleAccount } from "./sampleAccounts";
 import type { PhoneNumberLoader } from "../flowEditor/inspectorTypes";
 const loadNumbers: PhoneNumberLoader = (service, ...args) =>
   (service === storyTwilio.key ? storyTwilioNumbers : storyPhoneNumbers)(service, ...args);
@@ -21,16 +21,16 @@ export function SipFlow({
   telnyxEntry,
   connectedTransfer,
 }: {
-  accounts: Account[];
+  accounts: SampleAccount[];
   back: () => void;
   twilioConnected: boolean;
   telnyxEntry: boolean;
   connectedTransfer: boolean;
 }) {
-  const asteriskAccounts = accounts.map(({ name, extension }, index) => {
-    const id = "11111111-1234-4321-8000-" + String(index).padStart(12,"0");
+  const asteriskAccounts = accounts.map(({ id, name, extension }) => {
     return { id, extension, name, service:"asterisk_" + id };
   });
+  const library = asteriskAccounts.find(account => account.id === libraryId)!;
   const services = twilioConnected ? [storyTelnyx, storyTwilio] : [storyTelnyx];
   const snapshot = pageSnapshot("default");
   snapshot.saved = { flowId: "library", revision: 3, publishedRevision: null };
@@ -41,7 +41,7 @@ export function SipFlow({
       name: "Member",
       connection: {
         ...(telnyxEntry ? { service:"telnyx", number:"+15550001000" } : {
-          service:asteriskAccounts[0]!.service, connection_type:"sip" as const, sip_credential_id:asteriskAccounts[0]!.id,
+          service:library.service, connection_type:"sip" as const, sip_credential_id:library.id,
         }),
         mode: "receive",
         admission: "start_call",
