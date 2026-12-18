@@ -5,7 +5,7 @@ import {
   Pairs,
   SelectField,
   TextField,
-} from "./FormControls";
+} from "../integrations/FormControls";
 import { authLabels, callbackUrl, type Draft } from "./fixtures";
 import { DirectoryAuthenticationFields } from "./DirectoryAuthenticationFields";
 import { McpSetupInformation } from "./McpSetupInformation";

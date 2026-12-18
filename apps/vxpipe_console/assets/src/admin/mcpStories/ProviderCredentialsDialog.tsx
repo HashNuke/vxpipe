@@ -11,7 +11,7 @@ import {
 import type { CredentialDraft } from "../serviceTypes";
 import { validateCredentialDraft } from "../validateCredentialDraft";
 import { telnyxWebhookUrl } from "../setupPublicOrigin";
-import { CopyField, SelectField, TextField } from "./FormControls";
+import { CopyField, SelectField, TextField } from "../integrations/FormControls";
 import { installationUrl } from "./fixtures";
 
 /** Fixed-provider credentials preview. Testing/saving never sends a request. */

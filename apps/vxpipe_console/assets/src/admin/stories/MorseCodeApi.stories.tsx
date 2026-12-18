@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { StoryProviderDialog } from "../mcpStories/StoryProviderDialog";
-import "../mcpStories/mcp-services-story.css";
+import "../integrations/mcp-services.css";
 import type { CredentialTestResult } from "../serviceTypes";
 import { StoryWorkspace } from "./StoryWorkspace";
 

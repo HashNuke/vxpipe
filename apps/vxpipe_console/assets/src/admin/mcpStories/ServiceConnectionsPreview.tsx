@@ -29,7 +29,7 @@ import {
 import { AuthenticationFields } from "./AuthenticationFields";
 import { ConnectionRecovery } from "./ConnectionRecovery";
 import { ManageMcpConnection, McpConnectionHeader } from "./ManageMcpConnection";
-import { TextField } from "./FormControls";
+import { TextField } from "../integrations/FormControls";
 import {
   connections as fixtureConnections,
   customServerInfo,
@@ -45,7 +45,7 @@ import {
 } from "./fixtures";
 import { useUrlDiscovery } from "./useUrlDiscovery";
 import { validateDraft } from "./validation";
-import "./mcp-services-story.css";
+import "../integrations/mcp-services.css";
 
 type InventoryActions = {
   query: string;

@@ -10,9 +10,9 @@ export function DiagnosticsSettingsFixture({ behavior, state, scenario, roleKind
   behavior?: string; state?: string; scenario?: DiagnosticsScenario;
   roleKind?: SystemKind; initialPublicUrl?: string;
 }) {
-  const savedUrl = useRef(initialPublicUrl);
-  const savedUrlRevision = useRef(0);
-  const savedDiagnostics = useRef<DiagnosticsSettings>({ enabled: false, morse_provider_enabled: storyMorseProviderEnabled(), revision: 0 });
+  const [installation, setInstallation] = useState({ public_url: initialPublicUrl, revision: 0 });
+  const [initialDiagnostics] = useState(() => ({ enabled: false, morse_provider_enabled: storyMorseProviderEnabled(), revision: 0 }));
+  const savedDiagnostics = useRef<DiagnosticsSettings>(initialDiagnostics);
   const conflictPending = useRef(scenario === "conflict");
   const [installationState, setInstallationState] = useState<PageState>(
     state === "loading" || state === "unavailable" ? state : "ready",
@@ -21,7 +21,7 @@ export function DiagnosticsSettingsFixture({ behavior, state, scenario, roleKind
     state === "loading" || state === "unavailable" ? state : "ready",
   );
   const [diagnostics, setDiagnostics] = useState<DiagnosticsSettings | undefined>(
-    state === "ready" || state === undefined ? savedDiagnostics.current : undefined,
+    state === "ready" || state === undefined ? initialDiagnostics : undefined,
   );
 
   async function onSave({ publicUrl, enabled, morseProviderEnabled }: {
@@ -29,7 +29,7 @@ export function DiagnosticsSettingsFixture({ behavior, state, scenario, roleKind
   }): Promise<InstallationSaveOutcome> {
     if (behavior === "pending") return new Promise<InstallationSaveOutcome>(() => {});
     const outcome: InstallationSaveOutcome = {};
-    const urlChanged = publicUrl !== null && publicUrl !== savedUrl.current;
+    const urlChanged = publicUrl !== null && publicUrl !== installation.public_url;
     const diagChanged = enabled !== savedDiagnostics.current.enabled ||
       morseProviderEnabled !== savedDiagnostics.current.morse_provider_enabled;
     if (behavior === "failure") {
@@ -41,9 +41,9 @@ export function DiagnosticsSettingsFixture({ behavior, state, scenario, roleKind
       return outcome;
     }
     if (urlChanged && publicUrl !== null) {
-      savedUrl.current = publicUrl;
-      savedUrlRevision.current += 1;
-      outcome.installation = { public_url: savedUrl.current, revision: savedUrlRevision.current };
+      const next = { public_url: publicUrl, revision: installation.revision + 1 };
+      setInstallation(next);
+      outcome.installation = next;
     }
     if (conflictPending.current && diagChanged) {
       conflictPending.current = false;
@@ -62,8 +62,8 @@ export function DiagnosticsSettingsFixture({ behavior, state, scenario, roleKind
 
   return <InstallationSettingsPage
     roleKind={roleKind}
-    publicUrl={savedUrl.current}
-    installationRevision={savedUrlRevision.current}
+    publicUrl={installation.public_url}
+    installationRevision={installation.revision}
     diagnostics={diagnostics}
     diagnosticsState={diagnosticsState}
     state={installationState}

@@ -8,7 +8,7 @@ import {
 } from "react";
 import { Button } from "../Button";
 import { CopyButton } from "../CopyButton";
-import type { Pair } from "./fixtures";
+import type { OAuthPair as Pair } from "./oauthForm";
 
 export function Field({
   label,
