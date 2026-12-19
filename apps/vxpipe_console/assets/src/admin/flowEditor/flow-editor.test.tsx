@@ -53,7 +53,7 @@ test("new agents require a user-written prompt before saving", async () => {
   const props = properties();
   render(<FlowEditor {...props} />);
   click("Add agent");
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("Agent");
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveValue("Agent");
   expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("");
   saveDraft();
   expect(props.execute).not.toHaveBeenCalled();
@@ -154,9 +154,9 @@ test.each([{ width: 1440, readOnly: false }, { width: 390, readOnly: false }, { 
   render(<FlowEditor {...props} snapshot={{ ...snapshot, document: { ...snapshot.document, readOnly } }} />);
   if (width >= 1024) click("Select specialist");
   click("Select transfer:intake:specialist");
-  const sidebar = within(screen.getByRole(width < 1024 ? "dialog" : "region", { name: "Participant intake" }));
-  expect(sidebar.getByRole("textbox", { name: "Participant name" })).toHaveValue("intake");
-  expect(sidebar.getByRole("textbox", { name: "Participant name" })).toHaveAttribute("placeholder", "intake");
+  const sidebar = within(screen.getByRole(width < 1024 ? "dialog" : "region", { name: "Agent settings for intake" }));
+  expect(sidebar.getByRole("textbox", { name: "Agent name" })).toHaveValue("intake");
+  expect(sidebar.getByRole("textbox", { name: "Agent name" })).toHaveAttribute("placeholder", "intake");
   expect(sidebar.getByRole("tab", { name: "Transfers" })).toHaveAttribute("data-state", "active");
   expect(sidebar.getByRole("button", { name: "Remove transfer to specialist" })).toHaveProperty("disabled", readOnly);
   expect(sidebar.queryByText("Source", { exact: true })).not.toBeInTheDocument();
@@ -181,7 +181,7 @@ test.each(["Select $entry-edge", "Select $entry", "Call settings"])("%s opens th
   click(selection);
   expect(screen.getByRole("region", { name: "Call settings" })).toBeVisible();
   expect(screen.getByRole("tab", { name: "Connection" })).toHaveAttribute("data-state", "active");
-  expect(screen.queryByRole("button", { name: "Delete participant" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Delete agent" })).not.toBeInTheDocument();
 });
 
 test("Show opens the whole-call JSON for an entry-specific override without a form control", async () => {
@@ -194,12 +194,12 @@ test("Show opens the whole-call JSON for an entry-specific override without a fo
 
 test("add, connect, rename and remove a transfer keep the portable source in sync", () => {
   render(<FlowEditor {...properties()} />); click("Add agent");
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("Agent");
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveValue("Agent");
   click("Select intake");
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Transfers" }), { button: 0 });
   click("Add destination"); click("Add Agent");
   expect(screen.getByRole("button", { name: "Remove transfer to Agent" })).toBeVisible();
-  click("Select p1"); fill("Participant name", "helper"); fireEvent.blur(screen.getByRole("textbox", { name: "Participant name" }));
+  click("Select p1"); fill("Agent name", "helper"); fireEvent.blur(screen.getByRole("textbox", { name: "Agent name" }));
   click("Select transfer:intake:p1"); click("Remove transfer to helper"); openJsonEditor();
   const source = JSON.parse((screen.getByRole("textbox", { name: "Flow JSON" }) as HTMLTextAreaElement).value);
   expect(source.participants.p1).toMatchObject({ type: "agent", name: "helper" });
@@ -208,51 +208,51 @@ test("add, connect, rename and remove a transfer keep the portable source in syn
 });
 
 test("duplicate name keeps the field draft and surfaces validation without an action failure", () => {
-  render(<FlowEditor {...properties()} />); click("Select intake"); fill("Participant name", "specialist");
-  fireEvent.blur(screen.getByRole("textbox", { name: "Participant name" }));
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("specialist");
+  render(<FlowEditor {...properties()} />); click("Select intake"); fill("Agent name", "specialist");
+  fireEvent.blur(screen.getByRole("textbox", { name: "Agent name" }));
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveValue("specialist");
   expect(screen.getByText("must be unique within the flow")).toBeVisible();
   expect(screen.queryByText(/Couldn't rename/)).not.toBeInTheDocument();
 });
 
 test("whitespace-only and NFC-equivalent edits reconcile without dirtying the source", () => {
   render(<FlowEditor {...properties()} />); click("Select intake");
-  const field = screen.getByRole("textbox", { name: "Participant name" });
+  const field = screen.getByRole("textbox", { name: "Agent name" });
   expect(field).toHaveValue("intake");
   fireEvent.change(field, { target: { value: "  intake  " } });
   fireEvent.blur(field);
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("intake");
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveValue("intake");
   expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   expect(screen.queryByText(/must be unique|must be a trimmed/)).not.toBeInTheDocument();
 });
 
 test("Escape discards a name draft and Tab does not save it", () => {
   render(<FlowEditor {...properties()} />); click("Select intake");
-  const field = screen.getByRole("textbox", { name: "Participant name" });
+  const field = screen.getByRole("textbox", { name: "Agent name" });
   fireEvent.change(field, { target: { value: "Discarded" } });
   fireEvent.keyDown(field, { key: "Escape" });
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("intake");
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveValue("intake");
   fireEvent.blur(field);
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("intake");
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveValue("intake");
   expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
 });
 
 test("Enter commits a name without moving focus to the document body", () => {
   render(<FlowEditor {...properties()} />); click("Select intake");
-  const field = screen.getByRole("textbox", { name: "Participant name" });
+  const field = screen.getByRole("textbox", { name: "Agent name" });
   field.focus();
   fireEvent.change(field, { target: { value: "Helper" } });
   fireEvent.keyDown(field, { key: "Enter" });
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("Helper");
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveFocus();
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveValue("Helper");
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveFocus();
   expect(screen.getByText("Unsaved changes")).toBeVisible();
 });
 
 test("adding a participant on a phone opens its inspector", () => {
   vi.stubGlobal("innerWidth", 390);
   render(<FlowEditor {...properties()} />); click("Add agent");
-  expect(screen.getByRole("dialog", { name: "Participant Agent" })).toBeVisible();
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("Agent");
+  expect(screen.getByRole("dialog", { name: "Agent settings for Agent" })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveValue("Agent");
 });
 
 test("Open services uses the same unsaved-change guard", async () => {
@@ -294,7 +294,7 @@ test("Show opens the phone inspector and focuses the requested field", async () 
   const initial = structuredClone(snapshot);
   if (initial.document.source.participants.intake?.type === "agent") initial.document.source.participants.intake.prompt = "";
   render(<FlowEditor {...properties()} snapshot={initial} />); saveDraft(); click("Show first issue");
-  expect(screen.getByRole("dialog", { name: "Participant intake" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Agent settings for intake" })).toBeVisible();
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveFocus());
 });
 
@@ -344,10 +344,10 @@ test("flow JSON applies to the draft and saves through the existing revision flo
 
 test("unapplied participant JSON survives switching participants and guards departure", () => {
   const props = properties(); render(<FlowEditor {...props} />);
-  click("Select intake"); click("Participant JSON");
-  fill("Participant JSON", '{');
+  click("Select intake"); click("Agent JSON");
+  fill("Agent JSON", '{');
   click("Select specialist"); click("Select intake");
-  expect(screen.getByRole("textbox", { name: "Participant JSON" })).toHaveValue('{');
+  expect(screen.getByRole("textbox", { name: "Agent JSON" })).toHaveValue('{');
   expectDraftDisabled();
   fireEvent.click(screen.getByRole("link", { name: "Back to flows" }));
   expect(props.onNavigate).not.toHaveBeenCalled(); click("Keep editing");
@@ -357,15 +357,15 @@ test("unapplied participant JSON survives switching participants and guards depa
 
 
 test("Review JSON edits reopens a hidden participant draft", () => {
-  render(<FlowEditor {...properties()} />); click("Select intake"); click("Participant JSON");
-  fill("Participant JSON", '{'); click("Participant JSON");
+  render(<FlowEditor {...properties()} />); click("Select intake"); click("Agent JSON");
+  fill("Agent JSON", '{'); click("Agent JSON");
   click("Review JSON edits");
-  expect(screen.getByRole("textbox", { name: "Participant JSON" })).toHaveValue('{');
+  expect(screen.getByRole("textbox", { name: "Agent JSON" })).toHaveValue('{');
 });
 
 test.each(["removed", "made the call entry"])("a participant's JSON draft remains reviewable after it is %s", (change) => {
-  render(<FlowEditor {...properties()} />); click("Select specialist"); click("Participant JSON");
-  fill("Participant JSON", '{'); openJsonEditor();
+  render(<FlowEditor {...properties()} />); click("Select specialist"); click("Agent JSON");
+  fill("Agent JSON", '{'); openJsonEditor();
   const next = structuredClone(snapshot.document.source);
   if (change === "removed") delete next.participants.specialist;
   else {
@@ -376,7 +376,7 @@ test.each(["removed", "made the call entry"])("a participant's JSON draft remain
   if (next.participants.intake.type === "agent") delete next.participants.intake.transfers;
   fill("Flow JSON", JSON.stringify(next)); fireEvent.click(within(screen.getByRole("dialog", { name: "Flow source" })).getByRole("button", { name: "Apply JSON" })); click("Close");
   click("Review JSON edits");
-  expect(screen.getByRole("textbox", { name: "Participant JSON" })).toHaveValue('{');
+  expect(screen.getByRole("textbox", { name: "Agent JSON" })).toHaveValue('{');
   click("Discard JSON changes");
   expect(screen.queryByRole("button", { name: "Review JSON edits" })).not.toBeInTheDocument();
 });
@@ -385,10 +385,10 @@ test("retrying a failed save waits for unapplied JSON edits", async () => {
   const props = properties(); props.execute.mockRejectedValueOnce(new Error("offline"));
   render(<FlowEditor {...props} />); saveDraft();
   await screen.findByText("Couldn't save. Try again");
-  click("Select intake"); click("Participant JSON"); fill("Participant JSON", '{');
-  click("Participant JSON"); click("Retry");
+  click("Select intake"); click("Agent JSON"); fill("Agent JSON", '{');
+  click("Agent JSON"); click("Retry");
   expect(props.execute).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("textbox", { name: "Participant JSON" })).toHaveValue('{');
+  expect(screen.getByRole("textbox", { name: "Agent JSON" })).toHaveValue('{');
 });
 
 test("an invalid reply configuration error opens the participant Models tab, not tool visibility", async () => {
@@ -465,16 +465,16 @@ test("participant JSON can be drafted while a first guardrail save assigns row i
   props.execute.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   render(<FlowEditor {...props} snapshot={{ document }} />);
   saveDraft();
-  click("Select intake"); click("Participant JSON");
-  fill("Participant JSON", JSON.stringify({ ...document.source.participants.intake, description: "My pending edit" }));
+  click("Select intake"); click("Agent JSON");
+  fill("Agent JSON", JSON.stringify({ ...document.source.participants.intake, description: "My pending edit" }));
   expect(screen.getByRole("button", { name: "Apply JSON" })).toBeDisabled();
   const saved = setGuardrailQuestions(document, "intake", "before_turn", [{ ...question, id: "q_saved" }]);
   await act(async () => finish({ status: 201, revision: 1, flowId: "new", savedSource: saved.source }));
-  expect((screen.getByRole("textbox", { name: "Participant JSON" }) as HTMLTextAreaElement).value).toContain("My pending edit");
+  expect((screen.getByRole("textbox", { name: "Agent JSON" }) as HTMLTextAreaElement).value).toContain("My pending edit");
   expect(screen.getByRole("button", { name: "Apply JSON" })).toBeDisabled();
 });
 
-test("undoing in a freshly selected agent cannot import another participant's instructions", () => {
+test("undoing in a freshly selected agent cannot import another agent's instructions", () => {
   const initial = structuredClone(snapshot);
   const participants = initial.document.source.participants;
   if (participants.intake?.type !== "agent") throw new Error("Expected an intake agent");
@@ -505,12 +505,12 @@ test.each([["intake", "specialist"], ["specialist", "intake"]])("Data actions fo
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);
   await screen.findByRole("button", { name: "Edit Caller key 6" });
-  click("Participant JSON");
-  const participant = JSON.parse((screen.getByRole("textbox", { name: "Participant JSON" }) as HTMLTextAreaElement).value);
+  click("Agent JSON");
+  const participant = JSON.parse((screen.getByRole("textbox", { name: "Agent JSON" }) as HTMLTextAreaElement).value);
   expect(participant.keypad_actions).toEqual({ caller: { "6": { type: "transfer", participant: target } } });
   participant.keypad_actions.caller["#"] = participant.keypad_actions.caller["6"];
   delete participant.keypad_actions.caller["6"];
-  fill("Participant JSON", JSON.stringify(participant));
+  fill("Agent JSON", JSON.stringify(participant));
   click("Apply JSON");
   saveDraft();
   await screen.findByText("Draft saved");

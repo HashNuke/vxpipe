@@ -17,34 +17,34 @@ function Harness({ kind = "agent", initial = editorFixture }: { kind?: "agent" |
   return <div style={{ height: 800 }}>{kind === "agent" ? <AgentInspector {...props} participantKey="intake" /> : <HumanInspector {...props} participantKey="specialist" />}<output data-testid="source">{serializeSource(document)}</output></div>;
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-const fill = (value: string) => fireEvent.change(screen.getByRole("textbox", { name: "Participant JSON" }), { target: { value } });
+const fill = (value: string) => fireEvent.change(screen.getByRole("textbox", { name: "Agent JSON" }), { target: { value } });
 const source = () => parseSourceJson(screen.getByTestId("source").textContent!) as SourceDocument["source"];
 
 test("participant JSON edits only that participant and preserves exact option integers", () => {
-  render(<Harness />); click("Participant JSON");
+  render(<Harness />); click("Agent JSON");
   const participant = { ...editorFixture.source.participants.intake, prompt: "Updated prompt: Help callers schedule appointments. Ask one clear question at a time, confirm their preferred date, and explain what happens next.", capabilities: { model_inference: { provider: "google", model: "gemini-2.5-flash", options: { limit: "EXACT" }, provider_options: { nested: [true, null] } } } };
   fill(JSON.stringify(participant).replace('"EXACT"', '9007199254740993'));
   expect(source()).toEqual(editorFixture.source);
   click("Apply JSON");
   expect(source()).toEqual({ ...editorFixture.source, participants: { ...editorFixture.source.participants, intake: { ...participant, capabilities: { ...participant.capabilities, model_inference: { ...participant.capabilities.model_inference, options: { limit: 9007199254740993n } } } } } });
-  click("Participant JSON");
+  click("Agent JSON");
   expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("Updated prompt: Help callers schedule appointments. Ask one clear question at a time, confirm their preferred date, and explain what happens next.");
 });
 
 test("invalid JSON and invalid participant fields retain source and explain the problem", () => {
-  render(<Harness />); click("Participant JSON"); fill('{'); click("Apply JSON");
+  render(<Harness />); click("Agent JSON"); fill('{'); click("Apply JSON");
   expect(screen.getByRole("alert")).toHaveTextContent("valid JSON");
   fill(JSON.stringify({ type: "agent", prompt: "" })); click("Apply JSON");
   expect(screen.getByRole("alert")).toHaveTextContent("prompt");
   expect(source()).toEqual(editorFixture.source);
   click("Discard JSON changes");
-  expect(screen.getByRole("textbox", { name: "Participant JSON" })).toHaveValue(JSON.stringify(editorFixture.source.participants.intake, null, 2));
+  expect(screen.getByRole("textbox", { name: "Agent JSON" })).toHaveValue(JSON.stringify(editorFixture.source.participants.intake, null, 2));
 });
 
 test("human destination sidebar provides participant JSON and a Media tab", () => {
   render(<Harness kind="human" />);
   expect(screen.getByRole("tab", { name: "Media" })).toBeInTheDocument();
-  click("Participant JSON");
+  click("Agent JSON");
   const key = "specialist";
   const next = { ...editorFixture.source.participants[key], description: "JSON description" };
   fill(JSON.stringify(next)); click("Apply JSON");
@@ -52,8 +52,8 @@ test("human destination sidebar provides participant JSON and a Media tab", () =
 });
 
 test("historical participant JSON is viewable and read-only", () => {
-  render(<Harness initial={{ ...editorFixture, readOnly: true }} />); click("Participant JSON");
-  expect(screen.getByRole("textbox", { name: "Participant JSON" })).toHaveAttribute("readonly");
+  render(<Harness initial={{ ...editorFixture, readOnly: true }} />); click("Agent JSON");
+  expect(screen.getByRole("textbox", { name: "Agent JSON" })).toHaveAttribute("readonly");
   expect(screen.queryByRole("button", { name: "Apply JSON" })).not.toBeInTheDocument();
 });
 

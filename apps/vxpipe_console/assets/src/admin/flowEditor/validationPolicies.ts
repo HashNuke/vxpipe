@@ -18,7 +18,7 @@ export function validatePolicies(fields: Fields, source: ObjectValue, participan
         fields.issue(["participants", key, "capabilities", "decisions"], "Change the Decisions model in Call settings → Models.");
       }
       if (value.type === "human" && record(value.capabilities) && Object.hasOwn(value.capabilities, "speech_to_speech")) {
-        fields.issue(["participants", key, "capabilities", "speech_to_speech"], "speech-to-speech selections are only supported for agent participants");
+        fields.issue(["participants", key, "capabilities", "speech_to_speech"], "speech-to-speech selections are only supported for AI agents");
       }
     }
     if (value.while_present !== undefined) media(fields, value.while_present, ["participants", key, "while_present"], participants);
@@ -69,13 +69,13 @@ function media(fields: Fields, value: unknown, path: string[], participants: Obj
     for (const [key, targets] of Object.entries(fields.object(policy[kind], [...path, kind]))) {
       const location = [...path, kind, key];
       fields.identifier(key, location);
-      if (!Object.hasOwn(participants, key)) fields.issue(location, "must reference a participant");
-      if (!Array.isArray(targets)) { fields.issue(location, "must be an array of participant references"); continue; }
+      if (!Object.hasOwn(participants, key)) fields.issue(location, "must reference a caller, callee or agent");
+      if (!Array.isArray(targets)) { fields.issue(location, "must be an array of caller, callee or agent references"); continue; }
       const seen = new Set<string>();
       targets.forEach((target: unknown, index) => {
         const targetPath = [...location, String(index)];
         if (!fields.identifier(target, targetPath)) return;
-        if (!Object.hasOwn(participants, target)) fields.issue(targetPath, "must reference a participant");
+        if (!Object.hasOwn(participants, target)) fields.issue(targetPath, "must reference a caller, callee or agent");
         if (seen.has(target)) fields.issue(targetPath, "must not be duplicated");
         seen.add(target);
       });
@@ -159,7 +159,7 @@ function missingBriefingVoice(fields: Fields, source: ObjectValue, participants:
     fields.issues.push({
       code: "missing_model_selection",
       path: ["defaults", "capabilities", "text_to_speech"],
-      reason: `${key} needs a briefing voice. Choose Text-to-Speech on this participant or in Call settings → Models.`,
+      reason: `${key} needs a briefing voice. Choose Text-to-Speech on this agent or in Call settings → Models.`,
     });
   }
 }
@@ -230,7 +230,7 @@ function visibility(fields: Fields, source: ObjectValue, participants: ObjectVal
   for (const [key, value] of Object.entries(fields.object(source.tool_visibility_overrides, ["tool_visibility_overrides"]))) {
     const path = ["tool_visibility_overrides", key];
     const participant = Object.hasOwn(participants, key) ? participants[key] : undefined;
-    if (!record(participant) || participant.type !== "agent") { fields.issue(path, "must reference an agent participant"); continue; }
+    if (!record(participant) || participant.type !== "agent") { fields.issue(path, "must reference an AI agent"); continue; }
     for (const [tool, level] of Object.entries(fields.object(value, path))) {
       const configured = tool === "transfer" ? Array.isArray(participant.transfers) && participant.transfers.length > 0 : record(participant.tools) && Object.hasOwn(participant.tools, tool);
       if (!configured) fields.issue([...path, tool], "must reference a configured local tool");

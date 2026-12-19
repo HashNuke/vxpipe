@@ -37,7 +37,7 @@ export function retainParticipantFloor(document: SourceDocument, previousFloor =
 export function nextParticipantKey(source: FlowSource, floor = 0): { key: string; sequence: number } {
   const stored = source.participant_key_sequence ?? 0;
   const next = Math.max(floor, stored, occupiedParticipantSequence(source.participants)) + 1;
-  if (!Number.isSafeInteger(next) || next < 1) throw new Error("The flow has used every available participant reference.");
+  if (!Number.isSafeInteger(next) || next < 1) throw new Error("The flow has used every available agent reference.");
   return { key: `p${next}`, sequence: next };
 }
 

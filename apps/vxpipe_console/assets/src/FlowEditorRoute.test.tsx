@@ -557,10 +557,10 @@ test("renaming a participant while its summary is pending preserves its opened f
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
   await screen.findByRole("button", { name: "Edit flow name" });
   fireEvent.click(screen.getByRole("button", { name: "Select Agent" }));
-  const name = screen.getByRole("textbox", { name: "Participant name" });
+  const name = screen.getByRole("textbox", { name: "Agent name" });
   fireEvent.change(name, { target: { value: "Receptionist" } });
   fireEvent.blur(name);
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("Receptionist");
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveValue("Receptionist");
   openModels();
   expect(await screen.findByRole("button", { name: "Voice: Loading voice details…" })).toBeVisible();
   await act(async () => settle(new Response(JSON.stringify({ summaries: {

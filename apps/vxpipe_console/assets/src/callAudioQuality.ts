@@ -30,7 +30,7 @@ export function parseAudioQuality(value: unknown, callId: string, participants: 
     const id = pair ? medium : key;
     const leg = legs.get(id) ?? {
       id,
-      label: (names.get(person) ?? "Participant") + " · Leg " + legNumbers.get(legKey),
+      label: (names.get(person) ?? "Unknown speaker") + " · Leg " + legNumbers.get(legKey),
       codec: idPart("transport").toUpperCase() + " · " + idPart("codec").toUpperCase() + " · Stream " + (legs.size + 1),
     };
     if (leg[direction] || typeof row.final !== "boolean" || typeof row.stale !== "boolean" || typeof row.partial !== "boolean") invalid("stream");

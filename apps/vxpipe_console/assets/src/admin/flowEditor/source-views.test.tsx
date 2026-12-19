@@ -16,7 +16,7 @@ test("participant JSON indicates an unapplied draft and delegates toggling", () 
   const onToggle = vi.fn();
   render(<ParticipantSourceView heading="Agent" name="Desk" json hasDraft onToggle={onToggle}
     readOnly={false} editor="JSON draft">Fields</ParticipantSourceView>);
-  const toggle = screen.getByRole("button", { name: "Participant JSON" });
+  const toggle = screen.getByRole("button", { name: "Agent JSON" });
   expect(toggle).toHaveTextContent("•");
   expect(screen.queryByText("Fields")).toBeNull();
   fireEvent.click(toggle);

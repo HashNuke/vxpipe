@@ -61,13 +61,13 @@ export function TransferToolEditorView({ editing, eligible, selected, onToggle, 
               {selected.map(({ key, name }) => <Badge key={key} variant="outline" className="max-w-full bg-control pr-0.5"><span className="truncate">{name}</span>
                 <Button variant="ghost" size="icon-sm" className="size-6" aria-label={`Remove destination ${name}`} onClick={() => toggle(key)}><X className="size-3" /></Button>
               </Badge>)}
-              {!selected.length && <span className="text-sm text-muted-foreground">Choose participants</span>}
+              {!selected.length && <span className="text-sm text-muted-foreground">Choose agents</span>}
             </div>
             <PopoverTrigger asChild><Button variant="ghost" role="combobox" aria-expanded={open} aria-label="Allowed destinations" className="min-h-9 min-w-10 flex-1 self-stretch justify-end px-2"><ChevronsUpDown className="size-4" /></Button></PopoverTrigger>
           </div>
           <PopoverContent align="end" className="w-[min(24rem,calc(100vw-4rem))] p-0">
-            <Command loop label="Participants"><CommandInput aria-label="Search participants" placeholder="Search participants…" value={query} onValueChange={setQuery} />
-              <CommandList><CommandEmpty>No matching participants.</CommandEmpty><CommandGroup>
+            <Command loop label="Agents"><CommandInput aria-label="Search agents" placeholder="Search agents…" value={query} onValueChange={setQuery} />
+              <CommandList><CommandEmpty>No matching agents.</CommandEmpty><CommandGroup>
                 {eligible.map(({ key, name }) => <CommandItem key={key} value={`${name} ${key}`} onSelect={() => toggle(key)}>
                   <Check className={selected.some(item => item.key === key) ? "size-4" : "invisible size-4"} />{name}
                   {selected.some(item => item.key === key) && <span className="sr-only">selected</span>}

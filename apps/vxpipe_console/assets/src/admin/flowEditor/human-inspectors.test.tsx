@@ -35,8 +35,8 @@ function outgoing(): SourceDocument {
 test("entry connection edits preserve incoming admission and remove phone fields when returning to web", async () => {
   render(<Harness entry />);
   expect(saved()).toEqual(editorFixture.source);
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("caller");
-  expect(screen.queryByRole("button", { name: "Delete participant" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Caller name" })).toHaveValue("caller");
+  expect(screen.queryByRole("button", { name: "Delete agent" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
   if (screen.queryByRole("button", { name: "Assign number" })) {
     fireEvent.click(await screen.findByRole("radio", { name: /Reception/ }));
@@ -49,7 +49,7 @@ test("entry connection edits preserve incoming admission and remove phone fields
 test("outgoing entry offers request or fixed number, never variable or web, and validates its ring timeout", async () => {
   render(<Harness entry initial={outgoing()} />);
   expect(saved()).toEqual(outgoing().source);
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("caller");
+  expect(screen.getByRole("textbox", { name: "Callee name" })).toHaveValue("caller");
   fireEvent.change(screen.getByRole("spinbutton", { name: "Ring timeout (seconds)" }), { target: { value: "25.6" } });
   expect(saved().outgoing_call.ring_timeout_ms).toBe(25600);
   expect(screen.getByRole("combobox", { name: "Number source" })).toHaveTextContent("Outgoing request (to)");
@@ -109,14 +109,14 @@ test("human destinations switch between phone, string variable and web without s
 });
 test("human name edits keep refs, expose duplicates and preserve saved fields", async () => {
   render(<Harness />);
-  const name = screen.getByRole("textbox", { name: "Participant name" });
+  const name = screen.getByRole("textbox", { name: "Agent name" });
   expect(name).toHaveValue("specialist");
   fireEvent.change(name, { target: { value: "intake" } }); fireEvent.blur(name);
   expect(await screen.findByText("must be unique within the flow")).toBeVisible();
   expect(saved().participants.specialist).toMatchObject({ name: "intake" });
   expect(saved().participants.intake.transfers).toEqual(["specialist"]);
-  fireEvent.change(screen.getByRole("textbox", { name: "Participant name" }), { target: { value: "Support desk" } });
-  fireEvent.blur(screen.getByRole("textbox", { name: "Participant name" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Agent name" }), { target: { value: "Support desk" } });
+  fireEvent.blur(screen.getByRole("textbox", { name: "Agent name" }));
   expect(screen.queryByText("must be unique within the flow")).not.toBeInTheDocument();
   expect(saved().participants.intake.transfers).toEqual(["specialist"]);
   expect(saved().participants.specialist).toMatchObject({ name: "Support desk", description: editorFixture.source.participants.specialist!.description });
@@ -127,9 +127,9 @@ test("human name edits keep refs, expose duplicates and preserve saved fields", 
 });
 test("deleting a human destination confirms removal and cleans transfer references", async () => {
   render(<Harness />);
-  fireEvent.click(screen.getByRole("button", { name: "Delete participant" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete agent" }));
   expect(saved().participants).toHaveProperty("specialist");
-  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete participant" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete agent" }));
   expect(saved().participants).not.toHaveProperty("specialist");
   expect(saved().participants.intake.transfers).toEqual([]);
 });
@@ -161,7 +161,7 @@ test("read-only entry and destination inspectors preserve source and disable all
   const initial = { ...editorFixture, readOnly: true };
   const view = render(<Harness initial={initial} />);
   for (const role of ["textbox", "combobox", "spinbutton", "radio"] as const) for (const control of screen.queryAllByRole(role)) expect(control).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Delete participant" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Delete agent" })).toBeDisabled();
   view.unmount(); render(<Harness entry initial={initial} />);
   expect(screen.getByRole("combobox", { name: "Opening" })).toBeDisabled();
   expect(saved()).toEqual(initial.source);
@@ -247,7 +247,7 @@ test("removed destinations remain visible on their keypad row", () => {
   initial.source.participants.specialist!.keypad_actions = actions;
   render(<Harness initial={removeParticipant(initial, "former")} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Data" }), { button: 0 });
-  expect(screen.getByText("Missing participant.")).toBeVisible();
+  expect(screen.getByText("Missing agent.")).toBeVisible();
   expect(saved().participants.specialist.keypad_actions).toEqual(actions);
 });
 

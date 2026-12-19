@@ -9,7 +9,7 @@ test("transfers can remove a missing target and search by participant key", () =
   render(<AgentTransfersPanelView participantKey="agent" readOnly={false} onTransfer={onTransfer}
     transfers={[{ key: "old", name: "Former", missing: true }]}
     destinations={[{ key: "abc", name: "Desk", isAgent: false }]} />);
-  expect(screen.getByText("Missing participant")).toBeVisible();
+  expect(screen.getByText("Missing agent")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Remove transfer to Former" }));
   expect(onTransfer).toHaveBeenCalledWith("old", false);
   fireEvent.click(screen.getByRole("button", { name: "Add destination" }));

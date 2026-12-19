@@ -50,7 +50,7 @@ export function MediaPolicyFieldsView({ participant, recording, transcript, path
 }) {
   if (participant) {
     return <fieldset disabled={readOnly} className="space-y-5">
-      <p className="text-xs text-muted-foreground">These overrides apply while this participant is present. Inherit keeps the call-wide policy. Don&apos;t record silences all tracks while this participant is present.</p>
+      <p className="text-xs text-muted-foreground">These overrides apply while this agent is present. Inherit keeps the call-wide policy. Don&apos;t record silences all tracks while this agent is present.</p>
       <ChoiceField label="Record audio" path={[...path, "record_audio"]} issues={issues} disabled={readOnly}
         layout="responsive-inline" labelClassName="sm:w-36"
         value={recording} choices={[{ value: "", label: "Inherit" }, { value: "deny", label: "Don't record" }]}
@@ -59,7 +59,7 @@ export function MediaPolicyFieldsView({ participant, recording, transcript, path
     </fieldset>;
   }
   return <fieldset disabled={readOnly} className="space-y-5">
-    <p className="text-xs text-muted-foreground">Recording is opt-in. Turn recording on to capture this call as a downloadable Matroska file with one track per participant connection plus a room track. Off is the default and records nothing. Reconnected connections get suffixed names such as caller-1.</p>
+    <p className="text-xs text-muted-foreground">Recording is opt-in. Turn recording on to capture this call as a downloadable Matroska file with one track per connection plus a room track. Off is the default and records nothing. Reconnected connections get suffixed names such as caller-1.</p>
     <ChoiceField label="Record audio" path={[...path, "record_audio"]} issues={issues} disabled={readOnly}
       layout="responsive-inline" labelClassName="sm:w-36"
       value={recording} choices={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]}

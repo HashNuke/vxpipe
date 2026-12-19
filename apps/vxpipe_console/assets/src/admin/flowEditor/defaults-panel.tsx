@@ -103,23 +103,23 @@ export function DefaultsPanelView({ mode, loading, error, issues, readOnly, onSe
   decisions: React.ReactNode;
 }) {
   return <div className="space-y-6">
-    <p className="text-xs text-muted-foreground">Participants inherit these models unless they choose their own provider and model.</p>
-    <div className="space-y-6 rounded-md border p-4">
+    <div className="space-y-3">
       <ModelTypeField label="AI agent type" path={["defaults", "model_type"]} issues={issues} disabled={readOnly} value={mode}
         onSelect={(next) => { void onSelect(next); }} />
       {loading && <p role="status" className="text-xs text-muted-foreground">Loading models…</p>}
       {error && <p role="alert" className="text-xs text-destructive">No recommended model is available. Select the model type again or <button type="button" className="underline underline-offset-4" onClick={() => { void onSelect(mode); }}>retry loading models</button>.</p>}
-      {(["text_to_speech", "model_inference", "speech_to_speech", "speech_to_text"] as const).map(kind =>
-        <section key={kind} aria-label={labels[kind]} className="space-y-3">
-          <h4 className="text-sm font-medium">{labels[kind]}</h4>
-          {kind === "speech_to_text" && <p className="text-xs text-muted-foreground">Recognizes caller and staff speech. Media settings control who receives live transcripts and whether transcripts are saved.</p>}
-          {fields[kind]}
-        </section>)}
-      <section aria-label="Decisions" className="space-y-3">
-        <h4 className="text-sm font-medium">Decisions</h4>
-        {decisions}
-        <p className="text-xs text-muted-foreground">Used for guardrail checks across all AI agents in this call.</p>
-      </section>
+      <p className="text-xs text-muted-foreground">Agents inherit these models unless they choose their own provider and model.</p>
     </div>
+    {(["text_to_speech", "model_inference", "speech_to_speech", "speech_to_text"] as const).map(kind =>
+      <section key={kind} aria-label={labels[kind]} className="space-y-3 rounded-md border p-4">
+        <h4 className="text-sm font-medium">{labels[kind]}</h4>
+        {kind === "speech_to_text" && <p className="text-xs text-muted-foreground">Recognizes caller and staff speech. Media settings control who receives live transcripts and whether transcripts are saved.</p>}
+        {fields[kind]}
+      </section>)}
+    <section aria-label="Decisions" className="space-y-3 rounded-md border p-4">
+      <h4 className="text-sm font-medium">Decisions</h4>
+      {decisions}
+      <p className="text-xs text-muted-foreground">Used for guardrail checks across all AI agents in this call.</p>
+    </section>
   </div>;
 }

@@ -147,7 +147,7 @@ test("record audio defaults off with on/off choices and opt-in help", async () =
   render(<Harness panel="media" />);
   expect(screen.getByRole("combobox", { name: "Record audio" })).toHaveTextContent("Off");
   expect(screen.getByText(/Turn recording on/i)).toBeVisible();
-  expect(screen.getByText(/one track per participant connection/i)).toBeVisible();
+  expect(screen.getByText(/one track per connection/i)).toBeVisible();
   expect(screen.getByText(/caller-1/)).toBeVisible();
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Record audio" }), { key: "ArrowDown" });
   expect((await screen.findAllByRole("option")).map(item => item.textContent)).toEqual(["On", "Off"]);
@@ -158,7 +158,7 @@ test("record audio defaults off with on/off choices and opt-in help", async () =
 });
 test("participant record audio offers inherit or don't record", async () => {
   render(<Harness panel="media" participantKey="intake" />);
-  expect(screen.getByText(/silences all tracks while this participant is present/i)).toBeVisible();
+  expect(screen.getByText(/silences all tracks while this agent is present/i)).toBeVisible();
   expect(screen.getByRole("combobox", { name: "Record audio" })).toHaveTextContent("Inherit");
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Record audio" }), { key: "ArrowDown" });
   expect((await screen.findAllByRole("option")).map(item => item.textContent)).toEqual(["Inherit", "Don't record"]);

@@ -16,7 +16,7 @@ export function applyJson(document: SourceDocument, text: string, participantKey
     next = { ...document, ...parseSource(text) };
     if (next.source.schema_version !== document.source.schema_version) throw new Error("Keep the current schema_version when editing JSON.");
   } else {
-    if (!Object.hasOwn(document.source.participants, participantKey)) throw new Error("This participant no longer exists. Copy your edits before discarding them.");
+    if (!Object.hasOwn(document.source.participants, participantKey)) throw new Error("This agent no longer exists. Copy your edits before discarding them.");
     const value = parsePortableJson(text, "participant");
     next = editSource(document, (source) => { source.participants[participantKey] = value as Participant; });
   }

@@ -42,7 +42,7 @@ export function validateParticipant(fields: Fields, source: ObjectValue, key: st
   fields.enumeration(item.type, [...path, "type"], ["agent", "human"]);
   const allowed = [...common, ...participantTypeFields(item.type)];
   if (typeof source.schema_version === "string" && (editableSchemaVersions as readonly string[]).includes(source.schema_version)) allowed.push("name");
-  for (const field of Object.keys(item)) if (!allowed.includes(field)) fields.issue([...path, field], "is not supported for this participant type");
+  for (const field of Object.keys(item)) if (!allowed.includes(field)) fields.issue([...path, field], "is not supported for this agent type");
   validateKeypad(fields, source, participants, key, item);
   fields.text(item.description, [...path, "description"], 1024, true);
   if (item.type === "human") {
@@ -160,25 +160,25 @@ function transfers(
   participants: ObjectValue,
 ): void {
   if (item.transfers === undefined) return;
-  if (!Array.isArray(item.transfers)) { fields.issue([...path, "transfers"], "must be an array of participant references"); return; }
+  if (!Array.isArray(item.transfers)) { fields.issue([...path, "transfers"], "must be an array of agent references"); return; }
   const seen = new Set<string>();
   item.transfers.forEach((target: unknown, index) => {
     const location = [...path, "transfers", String(index)];
     if (!fields.identifier(target, location)) return;
     if (seen.has(target)) fields.issue(location, "must not be duplicated");
     seen.add(target);
-    if (!Object.hasOwn(participants, target)) { fields.issue(location, "must reference a participant"); return; }
-    if (target === key) { fields.issue(location, "must reference another participant"); return; }
+    if (!Object.hasOwn(participants, target)) { fields.issue(location, "must reference an agent"); return; }
+    if (target === key) { fields.issue(location, "must reference another agent"); return; }
     // Allowed + eligible, including rejecting the outgoing callee via entry exclusion.
     try {
       const flowSource = source as unknown as Parameters<typeof isTransferDestination>[0];
       if (!isTransferDestination(flowSource, target)) {
-        fields.issue(location, "must reference an agent or transfer-admission human participant");
+        fields.issue(location, "must reference an AI agent or a human agent who can receive transfers");
       }
     } catch {
       const destination = participants[target];
       if (!record(destination) || destination.type !== "agent") {
-        fields.issue(location, "must reference an agent or transfer-admission human participant");
+        fields.issue(location, "must reference an AI agent or a human agent who can receive transfers");
       }
     }
   });
@@ -282,7 +282,7 @@ function promptMentions(fields: Fields, source: ObjectValue, key: string, item: 
         } else if (qualified) {
           // Exact token check happens once the ref is known below.
           if (!/^@participant:[A-Za-z0-9_-]{1,128}$/.test(text)) {
-            fields.issue([...mentionPath, "text"], "must match its participant ref");
+            fields.issue([...mentionPath, "text"], "must match its agent reference");
           }
         } else if (!isValidParticipantName(text.slice(1))) {
           fields.issue([...mentionPath, "text"], "must contain valid label text");
@@ -295,25 +295,25 @@ function promptMentions(fields: Fields, source: ObjectValue, key: string, item: 
       } else if (fields.identifier(ref, refPath)) {
         const refStr = ref;
         if (qualified && typeof text === "string" && text !== `@participant:${refStr}`) {
-          fields.issue([...mentionPath, "text"], "must match its participant ref");
+          fields.issue([...mentionPath, "text"], "must match its agent reference");
         }
         const configured = Array.isArray(item.transfers) ? (item.transfers as unknown[]).includes(refStr) : false;
         if (!configured) {
           fields.issue(refPath, "must reference an allowed transfer destination for this agent");
         } else if (!Object.hasOwn(participants, refStr)) {
-          fields.issue(refPath, "must reference a participant");
+          fields.issue(refPath, "must reference an agent");
         } else if (refStr === key) {
-          fields.issue(refPath, "must reference another participant");
+          fields.issue(refPath, "must reference another agent");
         } else {
           try {
             const flowSource = source as unknown as Parameters<typeof isTransferDestination>[0];
             if (!isTransferDestination(flowSource, refStr)) {
-              fields.issue(refPath, "must reference an agent or transfer-admission human participant");
+              fields.issue(refPath, "must reference an AI agent or a human agent who can receive transfers");
             }
           } catch {
             const destination = participants[refStr];
             if (record(destination) && destination.type === "human") {
-              fields.issue(refPath, "must reference an agent or transfer-admission human participant");
+              fields.issue(refPath, "must reference an AI agent or a human agent who can receive transfers");
             }
           }
         }
@@ -592,7 +592,7 @@ function guardrails(fields: Fields, source: ObjectValue, item: ObjectValue, path
       if (question.id !== undefined && (typeof question.id !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(question.id))) {
         fields.issue([...questionPath, "id"], "must match [a-z][a-z0-9_]{0,63}");
       } else if (typeof question.id === "string") {
-        if (seen.has(question.id)) fields.issue([...questionPath, "id"], "must be unique within the participant");
+        if (seen.has(question.id)) fields.issue([...questionPath, "id"], "must be unique within the agent");
         seen.add(question.id);
       }
       if (typeof question.question !== "string" || !question.question.trim() || textEncoder.encode(question.question).length > 1024) {

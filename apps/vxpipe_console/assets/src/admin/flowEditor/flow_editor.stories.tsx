@@ -161,7 +161,7 @@ export const EntryOpensCallSettings: Story = { play: async ({ canvasElement }) =
   await userEvent.click(await body.findByText("Entry", { exact: true }));
   await expect(body.findByRole("tab", { name: "Connection" })).resolves.toHaveAttribute("aria-selected", "true");
   await expect(body.getByRole("combobox", { name: "Handled by" })).toBeVisible();
-  await expect(body.queryByRole("button", { name: "Participant JSON" })).not.toBeInTheDocument();
+  await expect(body.queryByRole("button", { name: "Agent JSON" })).not.toBeInTheDocument();
 } };
 export const Loading: Story = { args: { pageStatus: "loading" } };
 export const LoadFailure: Story = { args: { pageStatus: "flow-error" } };
@@ -200,14 +200,14 @@ export const HistoricalRevision: Story = { args: { scenario: "historical" }, pla
 export const NarrowViewport: Story = { globals: { viewport: { value: "mobile1", isRotated: false } } };
 export const LargeIntegers: Story = { args: { scenario: "large-integers" } };
 export const LongContent: Story = { args: { scenario: "long" } };
-export const AddParticipant: Story = { play: async ({ canvasElement }) => {
+export const AddParticipant: Story = { name: "Add agent", play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body); await userEvent.click(body.getByRole("button", { name: "Add agent" }));
-  await expect(body.getByRole("textbox", { name: "Participant name" })).toHaveValue("Agent");
+  await expect(body.getByRole("textbox", { name: "Agent name" })).toHaveValue("Agent");
 } };
-export const RenameParticipant: Story = { play: async ({ canvasElement }) => {
+export const RenameParticipant: Story = { name: "Rename agent", play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body); await userEvent.click(body.getByRole("button", { name: "Add agent" }));
-  const name = body.getByRole("textbox", { name: "Participant name" }); await userEvent.clear(name); await userEvent.type(name, "Assistant"); await userEvent.tab();
-  await expect(body.getByRole("textbox", { name: "Participant name" })).toHaveValue("Assistant");
+  const name = body.getByRole("textbox", { name: "Agent name" }); await userEvent.clear(name); await userEvent.type(name, "Assistant"); await userEvent.tab();
+  await expect(body.getByRole("textbox", { name: "Agent name" })).toHaveValue("Assistant");
 } };
 export const DrawTransfer: Story = { play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body); await userEvent.click(body.getByRole("button", { name: "Add agent" }));

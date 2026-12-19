@@ -49,9 +49,9 @@ export function DetachedParticipantView({ entry, participantKey, renderSource }:
 }) {
   return <aside className="flex h-full min-h-0 flex-col">
     {renderSource({
-      heading: entry ? "Unapplied participant edit" : "Participant removed",
+      heading: entry ? "Unapplied agent edit" : "Agent removed",
       children: entry
-        ? <p className="p-4 text-sm">This participant is now the call entry. Its connection is configured in Call settings.</p>
+        ? <p className="p-4 text-sm">This agent is now the call entry. Its connection is configured in Call settings.</p>
         : <GenericNodeInspector participantKey={participantKey} />,
     })}
   </aside>;

@@ -99,7 +99,7 @@ test("renaming rewrites an Entry target and deleting flags its retained keypad r
   const issues = validateSource(doc.source);
   render(<Harness initial={doc} issues={issues} />);
   expect(screen.getByRole("tab", { name: /^Connection/ })).toHaveAttribute("aria-description", "1 issue");
-  expect(within(screen.getByRole("region", { name: "Keypad" })).getByText("Missing participant.")).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "Keypad" })).getByText("Missing agent.")).toBeVisible();
 });
 
 test("Entry recording issues appear at the Media checkbox", () => {

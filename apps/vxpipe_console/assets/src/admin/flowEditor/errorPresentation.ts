@@ -25,7 +25,7 @@ const capabilityNames: Record<string, string> = {
   decisions: "Decisions",
 };
 const participantFields: Record<string, [string, string]> = {
-  type: ["prompt", "Participant type"], prompt: ["prompt", "Prompt"], prompt_mentions: ["prompt", "Prompt"],
+  type: ["prompt", "Agent type"], prompt: ["prompt", "Prompt"], prompt_mentions: ["prompt", "Prompt"],
   first_message: ["prompt", "First message"], connection: ["connection", "Connection"],
   transfer_notice: ["connection", "Private briefing"], capabilities: ["voice", "Models"],
   model_type: ["voice", "Model type"], guardrails: ["guardrails", "Guardrails"],
@@ -33,7 +33,7 @@ const participantFields: Record<string, [string, string]> = {
   variable_permissions: ["variables", "Section permissions"], tools: ["tools", "Tools"], while_present: ["presence", "Media"],
 };
 const settingsFields: Record<string, [string, string]> = {
-  schema_version: ["advanced", "Schema version"], participants: ["advanced", "Participants"],
+  schema_version: ["advanced", "Schema version"], participants: ["advanced", "Agents"],
   conversation_languages: ["defaults", "Conversation languages"],
   defaults: ["defaults", "Models"], call_variables: ["variables", "Variables"],
   media_policy: ["media", "Media"], wait_sounds: ["media", "Wait sounds"],
@@ -57,10 +57,10 @@ export function locateIssue(source: FlowSource, path: string[]): IssueLocation |
     const display = effectiveParticipantName(source, key);
     if (key === entry) {
       if (field === "connection") return location("$settings", "connection", "Call settings › Connection");
-      if (field === "name") return location("$settings", "connection", "Call settings › Name");
+      if (field === "name") return location("$settings", "connection", `Call settings › ${entryLabel} name`);
       return location("$source", "json", `Flow JSON › ${entryLabel}`);
     }
-    const role = participant.type === "agent" ? "Agent" : "Human";
+    const role = participant.type === "agent" ? "Agent" : "Human agent";
     const title = display === role || display.startsWith(`${role} `) ? display : `${role} ${display}`;
     if (!field) return location(key, participant.type === "agent" ? "prompt" : "connection", `${title} › Key`);
     if (field === "name") return location(key, participant.type === "agent" ? "prompt" : "connection", `${title} › Name`);

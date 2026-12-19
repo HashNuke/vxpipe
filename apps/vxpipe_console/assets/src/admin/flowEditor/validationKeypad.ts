@@ -10,7 +10,7 @@ export function validateKeypad(fields: Fields, source: ObjectValue, participants
   for (const [presser, group] of Object.entries(groups)) {
     const location = [...path, presser];
     if (!keypadPressers(item.type).some(name => name === presser)) {
-      fields.issue(location, presser === "self" ? "Only human participants can press their own keys." : "Presser must be caller or self.");
+      fields.issue(location, presser === "self" ? "Only human agents can press their own keys." : "Presser must be caller or self.");
     }
     fields.object(group, location);
   }

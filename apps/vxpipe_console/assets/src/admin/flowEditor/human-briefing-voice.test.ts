@@ -63,7 +63,7 @@ test("missing briefing voice is a draft issue naming the participant and both fi
   expect(issues).toContainEqual(expect.objectContaining({
     code: "missing_model_selection",
     path: ["defaults", "capabilities", "text_to_speech"],
-    reason: "specialist needs a briefing voice. Choose Text-to-Speech on this participant or in Call settings → Models.",
+    reason: "specialist needs a briefing voice. Choose Text-to-Speech on this agent or in Call settings → Models.",
   }));
 });
 

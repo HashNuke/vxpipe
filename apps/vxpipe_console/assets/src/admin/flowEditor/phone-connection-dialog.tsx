@@ -87,7 +87,7 @@ export function PhoneConnectionDialog({ services, fixedService, currentService, 
   const dialogTitle = fixed ? `${selected?.name} phone connection` : callerIdMode ? "Caller ID number" : "Phone connection";
   const dialogDescription = callerIdMode
     ? "Choose the number staff will see as caller ID, including numbers assigned to inbound routes."
-    : fixed && staffCallerId ? "Choose the caller ID the participant will see when you transfer a call."
+    : fixed && staffCallerId ? "Choose the caller ID the agent will see when you transfer a call."
     : fixed ? "Choose the number that receives incoming calls."
     : incoming ? "Choose a telephony service and a phone number." : "Choose the service that will dial this person.";
   const unavailable = number !== "" && !selectable && !loading && !error;

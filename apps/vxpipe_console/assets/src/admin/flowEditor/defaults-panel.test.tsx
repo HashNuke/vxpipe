@@ -63,7 +63,12 @@ test("call model defaults show all six controls in order with an editable STT", 
     return <><DefaultsPanel document={document} onChange={onChange} catalog={modelCatalogFixture} /><output data-testid="source">{JSON.stringify(document.source)}</output></>;
   }
   render(<Harness />);
-  expect(screen.getByRole("combobox", { name: "AI agent type" })).toHaveTextContent("LLM + Text-to-Speech");
+  const agentType = screen.getByRole("combobox", { name: "AI agent type" });
+  expect(agentType).toHaveTextContent("LLM + Text-to-Speech");
+  expect(agentType.parentElement?.closest(".border")).toBeNull();
+  for (const region of screen.getAllByRole("region")) {
+    expect(region).toHaveClass("border");
+  }
   expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual([
     "Text-to-Speech (TTS)", "LLM", "Speech-to-Speech (STS)", "Speech-to-Text (STT)", "Decisions",
   ]);

@@ -58,7 +58,7 @@ test("removing a destination cleans transfers and routes; removing the handler l
   expect(removed.source.participants.observer).toMatchObject({transfers: []});
   expect(removed.source.media_policy?.audio_routes).toEqual({caller: []});
   expect(removed.source.tool_visibility_overrides).toEqual({});
-  expect(() => removeParticipant(document(), "caller")).toThrow("entry");
+  expect(() => removeParticipant(document(), "caller")).toThrow("caller or callee");
 });
 
 test("adding participants and changing transfers keeps a single edge and generated visibility valid", () => {

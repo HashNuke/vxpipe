@@ -25,7 +25,7 @@ export function HumanInspectorTabsView({ connection, voice, data, presence, acti
   counts: Partial<Record<HumanInspectorTab, number>>;
 }) {
   return <Tabs value={active} onValueChange={value => onTabChange(value as HumanInspectorTab)} className="min-h-0 flex-1 gap-0">
-    <div className="shrink-0 overflow-x-auto border-b px-4 py-3"><TabsList aria-label="Participant settings tabs" className="w-max">
+    <div className="shrink-0 overflow-x-auto border-b px-4 py-3"><TabsList aria-label="Agent settings tabs" className="w-max">
       {(["connection", "voice", "data", "presence"] as const).map((key) => <TabsTrigger key={key} value={key} className="flex-none" aria-description={counts[key] ? `${counts[key]} ${counts[key] === 1 ? "issue" : "issues"}` : undefined}>{key === "connection" ? "Connection" : key === "voice" ? "Models" : key === "data" ? "Data" : "Media"}<IssueCount count={counts[key]} /></TabsTrigger>)}
     </TabsList></div>
     <TabsContent value="connection" className="m-0 min-h-0 flex-1 overflow-auto p-4"><UnplacedIssues />{connection}</TabsContent>

@@ -48,7 +48,7 @@ const prompt = () => (screen.getByTestId("prompt") as HTMLElement).textContent!;
 const storedMentions = (): PromptMention[] => JSON.parse((screen.getByTestId("mentions") as HTMLElement).textContent!);
 const box = () => screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement;
 
-test("typing @ shows participants and tools together in one listbox", () => {
+test("typing @ shows agents and tools together in one listbox", () => {
   render(<TypedHarness />);
   const field = box();
   field.focus();
@@ -56,7 +56,7 @@ test("typing @ shows participants and tools together in one listbox", () => {
   field.setSelectionRange(6, 6);
   fireEvent.select(field);
   const list = screen.getByRole("listbox");
-  expect(list.getAttribute("aria-label")).toMatch(/participants and tools/i);
+  expect(list.getAttribute("aria-label")).toMatch(/agents and tools/i);
   expect(screen.getByRole("option", { name: /Billing desk/ })).toBeInTheDocument();
   expect(screen.getByRole("option", { name: /Transfer/ })).toBeInTheDocument();
 });
@@ -184,7 +184,7 @@ test("connection, remote-name and dotted queries all find the intended MCP tool"
   render(<McpHarness />);
   for (const query of ["@tododist-mcp-server", "@create_tasks", "@tododist-mcp-server.create_tasks"]) {
     typeQuery(query);
-    expect(screen.getByRole("listbox", { name: "Participants and tools" })).toBeInTheDocument();
+    expect(screen.getByRole("listbox", { name: "Agents and tools" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "@tododist-mcp-server.create_tasks" })).toBeInTheDocument();
     fireEvent.keyDown(mcpBox(), { key: "Escape" });
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
@@ -250,7 +250,7 @@ test("IME composition keeps the combined mention picker available on commit", ()
   fireEvent.change(field, { target: { value: "Help @tododist" } });
   field.setSelectionRange("Help @tododist".length, "Help @tododist".length);
   fireEvent.compositionEnd(field, { target: { value: "Help @tododist" } });
-  expect(screen.getByRole("listbox", { name: "Participants and tools" })).toBeInTheDocument();
+  expect(screen.getByRole("listbox", { name: "Agents and tools" })).toBeInTheDocument();
   expect(screen.getByRole("option", { name: "@tododist-mcp-server.create_tasks" })).toBeInTheDocument();
 });
 test("cutting a chip selection removes the binding and copies authored markdown", () => {
@@ -315,7 +315,7 @@ test("the prompt panel feeds catalog dotted tool labels into the combined picker
   fireEvent.select(field);
   // Participant and MCP tool share one listbox; the tool row shows the
   // connection display name, a literal dot and the remote tool name.
-  expect(screen.getByRole("listbox", { name: "Participants and tools" })).toBeInTheDocument();
+  expect(screen.getByRole("listbox", { name: "Agents and tools" })).toBeInTheDocument();
   expect(screen.getByRole("option", { name: "@Billing desk" })).toBeInTheDocument();
   expect(screen.getByRole("option", { name: "@billing-conn.get_invoice" })).toBeInTheDocument();
 });

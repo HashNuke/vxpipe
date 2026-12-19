@@ -44,7 +44,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const HumanInspectorDefault: Story = { play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByLabelText("Participant name")).resolves.toHaveValue("specialist");
+  await expect(canvas.findByLabelText("Agent name")).resolves.toHaveValue("specialist");
   await expect(canvas.findByLabelText("Phone number to dial")).resolves.toHaveValue("+15550001000");
   await expect(canvas.findByLabelText("Private briefing")).resolves.toBeInTheDocument();
   await expect(canvas.findByRole("button", { name: "About private briefing" })).resolves.toBeVisible();
@@ -79,7 +79,7 @@ const nonTransfer = structuredClone(editorFixture);
 nonTransfer.source.participants.specialist = { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } };
 export const NonTransferHuman: Story = { args: { initial: nonTransfer }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByLabelText("Participant name")).resolves.toHaveValue("specialist");
+  await expect(canvas.findByLabelText("Agent name")).resolves.toHaveValue("specialist");
   expect(canvas.queryByLabelText("Private briefing")).toBeNull();
   expect(canvas.queryByRole("button", { name: "About private briefing" })).toBeNull();
   expect(canvas.queryByText(/Automatically added at the end/)).toBeNull();

@@ -12,7 +12,7 @@ const locations = [
   [["participants", "assistant", "variable_permissions", "contact"], "assistant", "variables", "Agent assistant › Section permissions"],
   [["participants", "assistant", "transfers", "0"], "assistant", "transfers", "Agent assistant › Transfer destinations"],
   [["participants", "assistant", "tools", "lookup", "integration"], "assistant", "tools", "Agent assistant › Tools"],
-  [["participants", "support", "connection", "number"], "support", "connection", "Human support › Connection"],
+  [["participants", "support", "connection", "number"], "support", "connection", "Human agent support › Connection"],
   [["participants", "caller", "connection", "number"], "$settings", "connection", "Call settings › Connection"],
   [["incoming_call", "handled_by"], "$settings", "connection", "Call settings › Handled by"],
   [["defaults", "capabilities", "model_inference", "provider"], "$settings", "defaults", "Call settings › Model inference"],

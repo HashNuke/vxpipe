@@ -14,8 +14,8 @@ test("entry and Call settings open the same Connection panel while destinations 
   view.rerender(<Inspector {...props} selectedNodeId="$entry" />);
   expect(screen.getByRole("heading", { name: "Call settings" })).toBeVisible();
   expect(screen.getByRole("combobox", { name: "Handled by" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Participant JSON" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Delete participant" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Agent JSON" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Delete agent" })).not.toBeInTheDocument();
   view.rerender(<Inspector {...props} selectedNodeId="intake" />);
   expect(screen.getByRole("textbox", { name: "Prompt" })).toBeInTheDocument();
   view.rerender(<Inspector {...props} selectedNodeId="specialist" />);
@@ -33,6 +33,6 @@ test("issue navigation chooses the requested tab without persisting it in source
 
 test("a removed selection has a safe summary without edit or delete controls", () => {
   render(<Inspector {...props} selectedNodeId="removed" />);
-  expect(screen.getByText("This participant is no longer in the flow. Select another participant or Call settings.")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Delete participant" })).not.toBeInTheDocument();
+  expect(screen.getByText("This agent is no longer in the flow. Select another agent or Call settings.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Delete agent" })).not.toBeInTheDocument();
 });

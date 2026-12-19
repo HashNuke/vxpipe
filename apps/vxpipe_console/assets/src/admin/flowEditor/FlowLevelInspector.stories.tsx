@@ -31,7 +31,7 @@ incoming.source.participants.__entry__ = { type: "entry", opening: { type: "text
 const outgoing = structuredClone(incoming);
 delete outgoing.source.incoming_call;
 outgoing.source.outgoing_call = { callee: "caller", handled_by: "intake", ring_timeout_ms: 30000 };
-outgoing.source.participants.caller = { type: "human", connection: { service: "telnyx", mode: "dial" } };
+outgoing.source.participants.caller = { type: "human", name: "Callee", connection: { service: "telnyx", mode: "dial" } };
 outgoing.source.participants.__entry__ = { type: "entry", opening: { type: "file_url", url: "https://example.test/welcome.wav" } };
 
 type Props = { theme: "dark" | "light"; initial?: SourceDocument; initialTab?: CallSettingsTab; noPhoneServices?: boolean; phoneNumbers?: PhoneNumberLoader };
@@ -69,12 +69,14 @@ export const IncomingConnection: Story = { args: { initial: incoming }, play: as
   const canvas = within(canvasElement);
   await expect(canvas.getByRole("heading", { name: "Call settings" })).toBeVisible();
   await expect(canvas.getByRole("tab", { name: "Connection" })).toHaveAttribute("aria-selected", "true");
+  await expect(canvas.getByRole("textbox", { name: "Caller name" })).toBeVisible();
   await expect(canvas.findByRole("combobox", { name: "Incoming connection" })).resolves.toHaveTextContent("WebRTC");
   await expect(canvas.findByRole("combobox", { name: "Opening" })).resolves.toHaveTextContent("Text");
 } };
 export const OutgoingConnection: Story = { args: { initial: outgoing }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   await expect(canvas.getByText("Outgoing call")).toBeVisible();
+  await expect(canvas.getByRole("textbox", { name: "Callee name" })).toHaveValue("Callee");
   await expect(canvas.getByRole("tab", { name: "Connection" })).toHaveAttribute("aria-selected", "true");
   await expect(canvas.getByRole("spinbutton", { name: "Ring timeout (seconds)" })).toHaveValue(30);
   await expect(canvas.getByRole("textbox", { name: "Audio file URL" })).toHaveValue("https://example.test/welcome.wav");
