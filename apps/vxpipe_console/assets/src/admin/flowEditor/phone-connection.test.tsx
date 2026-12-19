@@ -3,24 +3,23 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, expect, test, vi } from "vitest";
 import { PhoneConnectionDialog } from "./phone-connection-dialog";
 import { manyStoryPhoneNumbers, storyTelnyx } from "./phone-number-fixtures";
-import { ConnectionFields } from "./connection-fields";
+import { ConnectionPicker } from "./connection-picker";
 import { editorFixture } from "./editorFixtures";
 import type { PhoneNumberLoader } from "./inspectorTypes";
 afterEach(cleanup);
 function Harness({ configured = true, loader }: { configured?: boolean; loader?: PhoneNumberLoader }) {
   const [document, onChange] = useState(structuredClone(editorFixture));
-  return <><ConnectionFields document={document} onChange={onChange} participantKey="caller" services={configured ? [{ key: "office", name: "Office", provider: "telnyx", sip_credentials: [{ id: "11111111-1234-4321-8000-098765432100", username: "demoSupport", service: "support" }] }] : []} loadNumbers={loader} /><output>{JSON.stringify(document.source.participants.caller)}</output></>;
+  return <><ConnectionPicker document={document} onChange={onChange} participantKey="caller" services={configured ? [{ key: "office", name: "Office", provider: "telnyx", sip_credentials: [{ id: "11111111-1234-4321-8000-098765432100", username: "demoSupport", service: "support" }] }] : []} loadNumbers={loader} /><output>{JSON.stringify(document.source.participants.caller)}</output></>;
 }
-test("Phone opens a provider dialog without changing the connection; no services means cancel only", () => {
+test("unconfigured carriers remain disabled in the dropdown and preserve WebRTC", () => {
   render(<Harness configured={false} />);
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
-  expect(screen.getByRole("dialog", { name: "Phone connection" })).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "Telephony service" })).toBeDisabled();
-  expect(screen.queryByRole("radio", { name: "Twilio" })).not.toBeInTheDocument();
-  expect(screen.getByText(/Set up at least one telephony service/)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Assign number" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(screen.getByRole("radio", { name: "Web" })).toBeChecked();
+  const picker = screen.getByRole("combobox", { name: "Incoming connection" });
+  fireEvent.click(picker);
+  for (const name of [/Twilio/, /Telnyx/]) {
+    expect(screen.getByRole("option", { name })).toHaveAttribute("aria-disabled", "true");
+  }
+  expect(picker).toHaveTextContent("WebRTC");
+  expect(screen.queryByRole("dialog", { name: /phone connection/i })).toBeNull();
 });
 test("owned numbers are fetched, assigned numbers disabled, search and more pages call the server", async () => {
   const loader = vi.fn<PhoneNumberLoader>().mockResolvedValueOnce({ numbers: [
@@ -28,12 +27,12 @@ test("owned numbers are fetched, assigned numbers disabled, search and more page
     { id: "2", number: "+15550000002", name: "Office", available: true, assignedTo: [] }
   ], nextPage: "2" }).mockResolvedValue({ numbers: [{ id: "3", number: "+15550000003", name: "New", available: true, assignedTo: [] }], nextPage: null });
   render(<Harness loader={loader} />);
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  await choose("Incoming connection", /Telnyx/);
   expect(await screen.findByRole("radio", { name: /Support/ })).toBeDisabled();
   expect(screen.getByText("In use")).toBeInTheDocument();
   expect(screen.queryByText(/Published reception/)).not.toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "Telephony service" })).toHaveTextContent("Telnyx · Office");
-  expect(screen.getByText("Choose a telephony service and a phone number.")).toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "Telephony service" })).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Office phone connection" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Load more" }));
   await screen.findByRole("radio", { name: /New/ });
   expect(loader.mock.calls[1]?.slice(0, 3)).toEqual(["office", "", "2"]);
@@ -44,15 +43,15 @@ test("owned numbers are fetched, assigned numbers disabled, search and more page
   fireEvent.click(screen.getByRole("button", { name: "Assign number" }));
   expect(screen.getByRole("status").textContent).toContain('"number":"+15550000003"');
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.getByText("Telnyx · +15550000003")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("radio", { name: "Web" }));
+  expect(screen.getByRole("combobox", { name: "Incoming connection" })).toHaveTextContent("+15550000003");
+  await choose("Incoming connection", /WebRTC/);
   expect(screen.getByText("WebRTC")).toBeInTheDocument();
-  expect(screen.getByText("—")).toBeInTheDocument();
+  expect(screen.queryByText("+15550000003")).toBeNull();
   expect(screen.getByRole("status").textContent).not.toContain('"number"');
 });
 
-test("connection-level errors remain visible alongside the new cards", () => {
-  render(<ConnectionFields document={editorFixture} onChange={vi.fn()} participantKey="caller" services={[]} issues={[{ code: "invalid_flow", path: ["participants", "caller", "connection"], reason: "Choose a working connection" }]} />);
+test("connection-level errors remain visible alongside the picker", () => {
+  render(<ConnectionPicker document={editorFixture} onChange={vi.fn()} participantKey="caller" services={[]} issues={[{ code: "invalid_flow", path: ["participants", "caller", "connection"], reason: "Choose a working connection" }]} />);
   expect(screen.getByText("Choose a working connection")).toBeInTheDocument();
 });
 
@@ -61,13 +60,13 @@ test.each([
   { numbers: [{ id: "used", number: "+15550000001", name: "Support", available: false, assignedTo: ["Support desk"] }], message: "No phone numbers available for use. Please buy a phone number on the telephony platform" }
 ])("phone inventory guidance: $message", async ({ numbers, message }) => {
   render(<Harness loader={vi.fn<PhoneNumberLoader>().mockResolvedValue({ numbers, nextPage: null })} />);
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  await choose("Incoming connection", /Telnyx/);
   expect(await screen.findByText(message)).toBeInTheDocument();
   expect(screen.queryByText(/Existing voice numbers connected/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Assign number" })).toBeDisabled();
 });
 
-async function choose(label: string, option: string) {
+async function choose(label: string, option: string | RegExp) {
   fireEvent.keyDown(screen.getByRole("combobox", { name: label }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: option }));
 }
@@ -77,7 +76,7 @@ test("SIP reloads numbers for the chosen login and persists only its reference u
     numbers: [{ id: "1", number: "+15550000001", name: service, available: true, assignedTo: [] }], nextPage: null,
   }));
   render(<Harness loader={loader} />);
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  await choose("Incoming connection", /Telnyx/);
   fireEvent.click(await screen.findByRole("radio", { name: /office/ }));
   expect(screen.getByRole("combobox", { name: "Connection type" })).toHaveTextContent("WebSocket");
   expect(screen.queryByRole("combobox", { name: "SIP credentials" })).toBeNull();
@@ -88,7 +87,7 @@ test("SIP reloads numbers for the chosen login and persists only its reference u
   expect(JSON.parse(screen.getByRole("status").textContent!).connection).toEqual({
     service: "support", mode: "receive", admission: "start_call", number: "+15550000001", sip_credential_id: "11111111-1234-4321-8000-098765432100",
   });
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  await choose("Incoming connection", /Telnyx/);
   expect(screen.getByRole("combobox", { name: "Connection type" })).toHaveTextContent("SIP: demoSupport");
   await choose("Connection type", "WebSocket");
   expect(await screen.findByRole("radio", { name: /office/ })).toBeChecked();
@@ -98,15 +97,15 @@ test("SIP reloads numbers for the chosen login and persists only its reference u
   });
 });
 
-test("a missing login on an outgoing callee cannot silently switch to Call Control", () => {
+test("a missing login on an outgoing callee cannot silently switch to Call Control", async () => {
   const document = structuredClone(editorFixture);
   delete document.source.incoming_call;
   document.source.outgoing_call = { callee: "caller", handled_by: "intake" };
   document.source.participants.caller = { type: "human", connection: {
     service: "removed", mode: "dial", sip_credential_id: "11111111-1234-4321-8000-098765432100",
   } };
-  render(<ConnectionFields document={document} onChange={vi.fn()} participantKey="caller" services={[{ key: "telnyx", name: "Telnyx", provider: "telnyx" }]} />);
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  render(<ConnectionPicker document={document} onChange={vi.fn()} participantKey="caller" services={[{ key: "telnyx", name: "Telnyx", provider: "telnyx" }]} />);
+  await choose("Outgoing connection", /Telnyx/);
   expect(screen.getByRole("combobox", { name: "Connection type" })).toHaveTextContent("SIP");
   expect(screen.getByRole("alert")).toHaveTextContent("unavailable");
   expect(screen.getByRole("button", { name: "Use service" })).toBeDisabled();
@@ -139,7 +138,7 @@ test("a pending or unavailable SIP inventory cannot authorize an incoming number
     return { numbers: [{ ...item, available: service === "office" }], nextPage: null };
   };
   render(<Harness loader={loader} />);
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  await choose("Incoming connection", /Telnyx/);
   fireEvent.click(await screen.findByRole("radio", { name: /Office/ }));
   await choose("Connection type", "SIP: demoSupport");
   expect(screen.getByRole("button", { name: "Assign number" })).toBeDisabled();
@@ -156,7 +155,7 @@ test("a number missing from the new connection stays visible and cannot be assig
     nextPage: null,
   });
   render(<Harness loader={loader} />);
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  await choose("Incoming connection", /Telnyx/);
   fireEvent.click(await screen.findByRole("radio", { name: /Office/ }));
   await choose("Connection type", "SIP: demoSupport");
   expect(await screen.findByText("+15550000001 isn’t available on this connection.")).toBeVisible();

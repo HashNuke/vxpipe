@@ -26,8 +26,9 @@ Telnyx intact.
 
 ## Choose a connection
 
-In the Flow editor, open **Phone** on an incoming caller, outgoing callee
-or transfer destination. Select **Telnyx** as the telephony service.
+In **Call settings → Connection**, select **Telnyx** from **Incoming connection**
+or **Outgoing connection**. For a transfer, open the human participant’s
+**Connection** tab and select **Telnyx** from **Transfer connection**.
 Under **Connection type**, leave **WebSocket** selected for Call Control
 or choose a saved login such as **SIP: demoSupport**. Several numbers
 can share one login.

@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { FlowLevelInspector } from "./flow-level-inspector";
 import { HumanInspector } from "./human-inspector";
 import { editorFixture } from "./editorFixtures";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
 import { validateSource } from "./validation";
-import { storyPhoneNumbers, storyTelnyx } from "./phone-number-fixtures";
+import { storyPhoneNumbers, storyTelnyx, storyTwilio } from "./phone-number-fixtures";
 afterEach(cleanup);
 const id = "d0c10000-1234-4321-8000-098765432100";
 const service = "asterisk_" + id;
@@ -17,6 +17,82 @@ const lookups = {
   mcpIntegrations: [],
   asteriskAccounts: [{ id, service, name: "Library", extension: "2001" }],
 };
+test("loading Asterisk accounts only updates the options in an open connection picker", () => {
+  const props = { document: editorFixture, catalog: modelCatalogFixture, onChange: vi.fn() };
+  const renderInspector = (accounts?: typeof lookups.asteriskAccounts) => (
+    <FlowLevelInspector {...props} lookups={{ ...lookups, asteriskAccounts: accounts }} />
+  );
+  const { rerender } = render(renderInspector());
+  const picker = screen.getByRole("combobox", { name: "Incoming connection" });
+  fireEvent.click(picker);
+  const input = screen.getByPlaceholderText("Search connections…");
+  fireEvent.change(input, { target: { value: "Library" } });
+  rerender(renderInspector([]));
+  expect(screen.queryByRole("option", { name: /Library/ })).toBeNull();
+  rerender(renderInspector(lookups.asteriskAccounts));
+  expect(input).toHaveValue("Library");
+  expect(screen.getByRole("option", { name: /Library/ })).toBeVisible();
+  expect(picker).toHaveTextContent("WebRTC");
+  expect(props.onChange).not.toHaveBeenCalled();
+});
+
+test.each([undefined, "+12025550144"])("outgoing carrier changes preserve the destination (%s) and skip caller ID", async number => {
+  const document = structuredClone(editorFixture);
+  delete document.source.incoming_call;
+  document.source.outgoing_call = { callee: "caller", handled_by: "intake" };
+  const destination = number ? { number } : {};
+  document.source.participants.caller = {
+    type: "human",
+    connection: { service: "twilio", mode: "dial", ...destination },
+  };
+  const phoneNumbers = vi.fn(storyPhoneNumbers);
+  const onChange = vi.fn();
+  render(<FlowLevelInspector document={document} onChange={onChange} catalog={modelCatalogFixture}
+    lookups={{ ...lookups, telephonyServices: [storyTelnyx, storyTwilio], phoneNumbers }} />);
+  const picker = screen.getByRole("combobox", { name: "Outgoing connection" });
+  expect(picker).toHaveTextContent("Twilio");
+  expect(picker).not.toHaveTextContent("Number from request");
+  expect(screen.queryByText(/transfers here/i)).toBeNull();
+  fireEvent.click(picker);
+  expect(screen.queryByRole("option", { name: /WebRTC|Asterisk/ })).toBeNull();
+  fireEvent.click(screen.getByRole("option", { name: /Telnyx/ }));
+  expect(screen.queryByLabelText("Call from")).toBeNull();
+  expect(screen.queryByLabelText("Telephony service")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.click(picker);
+  fireEvent.click(screen.getByRole("option", { name: /Telnyx/ }));
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Connection type" }), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: "SIP: demoSupport" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use service" }));
+  expect(onChange.mock.lastCall?.[0].source.participants.caller.connection).toEqual({
+    service: "support", sip_credential_id: storyTelnyx.sip_credentials[0]!.id,
+    mode: "dial", admission: "start_call", ...destination,
+  });
+  expect(phoneNumbers).not.toHaveBeenCalled();
+});
+
+test("outgoing changes show the transport and clear a previous SIP login when choosing Twilio", () => {
+  const document = structuredClone(editorFixture);
+  delete document.source.incoming_call;
+  document.source.outgoing_call = { callee: "caller", handled_by: "intake" };
+  const login = storyTelnyx.sip_credentials[0]!;
+  document.source.participants.caller = {
+    type: "human",
+    connection: { service: login.service, mode: "dial", sip_credential_id: login.id },
+  };
+  const onChange = vi.fn();
+  render(<FlowLevelInspector document={document} onChange={onChange} catalog={modelCatalogFixture}
+    lookups={{ ...lookups, telephonyServices: [storyTelnyx, storyTwilio] }} />);
+  const picker = screen.getByRole("combobox", { name: "Outgoing connection" });
+  expect(picker).toHaveTextContent("SIP · demoSupport");
+  fireEvent.click(picker);
+  fireEvent.click(screen.getByRole("option", { name: /Twilio/ }));
+  expect(onChange.mock.lastCall?.[0].source.participants.caller.connection).toStrictEqual({
+    service: "twilio", mode: "dial", admission: "start_call",
+  });
+});
+
 function Editor({ entry }: { entry: boolean }) {
   const [document, onChange] = useState(structuredClone(editorFixture));
   const props = {

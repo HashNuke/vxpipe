@@ -5,10 +5,14 @@ sidebar:
   order: 2
 ---
 
-A flow's Entry connection decides how callers arrive: a browser, or a Telnyx or
-Twilio phone number. **Call settings → Models** decides how agents think and
-speak. Connect each provider under [Integrations](../integrations.md) first; a
-flow refers to a saved connection by name and never contains its secrets.
+Open **Call settings → Connection** to choose how the call starts. For incoming
+calls, search **Incoming connection** for WebRTC, a phone service or a configured
+[Asterisk account](asterisk.md). For outgoing calls, select a phone service
+under **Outgoing connection**, then choose **Number source**.
+
+**Call settings → Models** decides how agents think and speak. Connect each
+provider under [Integrations](../integrations.md) first. A flow refers to a
+saved connection by name and never contains its secrets.
 
 ## Telephony
 
@@ -99,12 +103,12 @@ call the [create-call API](../platform-api.md#create-and-join-a-call). A success
 submission is not evidence that someone answered. Reuse the same idempotency key
 after a lost response; a new key can create another real call.
 
-For a staff phone transfer, open the participant’s **Connection** tab. **Call to**
-sets the destination. **Call from** sets the caller ID for that staff leg. Choose
-**Same as incoming number** for a fixed incoming phone number on the same
-service, or **Another number** from that service’s voice inventory. A number
-already assigned to an inbound route can also be a caller ID. Each staff
-participant can have its own number.
+For a staff phone transfer, open the participant’s **Connection** tab and choose
+a phone service under **Transfer connection**. If the flow answers on a fixed
+number on that service, **Call from** defaults to **Incoming number**. Choose
+**Another number** to change it. Otherwise, pick a caller ID directly from the
+service’s inventory. You can use a number already assigned to an inbound route.
+Select **Use service**, then set the destination under **Call to**.
 
 In flow JSON, set `connection.caller_id` to `{"type":"incoming_number"}` or
 `{"type":"number","number":"+15550001201"}` on the staff dial connection.

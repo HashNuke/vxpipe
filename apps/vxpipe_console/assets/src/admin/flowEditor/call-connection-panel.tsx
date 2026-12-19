@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { EntryKeypad } from "./entry-keypad";
 import { EntryHandlerField } from "./entry-handler-field";
-import { ConnectionPicker } from "./connection-picker";
-import { ConnectionFields } from "./connection-fields";
+import { ParticipantConnection } from "./connection-picker";
 import { DurationField } from "./editor-fields";
 import { editSource } from "./editSource";
 import { ParticipantNameField } from "./participant-name-field";
@@ -18,12 +17,10 @@ export function CallConnectionPanel({ lookups, catalog, ...props }: InspectorPro
   const { source, readOnly } = document;
   const key = source.incoming_call?.caller ?? source.outgoing_call?.callee ?? source.entry_caller;
   if (!key || !Object.hasOwn(source.participants, key)) return <CallConnectionPanelView />;
-  const connection = lookups.renderConnection?.({ ...props, participantKey: key }) ??
-      (lookups.asteriskAccounts && !document.source.outgoing_call ? <ConnectionPicker {...props} participantKey={key} services={lookups.telephonyServices} accounts={lookups.asteriskAccounts} loadNumbers={lookups.phoneNumbers} /> : <ConnectionFields {...props} participantKey={key} services={lookups.telephonyServices} loadNumbers={lookups.phoneNumbers} />);
   return <CallConnectionPanelView fields={{
     name: <ParticipantNameField label={source.outgoing_call ? "Callee name" : "Caller name"} document={document} onChange={onChange} issues={issues} participantKey={key} />,
     handler: <EntryHandlerField {...props} />,
-    connection,
+    connection: <ParticipantConnection {...props} participantKey={key} lookups={lookups} />,
     ring: source.outgoing_call && {
       timeout: source.outgoing_call.ring_timeout_ms,
       disabled: readOnly,

@@ -14,7 +14,7 @@ type Props = { theme: "light" | "dark"; initial: SourceDocument; initialTab?: Hu
 function HumanInspectorStory({ theme, initial, initialTab = "connection" }: Props) {
   const props = useInspectorFixture(initial, "specialist", initialTab);
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full max-w-[34rem] overflow-hidden border border-border bg-background sm:h-[calc(100dvh-3rem)] sm:rounded-md">
-    <Inspector {...props} lookups={{ asteriskAccounts: [], phoneNumbers: storyPhoneNumbers, telephonyServices: [storyTelnyx, { key: "twilio", name: "Twilio", provider: "twilio" }], credentialNames: { deepgram: ["production"] }, mcpIntegrations: [] }} />
+    <Inspector {...props} lookups={{ phoneNumbers: storyPhoneNumbers, telephonyServices: [storyTelnyx, { key: "twilio", name: "Twilio", provider: "twilio" }], credentialNames: { deepgram: ["production"] }, mcpIntegrations: [] }} />
   </div></main></EditorTheme>;
 }
 const phone = structuredClone(editorFixture);
@@ -55,6 +55,7 @@ export const WebDestination: Story = { args: { initial: editorFixture }, play: a
   const canvas = within(canvasElement);
   await expect(canvas.findByLabelText("Private briefing")).resolves.toBeInTheDocument();
   await expect(canvas.findByRole("button", { name: "About private briefing" })).resolves.toBeVisible();
+  await expect(canvas.getByRole("combobox", { name: "Transfer connection" })).toHaveTextContent("WebRTC");
   expect(canvas.queryByText(/Automatically added at the end/)).toBeNull();
 } };
 const inboundPhone = structuredClone(editorFixture);

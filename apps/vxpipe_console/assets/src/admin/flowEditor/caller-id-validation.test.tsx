@@ -6,7 +6,7 @@ import { validateSource } from "./validation";
 import { editorFixture } from "./editorFixtures";
 import { HumanInspector } from "./human-inspector";
 import { AdvancedPanel } from "./advanced-panel";
-import { ConnectionFields } from "./connection-fields";
+import { ConnectionPicker } from "./connection-picker";
 import { PhoneConnectionDialog } from "./phone-connection-dialog";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
 import { storyPhoneNumbers } from "./phone-number-fixtures";
@@ -141,20 +141,25 @@ test("draft classification keeps caller_id editable and inventory retryable for 
   expect(backendOnly.map((i) => i.code).sort()).toEqual(["caller_id_not_in_inventory", "caller_id_required"]);
 });
 
-test("transfer phone shows Call from with required issue; outgoing has none", () => {
+function chooseTransfer(name: RegExp) {
+  fireEvent.click(screen.getByRole("combobox", { name: "Transfer connection" }));
+  fireEvent.click(screen.getByRole("option", { name }));
+}
+
+test("transfer phone shows the required caller ID issue on the connection picker", () => {
   const source = transferPhoneBase();
   const issues = validateSource(source);
   function Harness() {
     const [document, onChange] = useState({ ...editorFixture, source: structuredClone(source) });
     return (
       <>
-        <ConnectionFields document={document} onChange={onChange} participantKey="specialist" services={[{ key: "telnyx", name: "Telnyx", provider: "telnyx" as const }]} issues={issues} />
+        <ConnectionPicker document={document} onChange={onChange} participantKey="specialist" services={[{ key: "telnyx", name: "Telnyx", provider: "telnyx" as const }]} issues={issues} />
         <output data-testid="source">{JSON.stringify(document.source.participants.specialist)}</output>
       </>
     );
   }
   render(<Harness />);
-  expect(screen.getByRole("combobox", { name: "Call from" })).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Transfer connection" })).toHaveTextContent("Choose caller ID");
   expect(screen.getByText("Choose a caller ID (Call from) for this transfer.")).toBeInTheDocument();
 });
 
@@ -167,14 +172,14 @@ test("web conversion clears caller_id and outgoing has no Call from", async () =
     const [document, onChange] = useState({ ...editorFixture, source: structuredClone(source) });
     return (
       <>
-        <ConnectionFields document={document} onChange={onChange} participantKey="specialist" services={[{ key: "telnyx", name: "Telnyx", provider: "telnyx" as const }]} issues={validateSource(document.source)} />
+        <ConnectionPicker document={document} onChange={onChange} participantKey="specialist" services={[{ key: "telnyx", name: "Telnyx", provider: "telnyx" as const }]} issues={validateSource(document.source)} />
         <output data-testid="source">{JSON.stringify(document.source.participants.specialist)}</output>
       </>
     );
   }
   render(<Harness />);
-  expect(screen.getByRole("combobox", { name: "Call from" })).toHaveTextContent("Same as incoming number");
-  fireEvent.click(screen.getByRole("radio", { name: "Web" }));
+  expect(screen.getByRole("combobox", { name: "Transfer connection" })).toHaveTextContent("+15550001000 (incoming)");
+  chooseTransfer(/WebRTC/);
   const saved = JSON.parse(screen.getByTestId("source").textContent!);
   expect(saved.connection).not.toHaveProperty("caller_id");
   expect(screen.queryByRole("combobox", { name: "Call from" })).not.toBeInTheDocument();
@@ -219,7 +224,7 @@ test("service choice defaults Call from to incoming_number when valid, preserves
     const [document, onChange] = useState({ ...editorFixture, source: structuredClone(base) });
     return (
       <>
-        <ConnectionFields
+        <ConnectionPicker
           document={document}
           onChange={onChange}
           participantKey="specialist"
@@ -234,12 +239,12 @@ test("service choice defaults Call from to incoming_number when valid, preserves
     );
   }
   render(<Harness />);
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
-  const dialog = within(screen.getByRole("dialog", { name: "Phone connection" }));
-  expect(dialog.getByRole("combobox", { name: "Call from" })).toHaveTextContent("Same as incoming number");
+  chooseTransfer(/Telnyx/);
+  const dialog = within(screen.getByRole("dialog", { name: "Telnyx phone connection" }));
+  expect(dialog.getByRole("combobox", { name: "Call from" })).toHaveTextContent("Incoming number · +15550001000");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(JSON.parse(screen.getByTestId("source").textContent!).connection.service).toBe("web");
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  chooseTransfer(/Telnyx/);
   fireEvent.click(screen.getByRole("button", { name: "Use service" }));
   await waitFor(() => {
     const saved = JSON.parse(screen.getByTestId("source").textContent!);
@@ -256,7 +261,7 @@ test("explicit caller_id is retained on reopen and service dialog", async () => 
     const [document, onChange] = useState({ ...editorFixture, source: structuredClone(base) });
     return (
       <>
-        <ConnectionFields
+        <ConnectionPicker
           document={document}
           onChange={onChange}
           participantKey="specialist"
@@ -271,11 +276,12 @@ test("explicit caller_id is retained on reopen and service dialog", async () => 
     );
   }
   render(<Harness />);
+  expect(screen.getByRole("combobox", { name: "Transfer connection" })).toHaveTextContent("+15550003000");
+  chooseTransfer(/Telnyx/);
   expect(screen.getByRole("combobox", { name: "Call from" })).toHaveTextContent("Another number");
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(JSON.parse(screen.getByTestId("source").textContent!).connection.caller_id).toEqual({ type: "number", number: "+15550003000" });
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
+  chooseTransfer(/Telnyx/);
   fireEvent.click(screen.getByRole("button", { name: "Use service" }));
   await waitFor(() => {
     expect(JSON.parse(screen.getByTestId("source").textContent!).connection.caller_id).toEqual({ type: "number", number: "+15550003000" });
