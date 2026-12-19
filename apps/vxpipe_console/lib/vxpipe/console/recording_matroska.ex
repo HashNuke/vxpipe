@@ -17,7 +17,7 @@ defmodule Vxpipe.Console.RecordingMatroska do
 
   alias Vxpipe.Calls.CallArtifact
   alias Vxpipe.Console.CallRecording.Source
-  alias Vxpipe.Console.RecordingTimeline
+  alias Vxpipe.Console.RecordingTracks
 
   import Bitwise
 
@@ -58,11 +58,8 @@ defmodule Vxpipe.Console.RecordingMatroska do
   def new([]), do: {:error, :no_recording_artifacts}
 
   def new(sources) when is_list(sources) and sources != [] do
-    with {:ok, ordered} <- order(sources),
-         {:ok, zero, timeline_samples} <- timeline(ordered),
-         {:ok, framed} <- frame(ordered, zero, timeline_samples),
-         {:ok, matroska} <- layout(framed, zero, timeline_samples) do
-      {:ok, matroska}
+    with {:ok, tracks, zero, samples} <- RecordingTracks.align(sources) do
+      layout(tracks, zero, samples)
     end
   end
 
@@ -86,72 +83,6 @@ defmodule Vxpipe.Console.RecordingMatroska do
   end
 
   def read_chunk(_matroska, _offset, _maximum_bytes), do: {:error, :invalid_matroska_read}
-
-  defp order(sources) do
-    if Enum.all?(sources, &match?(%Source{}, &1)) do
-      ordered =
-        Enum.sort_by(sources, fn source ->
-          room_rank = if source.kind == :room_track, do: 0, else: 1
-          {room_rank, source.started_offset_samples, source.id}
-        end)
-
-      {:ok, ordered}
-    else
-      {:error, :unsupported_recording_layout}
-    end
-  end
-
-  defp timeline([_first | _] = sources) do
-    zero = Enum.min_by(sources, & &1.started_offset_samples).started_offset_samples
-    maximum = Enum.max_by(sources, & &1.ended_offset_samples).ended_offset_samples
-
-    cond do
-      not (is_integer(zero) and zero >= 0 and is_integer(maximum) and maximum > zero) ->
-        {:error, :unsupported_recording_layout}
-
-      maximum - zero <= 0 ->
-        {:error, :unsupported_recording_layout}
-
-      true ->
-        {:ok, zero, maximum - zero}
-    end
-  end
-
-  defp frame([first | _] = ordered, zero, timeline_samples) do
-    ordered
-    |> Enum.with_index(1)
-    |> Enum.reduce_while({:ok, []}, fn {source, index}, {:ok, acc} ->
-      case frame_track(source, index, zero, timeline_samples, first.sample_rate) do
-        {:ok, track} -> {:cont, {:ok, [track | acc]}}
-        {:error, _reason} = error -> {:halt, error}
-      end
-    end)
-    |> case do
-      {:ok, reversed} -> {:ok, Enum.reverse(reversed)}
-      {:error, _reason} = error -> error
-    end
-  end
-
-  defp frame_track(source, index, zero, timeline_samples, room_rate) do
-    with true <-
-           source.sample_rate == room_rate and room_rate in [16_000, 48_000] and
-             source.channels == @channels and
-             source.sample_format == :s16le,
-         {:ok, segments} <-
-           RecordingTimeline.global_segments(source, zero, timeline_samples, @frame_bytes) do
-      {:ok,
-       %{
-         source: source,
-         track_number: index,
-         track_uid: index,
-         name: CallArtifact.track_name(source),
-         segments: List.to_tuple(segments),
-         reader: source.reader
-       }}
-    else
-      _invalid -> {:error, :unsupported_recording_layout}
-    end
-  end
 
   defp layout([first | _] = tracks, zero, timeline_samples) do
     rate = first.source.sample_rate
@@ -304,7 +235,7 @@ defmodule Vxpipe.Console.RecordingMatroska do
         track = elem(matroska.tracks, track_index)
         cluster_start = cluster_index * matroska.sample_rate
         global_first = cluster_start * @frame_bytes + audio_inner
-        read_audio(track, global_first, length)
+        RecordingTracks.read_audio(track, global_first, length)
     end
   end
 
@@ -340,66 +271,6 @@ defmodule Vxpipe.Console.RecordingMatroska do
       encode_vint_fixed(payload_size, matroska.block_size_len) <>
       encode_vint_fixed(track.track_number, matroska.track_vint_len) <>
       <<0, 0, 0x80>>
-  end
-
-  defp read_audio(track, global_first, length) do
-    read_audio_segments(
-      track.segments,
-      track.reader,
-      global_first,
-      global_first + length,
-      []
-    )
-  end
-
-  defp read_audio_segments(_segments, _reader, cursor, stop, acc) when cursor >= stop do
-    {:ok, acc |> Enum.reverse() |> IO.iodata_to_binary()}
-  end
-
-  defp read_audio_segments(segments, reader, cursor, stop, acc) do
-    case find_segment(segments, cursor, 0, tuple_size(segments) - 1) do
-      nil ->
-        {:error, :unsupported_recording_layout}
-
-      %{kind: :silence} = segment ->
-        length = min(stop, segment.first + segment.length) - cursor
-
-        read_audio_segments(segments, reader, cursor + length, stop, [
-          :binary.copy(<<0>>, length) | acc
-        ])
-
-      %{kind: :object} = segment ->
-        length = min(stop, segment.first + segment.length) - cursor
-        object_first = segment.object_first + cursor - segment.first
-
-        case Vxpipe.Console.CallRecording.Reader.read_range(
-               reader,
-               object_first,
-               object_first + length - 1
-             ) do
-          {:ok, chunk} when byte_size(chunk) == length ->
-            read_audio_segments(segments, reader, cursor + length, stop, [chunk | acc])
-
-          {:ok, _chunk} ->
-            {:error, :invalid_recording_range}
-
-          {:error, _reason} = error ->
-            error
-        end
-    end
-  end
-
-  defp find_segment(_segments, _offset, low, high) when low > high, do: nil
-
-  defp find_segment(segments, offset, low, high) do
-    index = div(low + high, 2)
-    segment = elem(segments, index)
-
-    cond do
-      offset < segment.first -> find_segment(segments, offset, low, index - 1)
-      offset >= segment.first + segment.length -> find_segment(segments, offset, index + 1, high)
-      true -> segment
-    end
   end
 
   defp ebml_header do

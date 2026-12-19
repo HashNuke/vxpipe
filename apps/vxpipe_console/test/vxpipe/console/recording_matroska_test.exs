@@ -6,6 +6,49 @@ defmodule Vxpipe.Console.RecordingMatroskaTest do
   alias Vxpipe.Console.CallRecording.Source
   alias Vxpipe.Console.{RecordingMatroska, TestCallRecordingReader}
 
+  test "the playback mix preserves a minute of missing audio and sums overlapping signed tracks" do
+    minute = 60 * 16_000
+
+    track = %{
+      caller_artifact()
+      | sample_rate: 16_000,
+        started_offset_samples: minute,
+        ended_offset_samples: minute * 4,
+        sample_count: minute * 2,
+        gaps: [%{"offset_samples" => minute * 2, "sample_count" => minute}]
+    }
+
+    room = %{
+      room_artifact()
+      | sample_rate: 16_000,
+        started_offset_samples: minute * 3,
+        ended_offset_samples: minute * 3 + 2,
+        sample_count: 2
+    }
+
+    body = :binary.copy(<<20000::little-signed-16, -20000::little-signed-16>>, minute)
+
+    assert {:ok, wave} =
+             Vxpipe.Console.RecordingMix.wave([
+               source(track, body),
+               source(room, binary_part(body, 0, 4))
+             ])
+
+    assert wave.total_bytes == 44 + 6 * minute
+
+    assert {:ok, <<0, 0, 0, 0>>} =
+             Vxpipe.Console.RecordingWave.read_chunk(wave, 44 + minute * 3, 4)
+
+    refute_received {:recording_source_read, _, _}
+
+    assert {:ok, <<0, 0, 32767::little-signed-16, -32768::little-signed-16>>} =
+             Vxpipe.Console.RecordingWave.read_chunk(wave, 44 + minute * 4 - 2, 6)
+
+    assert {:ok, bytes} = Vxpipe.Console.RecordingWave.read_chunk(wave, 45, 1_048_576)
+    assert bytes == binary_part(body, 1, 1_048_576)
+    refute_received {:recording_source_read, 0, 1_048_577}
+  end
+
   test "builds one aligned Matroska file from three sources with gaps and late starts" do
     room_payload = :binary.copy(<<16, 0>>, 96_000)
     caller_payload = :binary.copy(<<32, 0>>, 96_000)

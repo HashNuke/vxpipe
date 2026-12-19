@@ -1,9 +1,11 @@
+import { useState } from "react";
+import { timestamp } from "./recordingTimestamp";
+import type { Playback } from "./RecordingPlayer";
 import type { CallConsoleProps, HistoryFilters } from "@vxpipe/react";
 
 import { InspectionConsole } from "../InspectionConsole";
 import { AdminShell } from "./AdminShell";
 import { CallDetailsConsoleHeader } from "./CallDetailsConsoleHeader";
-import { CallIdentity } from "./CallIdentity";
 import { CallArchiveStatus } from "./CallArchiveStatus";
 import { CallDetailsSkeleton } from "./CallDetailsSkeleton";
 import type { CallDetailsPageState } from "./callDetailsTypes";
@@ -14,6 +16,7 @@ export function CallDetailsPage({
   theme = "dark",
   contextHref = (path) => path,
   recordingHref,
+  playbackHref,
   initialTab = "chat",
   initialHistoryFilters,
   audioQuality,
@@ -21,16 +24,27 @@ export function CallDetailsPage({
   state: CallDetailsPageState;
   theme?: "dark" | "light";
   contextHref?: (path: string) => string;
-  recordingHref?: string;
+  recordingHref?: string | null;
+  playbackHref?: string;
   initialHistoryFilters?: Partial<HistoryFilters>;
   initialTab?: CallConsoleProps["initialTab"];
   audioQuality?: CallConsoleProps["audioQuality"];
 }) {
+  const [playback, setPlayback] = useState<Playback | null>(null);
+  const recordingTarget: CallConsoleProps["recordingTarget"] = ({ recordingOffsetMs }) => {
+    if (!playback || recordingOffsetMs === undefined) return;
+    const seconds = recordingOffsetMs / 1000;
+    if (!Number.isFinite(seconds) || seconds < 0 || seconds >= playback.duration) return;
+    return { label: timestamp(seconds), seek: () => playback.seek(seconds) };
+  };
+
   const flowLabel = state.flow
     ? state.flow.name ?? state.flow.id
     : null;
   const header = (
     <CallDetailsConsoleHeader
+      callId={state.callId}
+      flowRevision={state.flowRevision}
       breadcrumbs={[
         { label: "Tenants", href: contextHref("/admin") },
         {
@@ -46,21 +60,16 @@ export function CallDetailsPage({
       ]}
     />
   );
-  const callIdentity = (
-    <CallIdentity
-      callId={state.callId}
-      flowRevision={state.flowRevision}
-    />
-  );
   const callContext = (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-      {callIdentity}
       {state.status === "ready" ? (
         <CallArchiveStatus
           tenantKey={state.tenant.key}
           callId={state.callId}
           details={state.controller.details}
           recordingHref={recordingHref}
+          playbackHref={playbackHref}
+          onPlayback={setPlayback}
         />
       ) : null}
     </div>
@@ -79,6 +88,7 @@ export function CallDetailsPage({
             initialTab={initialTab}
             header={header}
             headerContext={callContext}
+            recordingTarget={recordingTarget}
             layout="fill"
             theme={theme}
           />
@@ -96,7 +106,6 @@ export function CallDetailsPage({
         <h1 className="sr-only">Call details</h1>
         <div className="bg-[var(--admin-panel)] px-4 py-1 text-[var(--admin-muted)]">{header}</div>
         <div className="px-4 py-3">
-          <div className="mb-4">{callIdentity}</div>
           {state.status === "loading" ? <CallDetailsSkeleton /> : null}
           {state.status === "unavailable" ? (
             <PageNotice kind="unavailable" message={state.message} title="Call unavailable" />

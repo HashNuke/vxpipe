@@ -69,6 +69,92 @@ defmodule Vxpipe.Console.CallInspectionRecordingTest do
              "unavailable:prohibited_audio_present"
   end
 
+  test "only spoken turns with participant audio get recording-relative offsets" do
+    opening = room_opened(%{"requested" => true, "configured" => true})
+
+    event = fn {kind, turn, second, payload}, i ->
+      %{
+        opening
+        | id: "fact-#{i}",
+          sequence: i,
+          kind: kind,
+          participant_id: "caller-runtime",
+          occurred_at: DateTime.add(opening.occurred_at, second),
+          correlation_id: turn,
+          payload: payload
+      }
+    end
+
+    facts =
+      Enum.with_index(
+        [
+          {:participant_turn_started, "in", 3, %{"modality" => "audio"}},
+          {:accepted_input, "in", 4, %{"text" => "Hello"}},
+          {:agent_output_generated, "out", 4, %{"text" => "Hi"}},
+          {:agent_output_delivery_started, "out", 5, %{}},
+          {:participant_turn_started, "text", 6, %{"modality" => "text"}},
+          {:accepted_input, "text", 6, %{"text" => "Typed"}},
+          {:participant_turn_started, "gap", 7, %{"modality" => "audio"}},
+          {:accepted_input, "gap", 8, %{"text" => "Unrecorded"}}
+        ],
+        2
+      )
+      |> Enum.map(fn {entry, i} -> event.(entry, i) end)
+
+    track = %{
+      artifact("audio", 112_000, :complete)
+      | started_offset_samples: 32_000,
+        ended_offset_samples: 160_000,
+        gaps: [%{"offset_samples" => 112_000, "sample_count" => 16_000}]
+    }
+
+    result = result_with([opening | facts], [track], plan(true))
+    entries = CallInspectionPresenter.present(result)["timeline"]
+
+    assert for(
+             %{"kind" => "message", "value" => v} <- entries,
+             into: %{},
+             do: {v["text"], v["recording_offset_ms"]}
+           ) ==
+             %{"Hello" => 1000, "Hi" => 3000, "Typed" => nil, "Unrecorded" => nil}
+  end
+
+  test "each sentence seeks its own delivery even when other text shares the turn" do
+    opening = room_opened(%{"requested" => true, "configured" => true})
+
+    entries = [
+      {"a", :agent_output_generated, %{"text" => "One"}},
+      {"b", :agent_output_generated, %{"text" => "Two"}},
+      {"c", :agent_output_generated, %{"text" => "Skipped"}},
+      {"first", :agent_output_delivery_started, %{"output_id" => "a"}},
+      {"second", :agent_output_delivery_started, %{"output_id" => "b"}}
+    ]
+
+    facts =
+      Enum.with_index(entries, 2)
+      |> Enum.map(fn {{id, kind, payload}, i} ->
+        %{
+          opening
+          | id: id,
+            sequence: i,
+            kind: kind,
+            occurred_at: DateTime.add(opening.occurred_at, i),
+            participant_id: "caller-runtime",
+            correlation_id: "shared",
+            payload: payload
+        }
+      end)
+
+    result = result_with([opening | facts], [artifact("audio", 160_000, :complete)], plan(true))
+    entries = CallInspectionPresenter.present(result)["timeline"]
+
+    assert for(%{"kind" => "message", "value" => v} <- entries, do: v["recording_offset_ms"]) == [
+             5000,
+             6000,
+             nil
+           ]
+  end
+
   defp result_with(facts, artifacts, resolved_plan) do
     history = CallHistory.new(facts, %VariableSnapshotHistory{snapshots: [], latest: nil})
 

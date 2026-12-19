@@ -484,3 +484,11 @@ test.each(["running", "ended"] as const)("decodes the response and API update on
   event.value.event_kind = "keypad_pressed";
   expect(() => parseCallInspectionResponse({ ...response, timeline: [event] })).toThrow(CallInspectionResponseError);
 });
+
+test("preserves a zero recording offset and rejects invalid recording positions", () => {
+  const response = responseFixture("ended");
+  Object.assign(response.timeline[0]!.value, { recording_offset_ms: 0 });
+  expect(parseCallInspectionResponse(response).timeline[0]?.value).toMatchObject({ recordingOffsetMs: 0 });
+  Object.assign(response.timeline[0]!.value, { recording_offset_ms: -1 });
+  expect(() => parseCallInspectionResponse(response)).toThrow(CallInspectionResponseError);
+});

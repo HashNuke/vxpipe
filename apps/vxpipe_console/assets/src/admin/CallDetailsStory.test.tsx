@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { CallDetailsStory } from "./CallDetailsStory";
 import { GuardrailCallDetails } from "./stories/GuardrailCallDetails";
@@ -30,6 +30,57 @@ test.each(["ended", "loading", "unavailable", "guardrail"] as const)(
 test("the recorded example downloads a local sample without calling the tenant API", () => {
   render(<CallDetailsStory scenario="recorded" theme="dark" />);
   const download = screen.getByRole("link", { name: "Download recording" });
+  const actions = screen.getByRole("group", { name: "Recording actions" });
+  const speed = within(actions).getByRole("combobox", { name: "Playback speed" });
+  expect(actions.firstElementChild).toBe(download);
+  expect(download.nextElementSibling).toBe(speed);
   expect(download.getAttribute("href")).toMatch(/sample-recording\.mka|^data:audio/);
   expect(download.getAttribute("download")).toMatch(/^call-.+\.mka$/);
+});
+
+test("only recorded calls offer playback and a failed preview keeps the download", () => {
+  const view = render(<CallDetailsStory scenario="recorded" theme="light" />);
+  expect(screen.getByRole("link", { name: "Download recording" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Play recording" })).toBeVisible();
+  const audio = screen.getByLabelText("Call recording") as HTMLAudioElement;
+  Object.defineProperty(audio, "duration", { value: 65 });
+  fireEvent.loadedMetadata(audio);
+  expect(screen.getByText("1:05")).toBeVisible();
+  fireEvent.change(screen.getByRole("slider", { name: "Seek recording" }), { target: { value: "12" } });
+  expect(audio.currentTime).toBe(12);
+  fireEvent.error(audio);
+  expect(screen.getByText("Playback unavailable")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Download recording" })).toBeVisible();
+  for (const scenario of ["ended", "recording-unavailable", "ongoing"] as const) {
+    view.rerender(<CallDetailsStory scenario={scenario} theme="light" />);
+    expect(screen.queryByLabelText("Call recording")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Play recording" })).toBeNull();
+  }
+});
+
+test("playback without a download keeps a disabled action and working speed control", () => {
+  render(<CallDetailsStory scenario="recorded" theme="light" downloadAvailable={false} />);
+  const actions = within(screen.getByRole("group", { name: "Recording actions" }));
+  expect(actions.getByRole("button", { name: "Download recording" })).toBeDisabled();
+  expect(screen.queryByRole("link", { name: "Download recording" })).toBeNull();
+  const speed = actions.getByRole("combobox", { name: "Playback speed" });
+  fireEvent.change(speed, { target: { value: "1.5" } });
+  expect((screen.getByLabelText("Call recording") as HTMLAudioElement).playbackRate).toBe(1.5);
+});
+
+test("only recorded speech timestamps seek, preserving pause and clearing on playback failure", () => {
+  render(<CallDetailsStory scenario="recorded" theme="light" />);
+  const audio = screen.getByLabelText("Call recording") as HTMLAudioElement;
+  const jumps = () => screen.queryAllByRole("button", { name: /Seek recording to/ });
+  expect(jumps()).toHaveLength(0);
+  Object.defineProperty(audio, "duration", { value: 10 });
+  fireEvent.loadedMetadata(audio);
+  expect(jumps()).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Seek recording to 0:05" }));
+  expect(audio.currentTime).toBe(5);
+  fireEvent.click(screen.getByRole("button", { name: "Seek recording to 0:01" }));
+  expect(audio.currentTime).toBe(1);
+  expect(audio.paused).toBe(true);
+  fireEvent.error(audio);
+  expect(jumps()).toHaveLength(0);
 });

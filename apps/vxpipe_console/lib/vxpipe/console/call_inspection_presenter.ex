@@ -35,6 +35,8 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
   @spec present(CallInspectionResult.t()) :: map()
   def present(%CallInspectionResult{} = result) do
     plan = result.prepared_call.plan
+    status = recording(result)
+    offsets = Vxpipe.Console.RecordingOffsets.for_call(result, status)
     variables = VariableActivity.project(result.history.variable_snapshots, plan.call_variables)
     targets = CallTimeline.targets(result.history.facts, variables.updates)
     participants = participants(result.prepared_call, result.history)
@@ -43,10 +45,11 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
 
     %{
       "schema_version" => 1,
-      "call" => call(result.call, result.prepared_call, recording(result)),
+      "call" => call(result.call, result.prepared_call, status),
       "incarnation" => incarnation(result.prepared_call),
       "participants" => participants,
-      "timeline" => timeline(result.history, participants, plan, targets, variables.updates),
+      "timeline" =>
+        timeline(result.history, participants, plan, targets, variables.updates, offsets),
       "variables" => variables(variables.history, plan.call_variables, targets),
       "guardrails" => CallInspectionGuardrails.entities(result.history, result.usage, sequences),
       "metrics" => metrics ++ rewrite_metrics(result.history),
@@ -288,7 +291,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
     |> Enum.map(&%{"name" => &1, "description" => ""})
   end
 
-  defp timeline(%CallHistory{} = history, participants, plan, targets, updates) do
+  defp timeline(%CallHistory{} = history, participants, plan, targets, updates, offsets) do
     participant_names =
       Map.new(participants, fn entity -> {entity["id"], entity["value"]["name"]} end)
 
@@ -304,7 +307,14 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
         &(&1.kind in @tool_kinds or &1.kind == :variable_snapshot or
             CallHistory.decisions_fact?(&1.kind))
       )
-      |> Enum.map(&timeline_entity(&1, %{names: participant_names, plan: plan, targets: targets}))
+      |> Enum.map(
+        &timeline_entity(&1, %{
+          names: participant_names,
+          plan: plan,
+          targets: targets,
+          offsets: offsets
+        })
+      )
 
     (ordinary ++ tool_entities(history.timeline) ++ Enum.map(updates, &update_entity/1))
     |> Enum.sort_by(fn entity ->
@@ -343,14 +353,20 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
   defp timeline_entity(%CallTimelineEntry{kind: kind} = entry, context)
        when kind in [:accepted_input, :agent_output_generated] do
     case MessagePayload.project(kind, entry.payload, entry.participant_id) do
-      %{text: text} = content -> message_entity(entry, text, content)
+      %{text: text} = content -> message_entity(entry, text, content, context.offsets)
       nil -> activity_entity(entry, context)
     end
   end
 
   defp timeline_entity(%CallTimelineEntry{} = entry, names), do: activity_entity(entry, names)
 
-  defp message_entity(entry, text, content) do
+  defp message_entity(entry, text, content, offsets) do
+    content =
+      case Map.fetch(offsets, entry.id) do
+        {:ok, offset} -> Map.put(content, :recording_offset_ms, offset)
+        :error -> content
+      end
+
     metadata =
       content |> Map.drop([:text]) |> Map.new(fn {key, value} -> {Atom.to_string(key), value} end)
 

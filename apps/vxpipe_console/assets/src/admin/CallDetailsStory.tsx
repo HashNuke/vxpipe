@@ -15,8 +15,12 @@ export function CallDetailsStory({
   theme,
   initialTab = "chat",
   latency = false,
+  playbackError = false,
+  downloadAvailable = true,
 }: {
   scenario: CallDetailsFixtureScenario;
+  playbackError?: boolean;
+  downloadAvailable?: boolean;
   latency?: boolean | LatencyFixtureMode;
   theme: "dark" | "light";
   initialTab?: "chat" | "variables" | "metrics" | "participants";
@@ -30,7 +34,8 @@ export function CallDetailsStory({
   if (adminStoryRoute(window.location.hash).page === "call-details") return <AdminJourneyStory theme={theme} />;
   return (
     <CallDetailsPage
-      recordingHref={new URL("./stories/sample-recording.mka", import.meta.url).href}
+      playbackHref={playbackError ? "data:audio/wav;base64,AAAA" : new URL("./stories/sample-conversation.mp3", import.meta.url).href}
+      recordingHref={downloadAvailable ? new URL("./stories/sample-recording.mka", import.meta.url).href : null}
       contextHref={(path) => adminStoryHref(path, theme)}
       state={state}
       initialTab={initialTab}

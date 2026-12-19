@@ -5,7 +5,13 @@ defmodule Vxpipe.Console.CallRecordingController do
 
   import Plug.Conn
 
-  alias Vxpipe.Console.{CallRecording, RecordingMatroska, RecordingResponse, RecordingWave}
+  alias Vxpipe.Console.{
+    CallRecording,
+    RecordingMatroska,
+    RecordingMix,
+    RecordingResponse,
+    RecordingWave
+  }
 
   def show(conn, %{"artifact_id" => artifact_id, "call_id" => call_id}) do
     with {:ok, source} <-
@@ -29,10 +35,23 @@ defmodule Vxpipe.Console.CallRecordingController do
     end
   end
 
+  def playback(conn, %{"call_id" => call_id}) do
+    serve(conn, call_id, &RecordingMix.wave/1, &RecordingResponse.stream/2)
+  end
+
   def download(conn, %{"call_id" => call_id}) do
+    serve(
+      conn,
+      call_id,
+      &RecordingMatroska.new/1,
+      &RecordingResponse.stream_matroska(&1, &2, call_id)
+    )
+  end
+
+  defp serve(conn, call_id, build, stream) do
     with {:ok, sources} <- CallRecording.open_all(conn.assigns.call_read_access, call_id),
-         {:ok, matroska} <- RecordingMatroska.new(sources) do
-      RecordingResponse.stream_matroska(conn, matroska, call_id)
+         {:ok, file} <- build.(sources) do
+      stream.(conn, file)
     else
       {:error, reason}
       when reason in [:call_not_found, :call_artifact_not_found, :no_recording_artifacts] ->

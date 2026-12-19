@@ -1,20 +1,24 @@
+import type { Playback } from "./RecordingPlayer";
 import { useSyncExternalStore } from "react";
 import type { CallDetailsReader } from "@vxpipe/core";
 import { AlertTriangle } from "lucide-react";
 import { CallRecording } from "./CallRecording";
 
-export function CallArchiveStatus({ details, tenantKey, callId, recordingHref }: {
+export function CallArchiveStatus({ details, tenantKey, callId, recordingHref, playbackHref, onPlayback }: {
   details: CallDetailsReader;
   tenantKey: string;
   callId: string;
-  recordingHref?: string;
+  recordingHref?: string | null;
+  playbackHref?: string;
+  onPlayback?: (playback: Playback | null) => void;
 }) {
   const snapshot = useSyncExternalStore(details.subscribe, details.getSnapshot, details.getSnapshot);
-  const href = recordingHref ?? `/api/tenants/${encodeURIComponent(tenantKey)}/calls/${encodeURIComponent(callId)}/recording.mka`;
+  const base = `/api/tenants/${encodeURIComponent(tenantKey)}/calls/${encodeURIComponent(callId)}/recording`;
+  const href = recordingHref === undefined ? `${base}.mka` : recordingHref;
   return (
     <>
       <CallRecording status={snapshot.call.recording?.status ?? "not_requested"}
-        href={href} filename={`call-${callId}.mka`} />
+        playbackHref={playbackHref ?? `${base}.wav`} onPlayback={onPlayback} href={href} filename={`call-${callId}.mka`} />
       {snapshot.completeness.state === "incomplete" && <PartialHistory />}
     </>
   );

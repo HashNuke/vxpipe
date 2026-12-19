@@ -360,7 +360,7 @@ MCP grant:
 | Phone picker | `GET T/telephony-services/:service/numbers`; `search`, opaque provider `page`, optional `flow_id`. |
 | MCP connections | Use either `/api/platform` or the tenant prefix `T`. Both expose `GET/POST .../mcp-connections`, `GET/PATCH/DELETE .../mcp-connections/:id`, `POST .../mcp-connections/:id/reconnect`, `POST .../mcp-discovery` and `POST .../mcp-oauth`. |
 | Call inspection | `GET T/calls`, `/calls/flow-options`, `/calls/:call_id`, `/calls/:call_id/inspection`. |
-| Call artifacts | `GET T/calls/:call_id/details/:publication_id`, `GET T/calls/:call_id/recordings/:artifact_id`, `GET T/calls/:call_id/recording.mka`. |
+| Call artifacts | `GET T/calls/:call_id/details/:publication_id`, `GET T/calls/:call_id/recordings/:artifact_id`, `GET T/calls/:call_id/recording.wav`, `GET T/calls/:call_id/recording.mka`. |
 | Role administration | `/api/roles` and its role-specific operations. |
 | Password reset | `POST /api/users/:id/reset-password`. |
 | Connected external MCP clients | `GET /api/account/connections`, `DELETE /api/account/connections/:id`. |
@@ -378,6 +378,11 @@ The authorized call-detail artifact includes a `decisions` array of private eval
 The authorized `GET /api/tenants/:tenant_key/calls/:call_id/inspection` response groups those facts into versioned `guardrails` entries. Each entry contains an evaluation, ordered question results and physical attempts. The optional `message_id` identifies the owning transcript entry. Check `content_unavailable` before rendering private details, and treat an absent token count, cost or actual model as unknown. [Inspect a guardrail failure](call-details.md#inspect-a-guardrail-failure).
 
 Call inspection is PostgreSQL-backed and reports archive completeness honestly.
+For browser playback, `GET T/calls/:call_id/recording.wav` streams the aligned
+mono mix as inline `audio/wav` with the same session and byte-range rules as
+the download. Where a speech start matches recorded audio, the inspection
+message includes `recording_offset_ms` measured from the start of the mix.
+
 The call-level `GET T/calls/:call_id/recording.mka` download requires a Console
 session with call read access (the same session scope as inspection; it has no
 API-key grant) and streams `audio/x-matroska` as an attachment named
