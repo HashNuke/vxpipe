@@ -544,7 +544,7 @@ test("loads an approved call details route into the reusable console", async () 
   expect(
     await screen.findByRole("heading", { name: "Call details" }),
   ).toBeInTheDocument();
-  expect(screen.getByText("call-public-id")).toBeVisible();
+  expect(within(screen.getByTestId("call-console")).getByText("…lic-id")).toBeVisible();
   expect(fetchImpl).toHaveBeenCalledWith("/admin/api/session", expect.any(Object));
   expect(fetchImpl).toHaveBeenCalledWith(
     "/api/tenants/AAAAAAAAAAAAAAAA/calls/call-public-id",
