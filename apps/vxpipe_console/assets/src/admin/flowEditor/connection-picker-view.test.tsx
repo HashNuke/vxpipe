@@ -15,8 +15,12 @@ test("the keyboard opens the projected connections and delegates selection", () 
   fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
   expect(setOpen).toHaveBeenCalledWith(true);
   rerender(picker(true));
+  const search = screen.getByPlaceholderText("Search connections…");
+  fireEvent.change(search, { target: { value: "web" } });
   fireEvent.click(screen.getByRole("option"));
   expect(select).toHaveBeenCalledOnce();
+  // The popover stays mounted during its closing animation.
+  expect(search).toHaveValue("");
 });
 
 test("the saved Asterisk account stays selected when a phone service is named sip-0", () => {

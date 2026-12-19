@@ -6,8 +6,7 @@ import { useIssueField } from "./issue-context";
 import { useId } from "react";
 import { ParticipantInspectorView } from "./participant-inspector-view";
 import type { CatalogCapability, ModelCatalog } from "../modelCatalog";
-import { ConnectionPicker } from "./connection-picker";
-import { ConnectionFields } from "./connection-fields";
+import { ParticipantConnection } from "./connection-picker";
 import { editSource } from "./editSource";
 import { participant } from "./edits";
 import { HumanInspectorTabs, type HumanInspectorTab } from "./human-inspector-tabs";
@@ -36,8 +35,7 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
     renderSource={frame => <ParticipantSource {...props} catalog={catalog} participantKey={participantKey} {...frame} />}>
     <HumanInspectorTabs document={document} issues={issues} focusRequest={props.focusRequest} nodeId={participantKey === entry ? "$entry" : participantKey} tab={tab} onTabChange={onTabChange} connection={<div className="space-y-5">
       <ParticipantNameField document={document} onChange={onChange} issues={issues} participantKey={participantKey} />
-      {lookups.renderConnection?.({ ...props, participantKey }) ??
-        (lookups.asteriskAccounts && !document.source.outgoing_call ? <ConnectionPicker {...props} participantKey={participantKey} services={lookups.telephonyServices} accounts={lookups.asteriskAccounts} loadNumbers={lookups.phoneNumbers} /> : <ConnectionFields {...props} participantKey={participantKey} services={lookups.telephonyServices} loadNumbers={lookups.phoneNumbers} />)}
+      <ParticipantConnection {...props} participantKey={participantKey} lookups={lookups} />
       {transferDestination && <PrivateBriefingField {...props} participantKey={participantKey} value={target.transfer_notice ?? ""} />}
     </div>} data={<KeypadSection key={participantKey} {...props} participantKey={participantKey} />} voice={<ParticipantCapabilities {...props} participantKey={participantKey} catalog={catalog} kinds={voiceKinds} />} presence={<MediaPolicyFields {...props} participantKey={participantKey} />} />
   </ParticipantInspectorView>;

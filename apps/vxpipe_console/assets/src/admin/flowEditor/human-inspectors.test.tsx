@@ -21,7 +21,7 @@ function Harness({ entry = false, initial = editorFixture }: { entry?: boolean; 
     <output data-testid="source">{JSON.stringify(document.source)}</output></>;
 }
 const saved = () => JSON.parse(screen.getByTestId("source").textContent!);
-async function choose(label: string, option: string) {
+async function choose(label: string, option: string | RegExp) {
   fireEvent.keyDown(screen.getByRole("combobox", { name: label }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: option }));
 }
@@ -32,18 +32,32 @@ function outgoing(): SourceDocument {
   initial.source.participants.caller = { type: "human", connection: { service: "phone", mode: "dial" } };
   return initial;
 }
+test.each([
+  { entry: true, initial: editorFixture, name: "Incoming connection" },
+  { entry: false, initial: editorFixture, name: "Transfer connection" },
+  { entry: true, initial: outgoing(), name: "Outgoing connection" },
+  { entry: false, initial: outgoing(), name: "Transfer connection" },
+])("offers a $name dropdown without an Asterisk inventory (entry $entry)", ({ entry, initial, name }) => {
+  render(<Harness entry={entry} initial={initial} />);
+  const picker = screen.getByRole("combobox", { name });
+  expect(screen.queryByRole("radio", { name: /^(Web|Phone)$/ })).not.toBeInTheDocument();
+  fireEvent.keyDown(picker, { key: "ArrowDown" });
+  expect(screen.getByRole("option", { name: /Telnyx/ })).toBeVisible();
+  expect(screen.getByRole("option", { name: /Twilio/ })).toHaveAttribute("aria-disabled", "true");
+  expect(!!screen.queryByRole("option", { name: /WebRTC/ })).toBe(name !== "Outgoing connection");
+  expect(saved()).toEqual(initial.source);
+});
+
 test("entry connection edits preserve incoming admission and remove phone fields when returning to web", async () => {
   render(<Harness entry />);
   expect(saved()).toEqual(editorFixture.source);
   expect(screen.getByRole("textbox", { name: "Caller name" })).toHaveValue("caller");
   expect(screen.queryByRole("button", { name: "Delete agent" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
-  if (screen.queryByRole("button", { name: "Assign number" })) {
-    fireEvent.click(await screen.findByRole("radio", { name: /Reception/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Assign number" }));
-  } else fireEvent.click(screen.getByRole("button", { name: "Use service" }));
+  await choose("Incoming connection", /Telnyx/);
+  fireEvent.click(await screen.findByRole("radio", { name: /Reception/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Assign number" }));
   expect(saved().participants.caller.connection).toEqual({ service: "phone", mode: "receive", admission: "start_call", number: "+15550001000" });
-  fireEvent.click(screen.getByRole("radio", { name: "Web" }));
+  await choose("Incoming connection", /WebRTC/);
   expect(saved().participants.caller.connection).toEqual({ service: "web", mode: "receive", admission: "start_call" });
 });
 test("outgoing entry offers request or fixed number, never variable or web, and validates its ring timeout", async () => {
@@ -58,7 +72,7 @@ test("outgoing entry offers request or fixed number, never variable or web, and 
   await choose("Number source", "Outgoing request (to)");
   expect(saved().participants.caller.connection).not.toHaveProperty("number");
   expect(saved().participants.caller.connection).not.toHaveProperty("number_from_variable");
-  expect(screen.getByRole("radio", { name: "Web" })).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "Outgoing connection" })).toHaveTextContent("Telnyx");
   fireEvent.change(screen.getByRole("spinbutton", { name: "Ring timeout (seconds)" }), { target: { value: "4.999" } });
   expect(screen.getByRole("spinbutton", { name: "Ring timeout (seconds)" })).toHaveAttribute("aria-invalid", "true");
   fireEvent.change(screen.getByRole("spinbutton", { name: "Ring timeout (seconds)" }), { target: { value: "" } });
@@ -93,18 +107,16 @@ test("Entry can restore inheritance when its saved override equals the call voic
 });
 test("human destinations switch between phone, string variable and web without stale routing fields", async () => {
   render(<Harness />);
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
-  if (screen.queryByRole("button", { name: "Assign number" })) {
-    fireEvent.click(await screen.findByRole("radio", { name: /Reception/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Assign number" }));
-  } else fireEvent.click(screen.getByRole("button", { name: "Use service" }));
+  await choose("Transfer connection", /Telnyx/);
+  fireEvent.click(await screen.findByRole("radio", { name: /Reception/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Use service" }));
   await choose("Call to", "Call variable");
   await choose("Variable section", "appointment");
   await choose("Phone variable", "date");
-  expect(saved().participants.specialist.connection).toEqual({ service: "phone", mode: "dial", admission: "transfer", number_from_variable: { section: "appointment", variable: "date" } });
+  expect(saved().participants.specialist.connection).toEqual({ service: "phone", mode: "dial", admission: "transfer", number_from_variable: { section: "appointment", variable: "date" }, caller_id: { type: "number", number: "+15550001000" } });
   await choose("Call to", "Fixed number");
   expect(saved().participants.specialist.connection).not.toHaveProperty("number_from_variable");
-  fireEvent.click(screen.getByRole("radio", { name: "Web" }));
+  await choose("Transfer connection", /WebRTC/);
   expect(saved().participants.specialist.connection).toEqual({ service: "web", mode: "receive", admission: "transfer" });
 });
 test("human name edits keep refs, expose duplicates and preserve saved fields", async () => {

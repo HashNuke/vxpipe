@@ -4,16 +4,17 @@ import { ConnectionFieldsView } from "./connection-fields";
 
 afterEach(cleanup);
 
-test("phone fields report edits and picker intent with only projected values", () => {
+test("outgoing destinations allow fixed or request numbers without a second connection control", () => {
   const onNumber = vi.fn();
-  const onPhone = vi.fn();
-  render(<ConnectionFieldsView participantKey="caller" readOnly={false} web={false} incoming={false} outgoing
-    serviceName="Demo" numberSource="fixed" number="+15550001000" showCallerId={false} callerIdChoice=""
-    sections={[]} variables={[]} onNumber={onNumber} onPhone={onPhone} onWeb={vi.fn()} onCallerId={vi.fn()}
-    onNumberSource={vi.fn()} onSection={vi.fn()} onVariable={vi.fn()} onCallerIdChoice={vi.fn()} />);
-  expect(screen.getByRole("radio", { name: "Web" })).toBeDisabled();
+  const onNumberSource = vi.fn();
+  render(<ConnectionFieldsView participantKey="caller" readOnly={false} outgoing
+    numberSource="fixed" number="+15550001000" sections={[]} variables={[]} onNumber={onNumber}
+    onNumberSource={onNumberSource} onSection={vi.fn()} onVariable={vi.fn()} />);
+  expect(screen.queryByRole("radio")).toBeNull();
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "+15550001001" } });
   expect(onNumber).toHaveBeenCalledWith("+15550001001");
-  fireEvent.click(screen.getByRole("radio", { name: "Phone" }));
-  expect(onPhone).toHaveBeenCalledOnce();
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Number source" }), { key: "ArrowDown" });
+  expect(screen.queryByRole("option", { name: "Call variable" })).toBeNull();
+  fireEvent.click(screen.getByRole("option", { name: "Outgoing request (to)" }));
+  expect(onNumberSource).toHaveBeenCalledWith("request");
 });

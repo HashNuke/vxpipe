@@ -1,9 +1,9 @@
 import { withStoryVoiceCatalog } from "./withStoryVoiceCatalog";
-import { emptyStoryPhoneNumbers, occupiedStoryPhoneNumbers, storyPhoneNumbers, storyTelnyx } from "./phone-number-fixtures";
+import { emptyStoryPhoneNumbers, occupiedStoryPhoneNumbers, storyPhoneNumbers, storyTelnyx, storyTwilio } from "./phone-number-fixtures";
 import type { PhoneNumberLoader } from "./inspectorTypes";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { EditorTheme } from "./EditorTheme";
 import { FlowLevelInspector, type CallSettingsTab } from "./flow-level-inspector";
 import { editorStoryFixture as editorFixture } from "./editorFixtures";
@@ -39,7 +39,9 @@ function CallSettingsStory({ theme, initial = editorFixture, initialTab = "conne
   const [document, onChange] = useState(initial);
   const [tab, onTabChange] = useState(initialTab);
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full max-w-[34rem] overflow-hidden border border-border sm:h-[calc(100dvh-3rem)] sm:rounded-md">
-    <FlowLevelInspector document={document} onChange={onChange} issues={validateSource(document.source)} catalog={modelCatalogFixture} lookups={{ asteriskAccounts: [], phoneNumbers, telephonyServices: noPhoneServices ? [] : [storyTelnyx] }} tab={tab} onTabChange={onTabChange} />
+    <FlowLevelInspector document={document} onChange={onChange} issues={validateSource(document.source)} catalog={modelCatalogFixture}
+      lookups={{ phoneNumbers, telephonyServices: noPhoneServices ? [] : initial.source.outgoing_call ? [storyTelnyx, storyTwilio] : [storyTelnyx] }}
+      tab={tab} onTabChange={onTabChange} />
   </div></main></EditorTheme>;
 }
 const meta = { decorators: [withStoryVoiceCatalog], title: "Vxpipe/Console/Flow Editor/components/Call settings inspector", component: CallSettingsStory, parameters: { layout: "fullscreen" }, args: { theme: "dark" }, argTypes: { theme: { control: "select", options: ["dark", "light"] } } } satisfies Meta<typeof CallSettingsStory>;
@@ -80,6 +82,15 @@ export const OutgoingConnection: Story = { args: { initial: outgoing }, play: as
   await expect(canvas.getByRole("tab", { name: "Connection" })).toHaveAttribute("aria-selected", "true");
   await expect(canvas.getByRole("spinbutton", { name: "Ring timeout (seconds)" })).toHaveValue(30);
   await expect(canvas.getByRole("textbox", { name: "Audio file URL" })).toHaveValue("https://example.test/welcome.wav");
+  const body = within(canvasElement.ownerDocument.body);
+  const picker = canvas.getByRole("combobox", { name: "Outgoing connection" });
+  await expect(picker).toHaveTextContent("Telnyx");
+  await userEvent.click(picker);
+  await waitFor(() => expect(body.getByRole("option", { name: /Twilio/ })).toBeVisible());
+  await expect(body.queryByRole("option", { name: /WebRTC|Asterisk/ })).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(picker).toHaveAttribute("aria-expanded", "false"));
+  await expect(canvas.getByRole("combobox", { name: "Number source" })).toHaveTextContent("Outgoing request (to)");
 } };
 export const InvalidRingTimeout: Story = { args: { initial: { ...outgoing, source: { ...outgoing.source, outgoing_call: { callee: "caller", handled_by: "intake", ring_timeout_ms: 4999 } } } } };
 

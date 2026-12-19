@@ -1,4 +1,4 @@
-import type { InspectorProps, NamedService, PhoneNumberLoader } from "./inspectorTypes";
+import type { AsteriskAccount, EditorLookups, InspectorProps, NamedService, PhoneNumberLoader } from "./inspectorTypes";
 import { useState, type ReactNode } from "react";
 import { Check, ChevronsUpDown, Headphones, Phone, Server } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -8,25 +8,44 @@ import { PhoneConnectionDialog } from "./phone-connection-dialog";
 import { editSource } from "./editSource";
 import { ConnectionFields } from "./connection-fields";
 import { incomingNumberFor } from "./incoming-number";
-import type { CallerId } from "./types";
+import { connectionRole, selectedConnection, type ConnectionRole, type ConnectionSelection } from "./connection-selection";
 import { TextField } from "./editor-fields";
 import { useIssueField } from "./issue-context";
 import { isAsteriskService } from "../sipCredentials";
 import { effectiveParticipantName } from "./participant-names";
-import type { AsteriskAccount } from "./inspectorTypes";
+
+export function ParticipantConnection({ lookups, ...props }: InspectorProps & {
+  participantKey: string;
+  lookups: Pick<EditorLookups, "telephonyServices" | "phoneNumbers" | "renderConnection" | "asteriskAccounts">;
+}) {
+  return lookups.renderConnection?.(props) ?? (
+    <ConnectionPicker
+      {...props}
+      services={lookups.telephonyServices}
+      accounts={lookups.asteriskAccounts}
+      loadNumbers={lookups.phoneNumbers}
+    />
+  );
+}
 
 function connections(
   accounts: AsteriskAccount[],
   services: NamedService[],
   selected: string,
   detail: string,
-  incoming: boolean,
+  role: ConnectionRole,
 ) {
+  const web = { id: "web", icon: Headphones, provider: "WebRTC", detail: "Browser audio", service: "web" } as const;
   return [
-    { id: "web", icon: Headphones, provider: "WebRTC", detail: "Browser audio", service: "web" },
+    ...(role === "outgoing" ? [] : [web]),
     ...(["telnyx", "twilio"] as const).flatMap((kind) => {
       const connected = services.filter((service) => service.provider === kind);
       const name = kind === "telnyx" ? "Telnyx" : "Twilio";
+      const action = {
+        incoming: "Choose a phone number",
+        outgoing: kind === "telnyx" ? "Choose connection type" : "Voice calls",
+        transfer: "Choose caller ID",
+      }[role];
       const items = connected.length ? connected : [{ key: kind, name }];
       return items.map((provider) => {
         return {
@@ -37,15 +56,13 @@ function connections(
           disabled: !connected.length,
           detail: !connected.length
             ? "Not connected"
-            : selected === provider.key
+            : selected === provider.key && detail
               ? detail
-              : incoming
-                ? "Choose a phone number"
-                : "Choose caller ID",
+              : action,
         };
       });
     }),
-    ...accounts.map((account, index) => ({
+    ...(role === "outgoing" ? [] : accounts).map((account, index) => ({
       id: "sip-" + index,
       icon: Server,
       provider: "Asterisk",
@@ -57,7 +74,7 @@ function connections(
 }
 
 export function ConnectionPicker({
-  accounts,
+  accounts = [],
   services,
   document,
   participantKey,
@@ -67,7 +84,7 @@ export function ConnectionPicker({
 }: InspectorProps & {
   loadNumbers?: PhoneNumberLoader;
   services: NamedService[];
-  accounts: AsteriskAccount[];
+  accounts?: AsteriskAccount[];
   participantKey: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -86,59 +103,38 @@ export function ConnectionPicker({
     (item) => item.service === connection.service && item.id === connection.sip_credential_id,
   );
   const selected = parent?.key ?? connection.service;
-  const incoming = (document.source.incoming_call?.caller ?? document.source.entry_caller) === participantKey;
-  const label = incoming ? "Incoming connection" : "Transfer connection";
+  const role = connectionRole(document.source, participantKey);
+  const incoming = role === "incoming";
+  const outgoing = role === "outgoing";
+  const label = {
+    incoming: "Incoming connection",
+    outgoing: "Outgoing connection",
+    transfer: "Transfer connection",
+  }[role];
+  const missingLogin = !isAsteriskService(selected) && !login &&
+    (connection.sip_credential_id !== undefined || connection.connection_type === "sip");
   const callerId = connection.caller_id;
   const from =
     callerId?.type === "incoming_number"
       ? incomingNumberFor(connection.service, document.source)
       : callerId?.number;
-  const summary = incoming
-    ? connection.number
-    : from
-      ? "Caller ID · " + from + (callerId?.type === "incoming_number" ? " (incoming)" : "")
-      : "Choose caller ID";
-  const options = connections(
-    accounts,
-    services,
-    selected,
-    [login?.username, summary].filter(Boolean).join(" · "),
-    incoming,
-  );
-  const current = options.find((item) => item.service === selected);
+  const callerIdLabel = from
+    ? "Caller ID · " + from + (callerId?.type === "incoming_number" ? " (incoming)" : "")
+    : "Choose caller ID";
+  const transport = services.find(service => service.key === selected)?.provider === "telnyx" ? "WebSocket" : "Voice calls";
+  const detail = outgoing
+    ? (login ? "SIP · " + login.username : transport)
+    : [login?.username, incoming ? connection.number : callerIdLabel].filter(Boolean).join(" · ");
+  const options = connections(accounts, services, selected, detail, role);
+  const current = missingLogin ? undefined : options.find((item) => item.service === selected);
   const editing = phone?.key === selected;
-  function assign(service: string, number?: string, loginId?: string, choice?: CallerId) {
-    onChange(
-      editSource(document, (source) => {
-        const human = source.participants[participantKey];
-        if (human?.type !== "human") return;
-        const web = service === "web";
-        const sipAccount = isAsteriskService(service);
-        const keepDestination = !isAsteriskService(connection.service) && connection.service !== "web";
-        const destination =
-          keepDestination && connection.number_from_variable
-            ? { number_from_variable: connection.number_from_variable }
-            : { number: keepDestination ? connection.number : "" };
-        human.connection = {
-          service,
-          mode: incoming || web ? "receive" : "dial",
-          admission: incoming ? "start_call" : "transfer",
-          ...(sipAccount
-            ? {
-                connection_type: "sip" as const,
-                ...(incoming
-                  ? {}
-                  : { number: isAsteriskService(connection.service) ? connection.number : "" }),
-              }
-            : web
-              ? {}
-              : incoming
-                ? { number }
-                : { ...destination, ...(choice && { caller_id: choice }) }),
-          ...(loginId ? { sip_credential_id: loginId } : {}),
-        };
-      }),
-    );
+  function assign(selection: ConnectionSelection) {
+    onChange(editSource(document, (source) => {
+      const human = source.participants[participantKey];
+      if (human?.type === "human") {
+        human.connection = selectedConnection(role, human.connection, selection);
+      }
+    }));
     setPhone(undefined);
   }
   const agents = Object.entries(document.source.participants).filter(([, value]) => value.type === "agent");
@@ -161,8 +157,8 @@ export function ConnectionPicker({
     <ConnectionPickerView
       label={label}
       readOnly={document.readOnly}
-      unavailable={isAsteriskService(selected)}
-      transferHint={incoming ? undefined : senders.length
+      unavailable={isAsteriskService(selected) || missingLogin}
+      transferHint={role !== "transfer" ? undefined : senders.length
         ? "Transfers from " + senders.join(", ")
         : "No agent transfers here yet. Add this agent as a destination in " + help + "."}
       open={open} setOpen={setOpen}
@@ -175,37 +171,36 @@ export function ConnectionPicker({
         disabled: "disabled" in option && option.disabled,
         select: () => {
           const service = services.find(item => item.key === option.service);
-          if (service) setPhone(service);
-          else assign(option.service, undefined, "account" in option ? option.account.id : undefined);
+          if (service && (!outgoing || service.provider === "telnyx")) {
+            setPhone(service);
+          } else {
+            assign({ service: option.service, loginId: "account" in option ? option.account.id : undefined });
+          }
         },
       }))}
-      dialog={phone && (
+      dialog={phone && !document.readOnly && (
         <PhoneConnectionDialog
           incoming={incoming}
-          staffCallerId={
-            incoming
-              ? undefined
-              : {
-                  current: editing ? callerId : undefined,
-                  incomingNumber: (service) => incomingNumberFor(service, document.source),
-                }
-          }
+          staffCallerId={role === "transfer" ? {
+            current: editing ? callerId : undefined,
+            incomingNumber: (service) => incomingNumberFor(service, document.source),
+          } : undefined}
           fixedService
           services={[phone]}
           loadNumbers={loadNumbers}
           currentService={editing ? connection.service : phone.key}
-          currentLogin={editing ? login?.id : undefined}
+          currentLogin={missingLogin && phone.provider === "telnyx" ? "" : editing ? login?.id : undefined}
           currentNumber={incoming && editing ? connection.number : undefined}
           onCancel={() => setPhone(undefined)}
-          onSelect={(service, number, choice, loginId) => assign(service, number, loginId, choice)}
+          onSelect={(service, number, callerId, loginId) => assign({ service, number, callerId, loginId })}
         />
       )}
     />
   );
-  if (incoming || isAsteriskService(selected))
-    return (
-      <ConnectionGroup path={path} issues={issues} picker={picker}>
-        {!incoming && (
+  return (
+    <ConnectionGroup path={path} issues={issues} picker={picker}>
+      {!incoming && (
+        role === "transfer" && isAsteriskService(selected) ? (
           <TextField
             label="Destination extension"
             path={[...path, "number"]}
@@ -216,19 +211,13 @@ export function ConnectionPicker({
             onChange={changeExtension}
             disabled={document.readOnly}
           />
-        )}
-      </ConnectionGroup>
-    );
-  return (
-    <ConnectionFields
-      transferPicker={picker}
-      document={document}
-      participantKey={participantKey}
-      services={services}
-      onChange={onChange}
-      loadNumbers={loadNumbers}
-      issues={issues}
-    />
+        ) : role === "transfer" && selected === "web" ? (
+          <p className="text-xs text-muted-foreground">This person joins over the web when a transfer invites them.</p>
+        ) : (
+          <ConnectionFields document={document} participantKey={participantKey} onChange={onChange} issues={issues} />
+        )
+      )}
+    </ConnectionGroup>
   );
 }
 
@@ -244,6 +233,8 @@ function ConnectionGroup({
   children: ReactNode;
 }) {
   const { ref, errors } = useIssueField(path, issues, false);
+  const callerIdPath = [...path, "caller_id"];
+  const { ref: callerIdRef, errors: callerIdErrors } = useIssueField(callerIdPath, issues, false);
   return (
     <div
       ref={ref}
@@ -251,8 +242,11 @@ function ConnectionGroup({
       data-field-path={JSON.stringify(path)}
       className="space-y-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      {picker}
-      {errors.map((issue, index) => (
+      <div ref={callerIdRef} tabIndex={-1} data-field-path={JSON.stringify(callerIdPath)}
+        className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {picker}
+      </div>
+      {[...errors, ...callerIdErrors].map((issue, index) => (
         <p key={index} className="text-xs text-destructive">
           {issue.reason}
         </p>
@@ -280,7 +274,12 @@ export function ConnectionPickerView({ open, setOpen, label, readOnly, unavailab
   }[];
   dialog?: ReactNode;
 }) {
+  const [search, setSearch] = useState("");
   const current = options.find(option => option.id === currentId);
+  function changeOpen(next: boolean) {
+    if (!next) setSearch("");
+    setOpen(next);
+  }
   function preview(option: (typeof options)[number]) {
     const Icon = option.icon;
     return (
@@ -298,7 +297,7 @@ export function ConnectionPickerView({ open, setOpen, label, readOnly, unavailab
     <div className="space-y-2">
       {transferHint && <p className="mb-4 text-sm text-muted-foreground">{transferHint}</p>}
       <p className="font-medium">{label}</p>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={changeOpen}>
         <PopoverTrigger asChild>
           <Button
             type="button"
@@ -331,7 +330,8 @@ export function ConnectionPickerView({ open, setOpen, label, readOnly, unavailab
           }}
         >
           <Command label="Connections" defaultValue={current?.id} loop>
-            <CommandInput aria-label="Search connections" placeholder="Search connections…" />
+            <CommandInput aria-label="Search connections" placeholder="Search connections…"
+              value={search} onValueChange={setSearch} />
             <CommandList className="max-h-[min(18rem,calc(var(--radix-popover-content-available-height)-3rem))] p-1">
               <CommandEmpty>No matching connections.</CommandEmpty>
               {options.map((option) => (
@@ -342,7 +342,7 @@ export function ConnectionPickerView({ open, setOpen, label, readOnly, unavailab
                   keywords={[option.provider, option.detail]}
                   className="justify-between py-2.5"
                   onSelect={() => {
-                    setOpen(false);
+                    changeOpen(false);
                     option.select();
                   }}
                 >
