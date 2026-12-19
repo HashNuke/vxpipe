@@ -46,6 +46,8 @@ export interface Message {
   agentMode?: "speaker" | "listener";
   /** Runtime-projected output purpose; omitted for participant input and legacy records. */
   outputPurpose?: "main_response" | "backchannel";
+  /** Offset into authorized mixed playback for an archived spoken turn. */
+  recordingOffsetMs?: number;
   spokenRange?: { start: number; end: number };
   metrics?: readonly Metric[];
 }

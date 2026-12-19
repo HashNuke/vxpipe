@@ -259,6 +259,9 @@ defmodule Vxpipe.Console.Router do
     get "/:call_id/recordings/:artifact_id", Vxpipe.Console.CallRecordingController, :show,
       metadata: %{console_product_api: true}
 
+    get "/:call_id/recording.wav", Vxpipe.Console.CallRecordingController, :playback,
+      metadata: %{console_product_api: true}
+
     get "/:call_id/recording.mka", Vxpipe.Console.CallRecordingController, :download,
       metadata: %{console_product_api: true}
   end

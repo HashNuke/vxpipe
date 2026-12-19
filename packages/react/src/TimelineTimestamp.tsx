@@ -24,10 +24,14 @@ export function timelineFormatters(timeZone?: string) {
 
 export const TimelineFormatters = createContext(timelineFormatters());
 
+export type RecordingTarget = { label: string; seek: () => void };
+
 export function TimelineTimestamp({
+  target,
   occurredAt,
   theme,
 }: {
+  target?: RecordingTarget;
   occurredAt: string;
   theme: "light" | "dark";
 }) {
@@ -55,16 +59,28 @@ export function TimelineTimestamp({
 
   return (
     <>
-      <time
-        ref={refs.setReference}
-        className="vx-timestamp"
-        dateTime={occurredAt}
-        tabIndex={0}
-        aria-label={`${visible}; show local and UTC time`}
-        {...getReferenceProps()}
-      >
-        {visible}
-      </time>
+      {target ? (
+        <button
+          type="button"
+          className="vx-timestamp vx-recording-jump"
+          ref={refs.setReference}
+          aria-label={`Seek recording to ${target.label}`}
+          {...getReferenceProps({ onClick: target.seek })}
+        >
+          <time dateTime={occurredAt}>{target.label}</time>
+        </button>
+      ) : (
+        <time
+          ref={refs.setReference}
+          className="vx-timestamp"
+          dateTime={occurredAt}
+          tabIndex={0}
+          aria-label={`${visible}; show local and UTC time`}
+          {...getReferenceProps()}
+        >
+          {visible}
+        </time>
+      )}
       {open && (
         <FloatingPortal>
           <div

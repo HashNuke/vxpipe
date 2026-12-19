@@ -54,7 +54,13 @@ another participant's private media.
 
 ## Download a recording
 
-Open the call in [Call details](../call-details.md). Beside the call ID, the header shows one of:
+Open [Call details](../call-details.md#recording-and-published-details) to play
+the recorded tracks together or download them separately in one file. The
+player keeps silent intervals between recorded segments. For example, when
+the first and last minutes of a three-minute call are recorded, the last
+minute starts at 2:00. The timeline spans the earliest recording start to
+the latest recording end, so it can be shorter than the call.
+
 
 | Label | Meaning |
 | --- | --- |
@@ -73,6 +79,6 @@ room-clock zero, with silence covering gaps and the time before a track starts.
 The [opening](opening-audio.md) is captured on the room track, never on the
 caller's track.
 
-Downloading requires a Console session with read access to the call. API keys
-cannot download recordings; see the
+Playback and download require a Console session with read access to the call.
+API keys cannot access recordings. See the
 [call artifact routes](../platform-api.md#browser-session-operations).

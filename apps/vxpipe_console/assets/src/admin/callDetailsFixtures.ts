@@ -51,6 +51,7 @@ function snapshot(
   content: "default" | "long" | "metrics" = "default",
   recording: CallRecordingStatus = { status: "not_requested" },
 ): CallDetailsSnapshot {
+  const recorded = recording.status === "recorded";
   const ended = selectedCall.state === "ended" || selectedCall.state === "failed";
   const durationMs =
     selectedCall.startedAt && selectedCall.endedAt
@@ -137,7 +138,7 @@ function snapshot(
         "participant_turn_started", "agent_turn_completed"].map((eventKind, index) => ({
         id: `technical-${index}`, revision: 1, sourceSequence: 20 + index,
         kind: "activity" as const, value: { id: `technical-${index}`, eventKind,
-          occurredAt: occurredAt(11 + index), text: eventKind.replaceAll("_", " "), kind: "call" as const },
+          occurredAt: occurredAt(recorded ? 2 + index : 11 + index), text: eventKind.replaceAll("_", " "), kind: "call" as const },
       })),
       {
         id: "activity-1",
@@ -160,8 +161,9 @@ function snapshot(
           id: "message-1",
           turnId: "turn-one",
           participantId: "caller",
-          text: "I'd like to reschedule my delivery.",
-          occurredAt: occurredAt(8),
+          text: recorded ? "I would like to reschedule my delivery." : "I'd like to reschedule my delivery.",
+          occurredAt: occurredAt(recorded ? 1 : 8),
+          ...(recorded ? { recordingOffsetMs: 1000 } : {}),
           state: "final",
         },
       },
@@ -172,7 +174,7 @@ function snapshot(
         kind: "tool-call",
         value: {
           id: "tool-1",
-          occurredAt: occurredAt(9),
+          occurredAt: occurredAt(recorded ? 4 : 9),
           name: "update_variables",
           status: "completed",
           request: { delivery_date: "2026-09-18" },
@@ -192,7 +194,8 @@ function snapshot(
             content === "long"
               ? "Tomorrow morning is available between 8:00 AM and 11:30 AM in the destination time zone. Before I confirm it, please verify that the receiving address, building access instructions, and contact telephone number are still correct for the courier."
               : "Tomorrow morning is available. Would you like me to confirm it?",
-          occurredAt: occurredAt(10),
+          occurredAt: occurredAt(recorded ? 5 : 10),
+          ...(recorded ? { recordingOffsetMs: 5000 } : {}),
           state: selectedCall.state === "running" ? "streaming" : "final",
           ...(selectedCall.state === "running"
             ? { spokenRange: { start: 0, end: 34 } }
@@ -371,7 +374,7 @@ export function callDetailsFixture(
   if (scenario === "ongoing") return readyState(calls[0], "unconfirmed");
   if (scenario === "ended") return readyState(calls[1], "complete");
   if (scenario === "recorded")
-    return readyState(calls[1], "complete", demoFlow, demoTenant, "default", {
+    return readyState({ ...calls[1], endedAt: "2026-09-16T08:00:12.000Z" }, "complete", demoFlow, demoTenant, "default", {
       status: "recorded",
     });
   if (scenario === "recording-unavailable")

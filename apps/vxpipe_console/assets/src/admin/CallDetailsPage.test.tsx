@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { createCallDetailsStore, type CallConsoleController } from "@vxpipe/core";
@@ -81,13 +81,9 @@ test("uses the existing header labels as return links without adding workspace t
   expect(screen.getByRole("link", { name: "Delivery rescheduling" })).toHaveAttribute("href", "/admin/tenants/tn_demo_01/calls?flow_id=delivery-rescheduling");
   expect(screen.queryByRole("navigation", { name: "Tenant workspace" })).not.toBeInTheDocument();
   expect(screen.getByText("call-1")).toBeVisible();
-  expect(screen.getByTestId("call-console")).toHaveTextContent(
-    "v3 · call-1",
-  );
-  expect(screen.getByTestId("console-header")).not.toHaveTextContent("call-1");
-  expect(screen.getByTestId("console-header-context")).toHaveTextContent(
-    "v3 · call-1",
-  );
+  expect(screen.getByTestId("console-header")).toHaveTextContent("v3");
+  expect(screen.getByTestId("console-header")).toHaveTextContent("call-1");
+  expect(screen.getByTestId("console-header-context")).not.toHaveTextContent("call-1");
   expect(
     screen.queryByRole("navigation", { name: "Primary navigation" }),
   ).not.toBeInTheDocument();
@@ -161,6 +157,9 @@ test("offers a recording download when the call was recorded", () => {
     />,
   );
 
+  expect(screen.getByLabelText("Call recording")).toHaveAttribute(
+    "src", "/api/tenants/tn_demo_01/calls/call-1/recording.wav",
+  );
   const link = screen.getByRole("link", { name: "Download recording" });
   expect(link).toHaveAttribute(
     "href",
@@ -218,4 +217,20 @@ test("the live archive status replaces the download when recording access change
   expect(screen.getByText("Recording unavailable")).toBeVisible();
   view.rerender(<CallDetailsPage state={state} />);
   expect(screen.getByRole("link", { name: "Download recording" })).toBeVisible();
+});
+
+test("the header shows only the ID suffix and copies the full ID without a revision", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const callId = "018f27a2-51d5-77c9-a44f-e5c648bf8495";
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  try {
+    render(<CallDetailsPage state={{ ...context, status: "loading", flowRevision: null, callId }} />);
+    expect(screen.getByText("…bf8495")).toBeVisible();
+    expect(screen.queryByText(callId)).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy call ID" })));
+    expect(writeText).toHaveBeenCalledWith(callId);
+    expect(screen.getByText("Copied")).toBeVisible();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -21,7 +21,7 @@ import { allHistoryFilters, conversationVisibility, defaultHistoryFilters, type 
 import { messageDecisionMetrics } from "./decisionsMetrics.js";
 import { revealGuardrail } from "./guardrailTimeline.js";
 import { variableUpdateLabel } from "./VariableUpdateCard.js";
-import { Conversation } from "./Conversation.js";
+import { Conversation, type RecordingTargetForMessage } from "./Conversation.js";
 import { ConversationFilterControls } from "./ConversationFilterControls.js";
 import {
   defaultConversationFilters,
@@ -127,6 +127,8 @@ export interface CallConsoleProps {
   header?: ReactNode;
   headerVisibility?: "always" | "desktop";
   headerContext?: ReactNode;
+  /** Return a seek action only for spoken messages with verified recording offsets. */
+  recordingTarget?: RecordingTargetForMessage;
   audioQuality?: CallAudioQuality;
   initialTab?: Tab;
   inspectConversation?: boolean;
@@ -272,6 +274,7 @@ export function CallConsoleView({
   header,
   headerVisibility = "always",
   headerContext,
+  recordingTarget,
   audioQuality,
   initialTab = "chat",
   inspectConversation: inspection = false,
@@ -420,6 +423,7 @@ export function CallConsoleView({
           {tab === "chat" && (
             <TimelineFormatters.Provider value={formatters}>
               <Conversation
+                recordingTarget={recordingTarget}
                 key={activityTarget?.visit}
                 focusItem={activityTarget?.callId === snapshot.callId ? activityTarget : undefined}
                 onShowTool={id => showActivity("tools", id)}

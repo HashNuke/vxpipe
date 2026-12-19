@@ -21,6 +21,7 @@ import type { ConversationFilters } from "./conversationFilters.js";
 import {
   TimelineFormatters,
   TimelineTimestamp,
+  type RecordingTarget,
 } from "./TimelineTimestamp.js";
 import { TurnMetricsTooltip } from "./TurnMetricsTooltip.js";
 import type { HistoryFilters } from "./historyFilters.js";
@@ -53,6 +54,7 @@ function MessageText({
 
 function MessageRow({
   focus = false,
+  target,
   children,
   privateLabel,
   blocked = false,
@@ -62,6 +64,7 @@ function MessageRow({
   onSelectParticipant,
 }: {
   focus?: boolean;
+  target?: RecordingTarget;
   children?: ReactNode;
   privateLabel?: string;
   blocked?: boolean;
@@ -140,7 +143,7 @@ function MessageRow({
                 <Icon name="metrics" />
               </button>
             ))}
-          <TimelineTimestamp occurredAt={message.occurredAt} theme={theme} />
+          <TimelineTimestamp target={blocked ? undefined : target} occurredAt={message.occurredAt} theme={theme} />
         </header>
         <p>
           <MessageText message={message} alignment={snapshot.alignment} />
@@ -370,7 +373,10 @@ function LogRow({
   );
 }
 
+export type RecordingTargetForMessage = (message: Message) => RecordingTarget | undefined;
+
 type ConversationProps = {
+  recordingTarget?: RecordingTargetForMessage;
   focusMessageId?: string;
   focusItem?: {kind: "tools" | "events"; id: string};
   onShowTool?: (id: string) => void;
@@ -388,6 +394,7 @@ export function Conversation({ filters, snapshot, historyFilters, ...props }: Co
 }
 
 export function ConversationView({
+  recordingTarget,
   focusMessageId,
   focusItem,
   onShowTool,
@@ -478,6 +485,7 @@ export function ConversationView({
                 key={`message-${item.id}`}
                 focus={item.id === focusMessageId}
                 message={item.value}
+                target={recordingTarget?.(item.value)}
                 snapshot={snapshot}
                 theme={theme}
                 onSelectParticipant={onSelectParticipant}

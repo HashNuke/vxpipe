@@ -63,9 +63,21 @@ Recordings and immutable call-detail publications are separate artifacts. They
 require configured object storage and relevant capture permissions. A readable
 inspection page does not imply a recording exists.
 
-Beside the call ID, a recorded call offers **Download recording**. Calls without
-a recording show **Not recorded**, and calls whose flow requested a recording the
-installation could not store show **Recording unavailable**. See
+The header shows the published revision beside the flow name. Select the
+shortened ID to copy the full call ID.
+
+When audio is available, select **Play recording** to hear the room sounds
+and speakers together. Drag the slider or select an underlined timestamp on
+a spoken line to jump to that turn. A paused player stays paused. Hover or
+focus the timestamp to see local and UTC times. Only turns with a matching
+speech event and recorded audio have a playback link. The position is based
+on the archived speech start and may differ slightly from the first audible word.
+
+Use **Playback speed** to listen at 0.75× through 2×. **Download recording**
+saves the original multitrack file. If playback fails, you can still download
+the file when available. Calls without a recording show **Not recorded**.
+Calls whose flow requested a recording the installation could not store
+show **Recording unavailable**. See
 [Recording](flows/recording.md) for the file format and how to turn recording on.
 
 ## Inspect keypad presses, transfers and variables

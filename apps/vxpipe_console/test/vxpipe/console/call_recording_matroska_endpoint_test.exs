@@ -126,6 +126,31 @@ defmodule Vxpipe.Console.CallRecordingMatroskaEndpointTest do
     }
   end
 
+  test "inline playback mixes the same authorized tracks and supports odd byte seeks", data do
+    path = "/api/tenants/#{data.tenant}/calls/#{data.call_id}/recording.wav"
+    assert json_response(https_get(path), 401)["error"]["code"] == "session_required"
+    denied = String.replace(path, data.tenant, data.other)
+
+    assert response(authenticate() |> recycle() |> https_get(denied), 404) ==
+             "Recording not found."
+
+    conn = authenticate() |> recycle() |> https_get(path)
+    assert get_resp_header(conn, "content-disposition") == ["inline"]
+    assert get_resp_header(conn, "content-type") == ["audio/wav"]
+    assert get_resp_header(conn, "cache-control") == ["private, no-store"]
+    assert <<"RIFF", _::binary-size(40), pcm::binary>> = response(conn, 200)
+    assert pcm == :binary.copy(<<96, 0>>, @payload_bytes)
+
+    part =
+      authenticate()
+      |> recycle()
+      |> Plug.Conn.put_req_header("range", "bytes=45-47")
+      |> https_get(path)
+
+    assert response(part, 206) == <<0, 96, 0>>
+    assert get_resp_header(part, "content-range") == ["bytes 45-47/96044"]
+  end
+
   test "requires an operator session" do
     assert json_response(https_get(api_route("exampletenant00001", "call-public-id")), 401)[
              "error"

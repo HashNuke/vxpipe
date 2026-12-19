@@ -809,6 +809,18 @@
   border-radius: 4px;
   cursor: help;
 }
+.vx-console button.vx-recording-jump {
+  background: transparent;
+  border: 0;
+  padding: 2px 0;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.vx-recording-jump:is(:hover, :focus-visible) time {
+  color: var(--vx-ink);
+  text-decoration: underline;
+}
 .vx-timestamp-tooltip {
   z-index: 80;
   max-width: min(420px, calc(100vw - 16px));

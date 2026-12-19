@@ -15,6 +15,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+export const Compact: Story = { args: { compact: true, value: "018f27a2-51d5-77c9-a44f-e5c648bf8495", label: "…bf8495", "aria-label": "Copy call ID" } };
 export const ApiKey: Story = { args: { value: "example-key", label: "Copy API key", "aria-label": "Copy API key" } };
 export const Json: Story = { args: { value: '{"name":"Receptionist"}', label: "Copy JSON", "aria-label": "Copy JSON" } };
 export const Disabled: Story = { args: { disabled: true } };

@@ -6,7 +6,7 @@ defmodule Vxpipe.Console.CallsRecordingBackend do
   alias Vxpipe.Artifacts.S3ObjectReader
   alias Vxpipe.Calls
 
-  alias Vxpipe.Console.{RecordingConfiguration, RecordingWave}
+  alias Vxpipe.Console.{RecordingConfiguration, RecordingTracks, RecordingWave}
   alias Vxpipe.Console.CallRecording.{ArtifactReader, Source, Summary}
 
   @impl true
@@ -50,7 +50,7 @@ defmodule Vxpipe.Console.CallsRecordingBackend do
           {:error, :no_recording_artifacts}
 
         artifacts when is_list(artifacts) ->
-          case normalize_artifacts(artifacts) do
+          case RecordingTracks.eligible(artifacts) do
             {:error, _reason} = error ->
               error
 
@@ -68,41 +68,6 @@ defmodule Vxpipe.Console.CallsRecordingBackend do
       end
     end
   end
-
-  defp normalize_artifacts(artifacts) when is_list(artifacts) do
-    with_objects = Enum.filter(artifacts, &is_map(&1.object_reference))
-
-    cond do
-      with_objects == [] and artifacts != [] ->
-        {:error, :recording_unavailable}
-
-      true ->
-        non_empty = Enum.filter(with_objects, &non_empty_track?/1)
-
-        if non_empty == [] do
-          {:ok, []}
-        else
-          individuals = Enum.reject(non_empty, &(&1.kind == :full_mix))
-
-          if individuals == [] do
-            {:ok, non_empty}
-          else
-            {:ok, individuals}
-          end
-        end
-    end
-  end
-
-  defp non_empty_track?(%{
-         started_offset_samples: started,
-         ended_offset_samples: ended,
-         sample_count: count
-       })
-       when is_integer(started) and started >= 0 and is_integer(ended) and ended > started and
-              is_integer(count) and count > 0,
-       do: true
-
-  defp non_empty_track?(_), do: false
 
   defp open_eligible(eligible, reader_binding) do
     case open_sources(eligible, reader_binding) do
