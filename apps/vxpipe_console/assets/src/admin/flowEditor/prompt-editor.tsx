@@ -624,7 +624,7 @@ export function PromptEditor({ liquidBriefing = false, value, mentions, readOnly
         ? "Tools"
         : unified.kind === "participant"
           ? "Transfer destinations"
-          : toolOptions.length > 0 ? "Participants and tools" : "Transfer destinations";
+          : toolOptions.length > 0 ? "Agents and tools" : "Transfer destinations";
 
   const chooseActive = () => {
     const row = activeRow(clampedIndex);
@@ -655,7 +655,7 @@ export function PromptEditor({ liquidBriefing = false, value, mentions, readOnly
       : unified.kind === "tool"
         ? "tools"
         : unified.kind === "mention"
-          ? "participants and tools"
+          ? "agents and tools"
           : "destinations";
 
   // Native beforeinput captures browser deletions that React's synthetic
@@ -800,7 +800,7 @@ export function PromptEditor({ liquidBriefing = false, value, mentions, readOnly
   const boundDescription = useMemo(() => {
     if (!boundAtCaret) return "";
     const kindLabel =
-      boundAtCaret.mention.kind === "participant" ? "Participant"
+      boundAtCaret.mention.kind === "participant" ? "Agent"
         : boundAtCaret.mention.kind === "tool" ? "Tool"
           : "Variable";
     return `${kindLabel} ${boundAtCaret.display}`;
@@ -1052,7 +1052,7 @@ export function PromptEditor({ liquidBriefing = false, value, mentions, readOnly
           <div id={listboxId} ref={listRef} className="fixed z-50 w-64 max-w-[calc(100vw-12px)] overflow-auto rounded-md border bg-popover text-popover-foreground shadow-md"
             role="listbox"
             aria-label={listboxLabel}>
-            <span id={`${listboxId}-kind-participant`} className="sr-only">Participant</span>
+            <span id={`${listboxId}-kind-participant`} className="sr-only">Agent</span>
             <span id={`${listboxId}-kind-tool`} className="sr-only">Tool</span>
             <span id={`${listboxId}-kind-variable`} className="sr-only">Variable</span>
             {suggestionCount === 0
@@ -1063,7 +1063,7 @@ export function PromptEditor({ liquidBriefing = false, value, mentions, readOnly
                   : unified.kind === "tool"
                     ? "No enabled tools match."
                     : unified.kind === "mention"
-                      ? "No participants or tools match."
+                      ? "No agents or tools match."
                       : "No transfer destinations match. Add destinations in the Transfers tab."}</p>
               : unified.kind === "variable"
                 ? groupedVariables.flatMap(([section, options]) => [

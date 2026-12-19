@@ -56,10 +56,10 @@ test("participant JSON dialog validates an inactive TTS override with a differen
   render(<ModelCatalogClientContext value={client}>
     <ParticipantSource document={document} onChange={onChange} participantKey="intake" catalog={{}} heading="Agent" focusRequest={undefined}>{"child"}</ParticipantSource>
   </ModelCatalogClientContext>);
-  fireEvent.click(screen.getByRole("button", { name: "Participant JSON" }));
-  const current = JSON.parse((screen.getByRole("textbox", { name: "Participant JSON" }) as HTMLTextAreaElement).value);
+  fireEvent.click(screen.getByRole("button", { name: "Agent JSON" }));
+  const current = JSON.parse((screen.getByRole("textbox", { name: "Agent JSON" }) as HTMLTextAreaElement).value);
   const next = { ...current, capabilities: { text_to_speech: { provider: "elevenlabs", model: "eleven_flash_v2_5" } } };
-  fireEvent.change(screen.getByRole("textbox", { name: "Participant JSON" }), { target: { value: JSON.stringify(next) } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Agent JSON" }), { target: { value: JSON.stringify(next) } });
   fireEvent.click(screen.getByRole("button", { name: "Apply JSON" }));
   // Re-apply the same inactive selection without a voice: still blocked at options.voice.
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/options\.voice|Choose a voice/i));

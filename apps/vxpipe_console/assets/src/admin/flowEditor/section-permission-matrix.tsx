@@ -36,9 +36,9 @@ export function SectionPermissionMatrixView({ issues, readOnly, agents, rows }: 
     cells: { key: string; name: string; access: "" | "read" | "write"; change: (value: string) => void }[];
   }[];
 }) {
-  if (!rows.length) return <p className="text-sm text-muted-foreground">Sections and variables are defined in Call settings → Variables. Once a section exists, its access can be configured here for this participant.</p>;
+  if (!rows.length) return <p className="text-sm text-muted-foreground">Sections and variables are defined in Call settings → Variables. Once a section exists, its access can be configured here for this agent.</p>;
   return <section className="space-y-3" aria-label="Section permissions"><h3 className="text-sm font-semibold">Section permissions</h3>
-    <p className="text-xs text-muted-foreground">Sections and variables are defined in Call settings → Variables. This tab controls which sections this participant can read or write.</p>
+    <p className="text-xs text-muted-foreground">Sections and variables are defined in Call settings → Variables. This tab controls which sections this agent can read or write.</p>
     <Table><TableHeader><TableRow><TableHead>Section</TableHead>{agents.map(({ key, label }) =>
       <TableHead key={key}>{label}</TableHead>)}</TableRow></TableHeader><TableBody>
       {rows.map(({ section, missing, cells }) => <TableRow key={section}>

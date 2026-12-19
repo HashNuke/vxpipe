@@ -92,10 +92,10 @@ export function FlowEditor({ snapshot, catalog, lookups, execute, backHref, serv
     try {
       allocated = addParticipantWithDefaults(state.document, kind);
     } catch {
-      reportFailure("Couldn't add a participant. Try again.");
+      reportFailure("Couldn't add an agent. Try again.");
       return;
     }
-    if (change(() => allocated.document, "Couldn't add a participant. Try again.")) {
+    if (change(() => allocated.document, "Couldn't add an agent. Try again.")) {
       selectNode(allocated.key); setInspectorRequest(++requestId.current);
     }
   }
@@ -151,8 +151,8 @@ export function FlowEditor({ snapshot, catalog, lookups, execute, backHref, serv
   const content = <JsonDraftContext value={{ drafts: jsonDrafts, setDrafts: setJsonDrafts, assigningQuestionIds: state.pending?.action === "save" && hasUnsavedQuestions(state.pending.source) }}><ActionFailureContext value={reportFailure}>
     <FlowEditorLayout latestRevision={latestRevision} document={document} selectedNodeId={selectedNodeId} issues={counts.nodes} onSelectNode={selectNode}
       onSelectEdge={selectEdge} onAddNode={add}
-      onConnect={(from, to) => { change((document) => setTransfer(document, from, to, true), "Couldn't connect these participants. Choose an agent and a transfer destination."); }}
-      inspector={inspector} inspectorTitle={selectedNodeId && selectedNodeId !== "$entry" && Object.hasOwn(document.source.participants, selectedNodeId) ? `Participant ${effectiveParticipantName(document.source, selectedNodeId)}` : "Call settings"} inspectorRequest={inspectorRequest}
+      onConnect={(from, to) => { change((document) => setTransfer(document, from, to, true), "Couldn't connect these agents. Choose an agent and a transfer destination."); }}
+      inspector={inspector} inspectorTitle={selectedNodeId && selectedNodeId !== "$entry" && Object.hasOwn(document.source.participants, selectedNodeId) ? `Agent settings for ${effectiveParticipantName(document.source, selectedNodeId)}` : "Call settings"} inspectorRequest={inspectorRequest}
       backHref={backHref} onBack={() => depart({ kind: "leave", href: backHref })} revision={state.saved?.revision} publishedRevision={state.saved?.publishedRevision ?? undefined} publication={state.saved?.publication}
       dirty={dirty} issueCount={issues.length} allIssues={issues} saving={state.pending?.action === "save"} publishing={state.pending?.action === "publish"} loading={reloading}
       saveDisabled={state.feedback.saveDisabled || hasJsonDrafts || invalidModel} jsonDraftCount={Object.keys(jsonDrafts).length} onShowJsonDraft={reviewJsonDraft}

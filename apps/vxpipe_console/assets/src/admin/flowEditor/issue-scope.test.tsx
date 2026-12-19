@@ -113,14 +113,14 @@ test("model errors stay off the participant name across inspector tabs", async (
   const problem = { ...issue, path: ["participants", "intake", "capabilities", "model_inference", "model"], reason: "The agent reply configuration could not be validated. Review the highlighted settings." };
   const props = { document: editorFixture, onChange: vi.fn(), participantKey: "intake", catalog: modelCatalogFixture, lookups: { telephonyServices: [], credentialNames: {}, mcpIntegrations: [] }, issues: [problem] };
   const view = render(<AgentInspector {...props} tab="prompt" />);
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveAttribute("aria-invalid", "false");
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveAttribute("aria-invalid", "false");
   expect(screen.queryByText(problem.reason)).not.toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Models" })).toHaveAttribute("aria-description", "1 issue");
   view.rerender(<AgentInspector {...props} tab="voice" />);
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveAttribute("aria-invalid", "false");
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveAttribute("aria-invalid", "false");
   expect(screen.getAllByText(problem.reason)).toHaveLength(1);
   view.rerender(<AgentInspector {...props} tab="prompt" issues={[{ ...problem, path: ["participants", "intake", "name"], reason: "Choose a unique name" }]} />);
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveAccessibleDescription("Choose a unique name");
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveAccessibleDescription("Choose a unique name");
 });
 
 test("Show on a stale mention opens and focuses the agent prompt with one inline message", async () => {

@@ -260,7 +260,7 @@ test("an unmatched multiword query keeps the empty list open until dismissed", (
   fireEvent.change(box, { target: { value: "note @nobody here xyz" } });
   box.setSelectionRange("note @nobody here xyz".length, "note @nobody here xyz".length);
   fireEvent.select(box);
-  expect(screen.getByRole("listbox")).toHaveTextContent("No participants or tools match");
+  expect(screen.getByRole("listbox")).toHaveTextContent("No agents or tools match");
 });
 
 test("Enter with zero suggestions does not swallow the newline", () => {

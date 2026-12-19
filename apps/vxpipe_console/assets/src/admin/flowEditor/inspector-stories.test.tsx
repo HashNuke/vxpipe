@@ -20,9 +20,9 @@ test("human destinations show the selected transfer caller ID in the picker", ()
 
 test.each(["agent", "human"])("removing a %s returns to call settings", async kind => {
   render(kind === "agent" ? <agents.component {...agents.args} /> : <human.component {...human.args} />);
-  fireEvent.click(screen.getByRole("button", { name: "Delete participant" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete agent" }));
   const dialog = within(screen.getByRole("dialog"));
-  fireEvent.click(dialog.getByRole("button", { name: "Delete participant" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Delete agent" }));
   expect(await screen.findByRole("heading", { name: "Call settings" })).toBeVisible();
   expect(screen.getByRole("combobox", { name: "Incoming connection" })).toBeEnabled();
 });

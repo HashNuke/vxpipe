@@ -21,7 +21,7 @@ export function CallConnectionPanel({ lookups, catalog, ...props }: InspectorPro
   const connection = lookups.renderConnection?.({ ...props, participantKey: key }) ??
       (lookups.asteriskAccounts && !document.source.outgoing_call ? <ConnectionPicker {...props} participantKey={key} services={lookups.telephonyServices} accounts={lookups.asteriskAccounts} loadNumbers={lookups.phoneNumbers} /> : <ConnectionFields {...props} participantKey={key} services={lookups.telephonyServices} loadNumbers={lookups.phoneNumbers} />);
   return <CallConnectionPanelView fields={{
-    name: <ParticipantNameField document={document} onChange={onChange} issues={issues} participantKey={key} />,
+    name: <ParticipantNameField label={source.outgoing_call ? "Callee name" : "Caller name"} document={document} onChange={onChange} issues={issues} participantKey={key} />,
     handler: <EntryHandlerField {...props} />,
     connection,
     ring: source.outgoing_call && {
@@ -47,7 +47,7 @@ export function CallConnectionPanelView({ fields }: { fields?: {
   opening: ReactNode;
   keypad: ReactNode;
 } }) {
-  if (!fields) return <p className="text-sm">The Entry participant is missing. Restore it in the flow JSON.</p>;
+  if (!fields) return <p className="text-sm">The call entry is missing. Restore it in the flow JSON.</p>;
   const { name, handler, connection, ring, opening, keypad } = fields;
   return <div className="space-y-5 text-sm">
     {name}

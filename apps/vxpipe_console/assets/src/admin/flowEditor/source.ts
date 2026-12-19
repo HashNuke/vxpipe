@@ -42,7 +42,7 @@ export function parsePortableJson(json: string, scope: "participant" | "flow"): 
 export function parseSource(json: string): SourceDocument {
   const source = parsePortableJson(json, "flow");
   if (!record(source) || !record(source.participants)) {
-    throw new Error("The flow must be an object with participants.");
+    throw new Error("The flow must be an object with a `participants` field.");
   }
   if (source.schema_version !== "20261128.01") {
     throw new Error("The flow schema version must be 20261128.01.");

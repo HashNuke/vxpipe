@@ -94,13 +94,13 @@ export async function claimSampleSession(admission: ManagedAdmission): Promise<R
   });
 
   if (!response.ok) {
-    throw new Error("The gateway could not start the participant session.");
+    throw new Error("The gateway could not start the call session.");
   }
 
   const payload: unknown = await response.json();
 
   if (!isManagedSessionResponse(payload) || payload.call.call_id !== admission.call_id) {
-    throw new Error("The gateway returned an invalid participant session.");
+    throw new Error("The gateway returned an invalid call session.");
   }
 
   return {

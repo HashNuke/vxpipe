@@ -67,7 +67,7 @@ function validateRecoveryDestination(fields: Fields, source: ObjectValue, partic
       target.type === "human" && record(target.connection) && target.connection.mode === "dial" &&
       target.connection.service !== "web" && target.connection.service === caller.connection.service &&
       typeof target.connection.number === "string" && target.connection.number !== caller.connection.number) return;
-  fields.issue(path, "must reference a permitted human transfer participant with a distinct fixed number on the inbound telephone service");
+  fields.issue(path, "must reference a permitted human agent with a distinct fixed number on the inbound telephone service");
 }
 
 function direction(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
@@ -85,7 +85,7 @@ function direction(fields: Fields, source: ObjectValue, participants: ObjectValu
   const entryPath = [block, callerField];
   const handlerPath = [block, "handled_by"];
   for (const [key, path] of [[entry, entryPath], [handler, handlerPath]] as const) {
-    if (fields.identifier(key, path) && !Object.hasOwn(participants, key)) fields.issue(path, "must reference a participant");
+    if (fields.identifier(key, path) && !Object.hasOwn(participants, key)) fields.issue(path, "must reference a caller, callee or agent");
   }
   if (entry === handler) fields.issue(handlerPath, "must differ from the caller or callee");
   const caller = typeof entry === "string" && Object.hasOwn(participants, entry) ? participants[entry] : undefined;
@@ -93,8 +93,8 @@ function direction(fields: Fields, source: ObjectValue, participants: ObjectValu
   if (typeof entry === "string" && record(caller)) {
     for (const field of ["capabilities", "while_present"]) if (Object.hasOwn(caller, field)) fields.issue(["participants", entry, field], "Entry uses the call defaults");
   }
-  if (record(caller) && caller.type !== "human") fields.issue(entryPath, "must reference a human participant");
-  if (outgoing && record(receiver) && receiver.type !== "agent") fields.issue(handlerPath, "must reference an agent participant");
+  if (record(caller) && caller.type !== "human") fields.issue(entryPath, "must reference a human caller or callee");
+  if (outgoing && record(receiver) && receiver.type !== "agent") fields.issue(handlerPath, "must reference an AI agent");
   if (record(caller) && record(caller.connection)) {
     const connection = caller.connection;
     const valid = outgoing

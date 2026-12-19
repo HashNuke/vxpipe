@@ -49,13 +49,13 @@ export function AgentTransfersPanelView({ issues, participantKey, destinations, 
               return <Button key={key} variant="ghost" className="h-auto w-full justify-start gap-3 px-2 py-2 text-left" aria-label={`Add ${name}`} onClick={() => { onTransfer(key, true); setOpen(false); setQuery(""); }}>
                 <Icon className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0 wrap-anywhere whitespace-normal font-medium">{name}</span>
               </Button>;
-            })}{!available.length && <p className="px-3 py-6 text-center text-sm text-muted-foreground">No destinations match. Add a participant or change the search.</p>}</div>
+            })}{!available.length && <p className="px-3 py-6 text-center text-sm text-muted-foreground">No destinations match. Add an agent or change the search.</p>}</div>
           </PopoverContent>
         </Popover>
       </div>
       {transfers.map(({ key, name, missing }, index) => {
         return <IssueAnchor key={`${key}:${index}`} className="rounded-md border border-border/70 bg-card p-3" path={[...path, "transfers", String(index)]} issues={issues}>
-          <div className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="wrap-anywhere text-sm font-semibold">{name}</p>{missing && <p className="mt-1 wrap-anywhere text-xs text-muted-foreground">Missing participant</p>}</div>
+          <div className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="wrap-anywhere text-sm font-semibold">{name}</p>{missing && <p className="mt-1 wrap-anywhere text-xs text-muted-foreground">Missing agent</p>}</div>
             <Button variant="ghost" size="icon-sm" disabled={readOnly} aria-label={`Remove transfer to ${name}`} onClick={() => onTransfer(key, false)}><Trash2 className="h-4 w-4" /></Button>
           </div>
         </IssueAnchor>;
@@ -64,7 +64,7 @@ export function AgentTransfersPanelView({ issues, participantKey, destinations, 
     </section>
     {issues?.some(({ path: [root, key, field] }) => root === "participants" && key === participantKey && field === "transfer_history") && (
       <IssueAnchor path={[...path, "transfer_history"]} issues={issues} className="text-sm text-muted-foreground">
-        {readOnly ? "Agent transfers always start with fresh history." : "Remove the obsolete transfer_history setting in the participant JSON editor."}
+        {readOnly ? "Agent transfers always start with fresh history." : "Remove the obsolete transfer_history setting in the Agent JSON editor."}
       </IssueAnchor>
     )}
   </div>;

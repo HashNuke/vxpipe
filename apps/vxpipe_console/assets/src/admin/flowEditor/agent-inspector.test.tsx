@@ -155,13 +155,13 @@ test("historical agent models remain visible with every model control disabled",
 });
 test("agent name edits keep the entry handler ref and deletion leaves a required handler choice", async () => {
   render(<Harness />);
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("intake");
-  fill("Participant name", "Reception"); fireEvent.blur(screen.getByRole("textbox", { name: "Participant name" }));
-  expect(screen.getByRole("textbox", { name: "Participant name" })).toHaveValue("Reception");
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveValue("intake");
+  fill("Agent name", "Reception"); fireEvent.blur(screen.getByRole("textbox", { name: "Agent name" }));
+  expect(screen.getByRole("textbox", { name: "Agent name" })).toHaveValue("Reception");
   expect(saved().participants.intake).toMatchObject({ name: "Reception" });
   expect(saved().incoming_call.handled_by).toBe("intake");
-  fireEvent.click(screen.getByRole("button", { name: "Delete participant" }));
-  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete participant" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete agent" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete agent" }));
   expect(saved().incoming_call.handled_by).toBe("");
   expect(saved().participants).not.toHaveProperty("intake");
 });
@@ -222,7 +222,7 @@ test("participant variables expose section access without schema editing control
   render(<Harness initialTab="variables" />);
   expect(screen.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Section", "Access"]);
   expect(screen.getByRole("combobox", { name: "appointment access for intake" })).toBeEnabled();
-  expect(screen.getByText("Sections and variables are defined in Call settings → Variables. This tab controls which sections this participant can read or write.")).toBeVisible();
+  expect(screen.getByText("Sections and variables are defined in Call settings → Variables. This tab controls which sections this agent can read or write.")).toBeVisible();
   expect(screen.queryAllByRole("button", { name: /^(Add|Edit|Remove) (section|variable)/i })).toHaveLength(0);
 });
 
@@ -231,7 +231,7 @@ test("empty participant variables point to Call Settings", () => {
   delete initial.source.call_variables;
   initial.source.participants.intake = { type: "agent", prompt: "Collect intake." };
   render(<Harness initial={initial} initialTab="variables" />);
-  expect(screen.getByText("Sections and variables are defined in Call settings → Variables. Once a section exists, its access can be configured here for this participant.")).toBeVisible();
+  expect(screen.getByText("Sections and variables are defined in Call settings → Variables. Once a section exists, its access can be configured here for this agent.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Add section" })).not.toBeInTheDocument();
 });
 
@@ -297,8 +297,8 @@ test("host tools keep their registered names without exposing a key field", () =
 });
 test("historical agent inspectors allow tab navigation and disable mutation controls", () => {
   render(<Harness initial={{ ...editorFixture, readOnly: true }} />);
-  for (const name of ["Participant name", "Prompt"]) expect(screen.getByRole("textbox", { name })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Delete participant" })).toBeDisabled();
+  for (const name of ["Agent name", "Prompt"]) expect(screen.getByRole("textbox", { name })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Delete agent" })).toBeDisabled();
   switchTab("Transfers"); expect(screen.getByRole("button", { name: "Add destination" })).toBeDisabled();
   switchTab("Tools"); expect(screen.getByRole("button", { name: "Add tool" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Edit availability" })).toBeDisabled();
@@ -351,7 +351,7 @@ test("a draft with malformed legacy history points the author to participant JSO
   const initial = structuredClone(editorFixture);
   Object.assign(initial.source.participants.intake!, { transfer_history: { mode: "last_n_spoken", turns: 0 } });
   render(<Harness initial={initial} initialTab="transfers" />);
-  expect(screen.getByText("Remove the obsolete transfer_history setting in the participant JSON editor.")).toBeVisible();
+  expect(screen.getByText("Remove the obsolete transfer_history setting in the Agent JSON editor.")).toBeVisible();
 });
 
 test("a read-only revision with malformed legacy history explains the fresh transfer behavior", () => {

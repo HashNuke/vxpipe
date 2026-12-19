@@ -60,7 +60,7 @@ function canWrite(agent: ObjectValue, section: string) {
 
 export function transferIssue(participants: ObjectValue, ownerKey: string, key: string, allowlist: readonly unknown[] | undefined) {
   const destination = Object.hasOwn(participants, key) ? participants[key] : undefined;
-  if (!record(destination) || key === "__entry__") return "Missing participant.";
+  if (!record(destination) || key === "__entry__") return "Missing agent.";
   if (ownerKey === "__entry__") return undefined;
   if (allowlist !== undefined) return allowlist.includes(key) ? undefined : "Destination removed from Transfers.";
   return key !== ownerKey && destination.type === "agent" ? undefined : "Destination must be an agent.";

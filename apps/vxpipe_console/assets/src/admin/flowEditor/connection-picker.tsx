@@ -164,7 +164,7 @@ export function ConnectionPicker({
       unavailable={isAsteriskService(selected)}
       transferHint={incoming ? undefined : senders.length
         ? "Transfers from " + senders.join(", ")
-        : "No agent transfers here yet. Add this participant as a destination in " + help + "."}
+        : "No agent transfers here yet. Add this agent as a destination in " + help + "."}
       open={open} setOpen={setOpen}
       currentId={current?.id}
       options={options.map(option => ({

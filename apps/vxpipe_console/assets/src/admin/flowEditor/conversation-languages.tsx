@@ -71,7 +71,7 @@ export function ConversationLanguagesView({ selected, issues, readOnly, onChoose
     setQuery("");
     if (!code) setOpen(false);
   }
-  return <IssueAnchor path={["conversation_languages"]} issues={issues} className="mb-5 space-y-2 border-b pb-5">
+  return <IssueAnchor path={["conversation_languages"]} issues={issues} className="mb-5 space-y-2">
     <div className="flex items-center gap-1">
       <Label htmlFor={id}>Conversation languages</Label>
       <TooltipProvider><Tooltip open={hintOpen} onOpenChange={setHintOpen}>

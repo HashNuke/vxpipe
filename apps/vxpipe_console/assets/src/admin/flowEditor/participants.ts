@@ -16,7 +16,7 @@ function requireAuthorKey(key: string) {
 export function addParticipant(document: SourceDocument, key: string, type: Participant["type"], name?: string): SourceDocument {
   return editSource(document, (source) => {
     requireAuthorKey(key);
-    if (Object.hasOwn(source.participants, key)) throw new Error("That participant key already exists.");
+    if (Object.hasOwn(source.participants, key)) throw new Error("That agent key already exists.");
     const participant: Participant = type === "agent"
       ? { type, prompt: "", tools: { hangup: { type: "platform", tool: "hangup" } }, transfers: [] }
       : { type, connection: { service: "web", mode: "receive", admission: "transfer" } };
@@ -53,7 +53,7 @@ export function renameParticipant(document: SourceDocument, previous: string, ne
     requireParticipant(source, previous);
     requireAuthorKey(next);
     if (previous === next) return;
-    if (Object.hasOwn(source.participants, next)) throw new Error("That participant key already exists.");
+    if (Object.hasOwn(source.participants, next)) throw new Error("That agent key already exists.");
     source.participants = renameKey(source.participants, previous, next);
     rewriteReferences(source, previous, next);
   });
@@ -62,7 +62,7 @@ export function renameParticipant(document: SourceDocument, previous: string, ne
 export function removeParticipant(document: SourceDocument, key: string): SourceDocument {
   return editSource(document, (source) => {
     requireParticipant(source, key);
-    if (entryParticipant(source) === key) throw new Error("The entry participant cannot be removed.");
+    if (entryParticipant(source) === key) throw new Error("The caller or callee cannot be removed.");
     delete source.participants[key];
     rewriteReferences(source, key, null);
   });

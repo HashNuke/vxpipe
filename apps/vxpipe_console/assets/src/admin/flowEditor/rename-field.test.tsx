@@ -59,7 +59,7 @@ test("ParticipantNameField suppresses whitespace-only edits but commits Escape-r
   if (initial.source.participants.intake?.type === "agent") initial.source.participants.intake.name = "Support";
   const onChange = vi.fn();
   const { unmount } = render(<ParticipantNameField document={initial} onChange={onChange} participantKey="intake" />);
-  const input = screen.getByRole("textbox", { name: "Participant name" });
+  const input = screen.getByRole("textbox", { name: "Agent name" });
   expect(input).toHaveValue("Support");
   fireEvent.change(input, { target: { value: "  Support  " } });
   fireEvent.blur(input);
@@ -68,7 +68,7 @@ test("ParticipantNameField suppresses whitespace-only edits but commits Escape-r
 
   const onRetype = vi.fn();
   render(<ParticipantNameField document={initial} onChange={onRetype} participantKey="intake" />);
-  const retry = screen.getByRole("textbox", { name: "Participant name" });
+  const retry = screen.getByRole("textbox", { name: "Agent name" });
   fireEvent.change(retry, { target: { value: "Junk" } });
   fireEvent.keyDown(retry, { key: "Escape" });
   fireEvent.change(retry, { target: { value: "Support desk" } });

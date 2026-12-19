@@ -3,15 +3,15 @@ import { guardrailsSchemaVersion, editSource } from "./editSource";
 import type { AgentParticipant, FlowSource, CapabilitySelection, FirstMessage, MediaPolicy, Participant, SourceDocument, ToolSelection, WaitSounds } from "./types";
 
 export function participant(source: FlowSource, key: string): Participant {
-  if (!Object.hasOwn(source.participants, key)) throw new Error("That participant no longer exists.");
+  if (!Object.hasOwn(source.participants, key)) throw new Error("That agent no longer exists.");
   const value = source.participants[key]!;
-  if (key === "__entry__" || value.type === "entry") throw new Error("Choose an agent or human participant.");
+  if (key === "__entry__" || value.type === "entry") throw new Error("Choose an AI or human agent.");
   return value;
 }
 
 export function agent(source: FlowSource, key: string): AgentParticipant {
   const value = participant(source, key);
-  if (value.type !== "agent") throw new Error("Choose an agent participant.");
+  if (value.type !== "agent") throw new Error("Choose an AI agent.");
   return value;
 }
 

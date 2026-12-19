@@ -8,8 +8,8 @@ afterEach(cleanup);
 test("entry participants retain the inspector without a delete action", () => {
   render(<ParticipantInspectorView kind="human" name="Caller" readOnly={false}
     renderSource={({ heading, actions }) => <>{heading}{actions}</>}>Settings</ParticipantInspectorView>);
-  expect(screen.getByText("Human destination")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Delete participant" })).toBeNull();
+  expect(screen.getByText("Human agent")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Delete agent" })).toBeNull();
 });
 
 test("human settings delegate the data tab and retain issue counts", () => {
