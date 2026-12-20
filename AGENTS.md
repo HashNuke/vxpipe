@@ -89,6 +89,21 @@ each checkout.
 - Review each new or materially changed milestone for missing contracts and dependency
   order. Record that design review separately from implementation progress.
 
+### Changelog
+
+- Record every new feature in the root `CHANGELOG.md` under `## Unreleased`
+  and `### Added`. Use `### Changed`, `### Fixed` or `### Removed` for other
+  user-facing changes. Create a heading only when it has an entry.
+- Describe what users can now do or what they need to change. When refining
+  an unreleased feature, update its existing bullet to describe the result.
+- When a commit is requested, stage the changelog with the implementation,
+  tests and docs. Review `git diff --cached -- CHANGELOG.md` and include the
+  entry in the same commit.
+- When preparing a release, rename `## Unreleased` to `## X.Y.Z - YYYY-MM-DD`
+  using the root `VERSION` file and the release date. Include the dated notes
+  with the version change before tagging. Start a new `## Unreleased` above
+  the latest release with the first user-facing change after the tag.
+
 ### Git and commit hygiene
 
 - Inspect `git status --short` and the relevant diffs before and after changes.
