@@ -215,7 +215,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
           session,
           continuation.command.content,
           continuation.correlation,
-          :infinity
+          :infinity,
+          continuation.lease.reply_mode
         )
       end)
 

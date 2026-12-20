@@ -131,7 +131,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.RequestQueue do
             with {:ok, state} <- IdlePause.retain(state, continuation),
                  do: start_completion(state)
 
-          continuation.lease.source_retired? ->
+          continuation.lease.source_retired? or continuation.lease.reply_mode == :retain ->
             with :ok <-
                    CompletionContinuation.retain(
                      continuation,

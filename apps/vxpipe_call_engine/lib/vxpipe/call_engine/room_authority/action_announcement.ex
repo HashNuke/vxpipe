@@ -6,6 +6,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ActionAnnouncement do
 
   alias Vxpipe.CallEngine.RoomAuthority.{
     CallerIdle,
+    DataPlayback,
     EndCall,
     EventPublisher,
     ParticipantTransfer,
@@ -32,7 +33,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ActionAnnouncement do
   @type t :: %__MODULE__{}
 
   def hangup(context, text, from, state) do
-    with true <- available?(state),
+    with true <- available?(state, context.connection_id),
          %{activation_id: activation_id} <- state.text_capability,
          registry =
            AgentActivationSupervisor.child_ref(
@@ -62,16 +63,23 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ActionAnnouncement do
 
   def transfer(request, from, state) do
     with :ok <- Authorizer.authorize(request, state),
-         true <- available?(state) do
+         true <- available?(state, request.connection_id) do
       start({:transfer, request, from}, request, request.announcement, state)
     else
       _stale_or_busy -> {:reply, {:error, :rejected}, state}
     end
   end
 
-  defp available?(state) do
-    state.action_announcement == nil and state.pending_participant_transfer == nil and
-      MapSet.size(state.held_participant_ids) == 0
+  defp available?(state, id) do
+    case Map.get(state.connections, id) do
+      %{attachment: token} ->
+        state.action_announcement == nil and state.pending_participant_transfer == nil and
+          MapSet.size(state.held_participant_ids) == 0 and
+          DataPlayback.action_allowed?(state.data_wait, state.data_playback, {id, token})
+
+      _ ->
+        false
+    end
   end
 
   defp start(action, context, text, state) do

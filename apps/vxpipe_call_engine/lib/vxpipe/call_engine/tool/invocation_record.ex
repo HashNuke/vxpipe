@@ -3,6 +3,7 @@ defmodule Vxpipe.CallEngine.Tool.InvocationRecord do
 
   alias Vxpipe.CallEngine.Tool.{
     CompletionLease,
+    DataRequest,
     InvocationBinding,
     InvocationCompletion,
     InvocationStatus,
@@ -144,6 +145,7 @@ defmodule Vxpipe.CallEngine.Tool.InvocationRecord do
       consumer_id: consumer_id,
       lease_id: lease_id,
       completion: record.completion,
+      reply_mode: reply_mode(record.submission.binding, record.completion.outcome),
       source_retired?: record.source_state != :active
     }
 
@@ -151,6 +153,13 @@ defmodule Vxpipe.CallEngine.Tool.InvocationRecord do
   end
 
   def lease(%__MODULE__{}, _consumer_id, _lease_id), do: :error
+
+  # Only a trusted platform reservation grants the one-shot wait announcement.
+  # A host tool returning the same JSON retains its normal continuation.
+  defp reply_mode(%InvocationBinding{handler: {:platform, DataRequest}}, {:ok, result}),
+    do: DataRequest.reply_mode(result)
+
+  defp reply_mode(_binding, _outcome), do: :standard
 
   @spec release(t(), reference()) :: {:ok, t()} | :error
   def release(
