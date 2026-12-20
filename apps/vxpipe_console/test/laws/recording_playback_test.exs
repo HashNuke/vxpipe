@@ -12,4 +12,19 @@ defmodule Vxpipe.Console.RecordingPlaybackTest do
     law(missing(), expects: not seekable?(true, false, false))
     law(denied(), expects: not seekable?(true, true, true))
   end
+
+  # The presenter resolves output identity, timestamps and connection history.
+  # These inputs describe a start before the first retained speaker sample.
+  def first_frame?(original, within_frame, same_output, spans_start, gap) do
+    original and within_frame and same_output and spans_start and not gap
+  end
+
+  laws "an early delivery can seek only to its own recorded first frame" do
+    law(greeting(), expects: first_frame?(true, true, true, true, false))
+    law(reconnected(), expects: not first_frame?(false, true, true, true, false))
+    law(too_early(), expects: not first_frame?(true, false, true, true, false))
+    law(other_output(), expects: not first_frame?(true, true, false, true, false))
+    law(ended_early(), expects: not first_frame?(true, true, true, false, false))
+    law(unrecorded(), expects: not first_frame?(true, true, true, true, true))
+  end
 end

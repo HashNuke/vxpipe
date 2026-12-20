@@ -5,8 +5,8 @@
 ### Added
 
 - Play recordings in [Call details](docs/en/usage/call-details.md#recording-and-published-details)
-  at speeds from 0.75× to 2×. Select a transcript timestamp to jump to that
-  part of the call.
+  at speeds from 0.75× to 2×. Select a spoken line’s timestamp to jump to
+  its audio, including an opening that starts on the first recorded frame.
 - Check a draft with `validate_flow` through
   [Platform MCP](docs/en/usage/platform-mcp.md#check-a-draft-before-saving)
   without saving the flow or placing a call.
