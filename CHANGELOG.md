@@ -1,0 +1,26 @@
+# Changelog
+
+## Unreleased
+
+### Added
+
+- Play recordings in [Call details](docs/en/usage/call-details.md#recording-and-published-details)
+  at speeds from 0.75× to 2×. Select a transcript timestamp to jump to that
+  part of the call.
+- Check a draft with `validate_flow` through
+  [Platform MCP](docs/en/usage/platform-mcp.md#check-a-draft-before-saving)
+  without saving the flow or placing a call.
+- Connect [custom MCP servers](docs/en/usage/integrations.md#connect-an-mcp)
+  with browser-based OAuth. Tenants can use a shared platform account or
+  connect their own.
+
+### Changed
+
+- The [flow editor](docs/en/usage/flows/telephony-and-models.md) now uses the
+  same searchable connection dropdown for callers, callees and transfer
+  destinations, whether or not Asterisk is configured.
+
+### Removed
+
+- The `POST /api/onboarding/demo-tenant/samples` endpoint for installing
+  sample flows has been removed. Existing flows require no changes.

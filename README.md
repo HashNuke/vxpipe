@@ -2,38 +2,41 @@
 
 # Opensource voice agents platform
 
+[![Apache License 2.0](https://img.shields.io/badge/License-Apache_2.0-376c94)](LICENSE)
+[![Changelog](https://img.shields.io/badge/Changelog-50535a?logo=keepachangelog&logoColor=white)](CHANGELOG.md)
+[![CI on main](https://github.com/HashNuke/vxpipe/actions/workflows/ci.yml/badge.svg?branch=main)][ci]
+<br>
+[![Elixir 1.20](https://img.shields.io/badge/Elixir-1.20-67458a?logo=elixir&logoColor=white)](.tool-versions)
+[![Phoenix 1.8](https://img.shields.io/badge/Phoenix-1.8-bf471b?logo=phoenixframework&logoColor=white)](apps/vxpipe_console/mix.exs)
+[![React 19](https://img.shields.io/badge/React-19-087a9a?logo=react&logoColor=61dafb)](apps/vxpipe_console/assets/package.json)
+[![MCP Client 2025-11-25](https://img.shields.io/badge/MCP_Client-2025--11--25-6552a5?logo=modelcontextprotocol&logoColor=white)][mcp-client]
+[![MCP Server 2025-11-25](https://img.shields.io/badge/MCP_Server-2025--11--25-6552a5?logo=modelcontextprotocol&logoColor=white)][mcp-server]
+
 **VxPipe** lets you self-host voice agents for phone and browser calls. Choose
 your models, connect your tools, and decide when a teammate should take over.
 
 [![Install on Railway](.github/assets/railway.svg)][railway]&ensp;[![Run with Docker](.github/assets/docker.svg)][docker]
 
-**Beta** · [Apache 2.0 license](LICENSE) · No per-minute platform fee. Hosting and provider costs are separate.
+No per-minute platform fee. Hosting and provider costs are separate.
 
-## Try the library front desk
+[Docs][docs] · [Flow editor demo][editor] · [Call details demo][call]
 
-> Hi! Do you have *Great Expectations*?
+## Features
 
-1. [Listen to the nine-second call][sample] as the agent checks the catalog.
-2. [Open call details][call], expand `search_catalog`, and select **Response** to see where “shelf C02” came from.
-3. [Try the flow editor][editor]. Select **Front desk** to change the greeting or inspect the **Guardrails** tab.
-
-No account or installation needed. Edits stay in your tab and reset on reload.
-
-## Build your first flow
-
-After [installation][docs], connect your providers in the Console. Create a
-[flow][flows] to choose who answers, which tools they can use, and who can
-take over. Publish it when you’re ready to take calls.
-
-- **[Phone and browser calls][connections]** — Take calls over WebRTC or SIP. Make and receive calls with Twilio or Telnyx.
-- **[15+ AI providers][models]** — Use speech-to-speech or combine transcription, language, and voice models.
-- **[MCP tools][tools]** — Let the agent keep talking while it looks up an order or checks a calendar.
-- **[Call variables][variables]** — Pass a book title between agents so the caller only has to say it once.
-- **[Data requests][requests]** — Ask your system to verify a membership before allowing a transfer.
-- **[Keypad menus][keypad]** — Let callers press 1 for renewals or 2 for a librarian.
-- **[Guardrails][guardrails]** — Stop an agent from promising a renewal it hasn’t confirmed.
-- **[Transfers][transfers]** — Switch agents or brief a teammate privately before they accept the call.
-- **[Call details][details]** — Review multitrack recordings alongside transcripts, tool results, and response times.
+- 🧠 [15+ AI providers][models]
+- 🎙️ [Native speech-to-speech][speech]
+- 📞 [Inbound and outbound phone calls][connections]
+- 🌐 [WebRTC][web], [SIP][sip] and [Asterisk][asterisk]
+- 🎛️ [Visual flow editor][flows]
+- 🔌 [MCP integrations][tools]
+- 🧩 [Call variables][variables] and [data requests][requests]
+- 🔢 [Keypad menus][keypad]
+- 🛡️ [Guardrails][guardrails]
+- 🤝 [AI and human handoffs][transfers]
+- 🔒 [Private briefings][briefings]
+- 🎧 [Multitrack call recording][recording]
+- 💬 [Transcripts and tool history][details]
+- 📊 [Latency and audio diagnostics][diagnostics]
 
 ## For developers
 
@@ -41,27 +44,39 @@ take over. Publish it when you’re ready to take calls.
 - Embed call details in your app with [`@vxpipe/react`](packages/react) and [`@vxpipe/core`](packages/core).
 - [Run VxPipe locally][development] or [explore the Elixir architecture][architecture].
 
----
+## License
 
-Copyright 2026 Akash Manohar John · [Third-party notices](NOTICE)
+Copyright 2026 Akash Manohar John
+
+VxPipe is licensed under the [Apache License, Version 2.0](LICENSE).
+See [NOTICE](NOTICE) for third-party notices.
 
 [home]: https://vxpipe-web.akash-98c.workers.dev/
+[ci]: https://github.com/HashNuke/vxpipe/actions/workflows/ci.yml
+[mcp-client]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/calling-tools/#select-mcp-tools
+[mcp-server]: https://vxpipe-web.akash-98c.workers.dev/en/docs/development/platform-mcp-clients/#protocol-negotiation
 [railway]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/install/railway/
 [docker]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/install/docker/
 [docs]: https://vxpipe-web.akash-98c.workers.dev/en/docs/
-[sample]: https://vxpipe-web.akash-98c.workers.dev/#demo
-[call]: https://vxpipe-web.akash-98c.workers.dev/en/demo/call-details/
 [editor]: https://vxpipe-web.akash-98c.workers.dev/en/demo/flow-editor/
-[flows]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/
-[connections]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/telephony-and-models/
+[call]: https://vxpipe-web.akash-98c.workers.dev/en/demo/call-details/
 [models]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/telephony-and-models/#models-and-speech
+[speech]: https://vxpipe-web.akash-98c.workers.dev/en/docs/#two-voice-pipelines
+[connections]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/telephony-and-models/
+[web]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/#direction-and-entry-participant
+[sip]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/sip/
+[asterisk]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/asterisk/
+[flows]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/
 [tools]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/calling-tools/
 [variables]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/variables/
 [requests]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/in-call-data-requests/
 [keypad]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/keypad-menus/
 [guardrails]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/guardrails/
 [transfers]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/transfers/
+[briefings]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/transfers/#private-briefings
+[recording]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/flows/recording/
 [details]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/call-details/
+[diagnostics]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/call-details/#passive-latency-diagnostics
 [api]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/platform-api/
 [mcp]: https://vxpipe-web.akash-98c.workers.dev/en/docs/usage/platform-mcp/
 [development]: https://vxpipe-web.akash-98c.workers.dev/en/docs/development/local-development/
