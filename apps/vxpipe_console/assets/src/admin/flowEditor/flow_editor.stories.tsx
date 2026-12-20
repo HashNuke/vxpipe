@@ -98,6 +98,9 @@ function actionStory(outcome: EditorResult, message: string, action: "Save as dr
     await expect(within(notification).getByText(message)).toBeVisible();
   } };
 }
+export const RecordingUnavailable = actionStory({
+  status: 201, revision: 3, validationWarnings: [{ code: "recording_unavailable", path: ["media_policy", "record_audio"] }],
+}, "Draft saved — recording requested but this installation cannot record new calls. The call will proceed without being recorded.");
 export const Default: Story = { play: async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body);
   await expect(body.getByRole("heading", { name: "New Patient Appointment Intake" })).toBeInTheDocument();

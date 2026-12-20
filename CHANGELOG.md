@@ -20,6 +20,12 @@
   same searchable connection dropdown for callers, callees and transfer
   destinations, whether or not Asterisk is configured.
 
+### Fixed
+
+- Asterisk and SIP calls now start with the configured recording service.
+  Saving or publishing a flow warns when new calls cannot be recorded,
+  even if older recordings are still available.
+
 ### Removed
 
 - The `POST /api/onboarding/demo-tenant/samples` endpoint for installing

@@ -542,9 +542,8 @@ defmodule Vxpipe.Calls.Flows do
     end
   end
 
-  # D4: a revision that requests recording on an installation without
-  # recording storage warns instead of failing. Warnings never block
-  # publication; the call proceeds unrecorded.
+  # A writer can be disabled while storage is still available for playback.
+  # Warnings never block publication.
   defp recording_warnings(flow, options) do
     if flow.media_policy.record_audio == true and not recording_available?(options) do
       [
@@ -552,7 +551,7 @@ defmodule Vxpipe.Calls.Flows do
           "code" => "recording_unavailable",
           "path" => ["media_policy", "record_audio"],
           "reason" =>
-            "Recording was requested but this installation has no recording storage. The call will proceed without being recorded."
+            "Recording was requested but this installation cannot record new calls. The call will proceed without being recorded."
         }
       ]
     else
@@ -561,11 +560,17 @@ defmodule Vxpipe.Calls.Flows do
   end
 
   defp recording_available?(options) do
-    case Keyword.fetch(options, :recording_available) do
-      {:ok, available?} -> available?
-      :error -> Application.get_env(:vxpipe_calls, :recording_available, true)
-    end
+    effective_recording?(
+      Keyword.get(options, :recording_available, :inherit),
+      Application.get_env(:vxpipe_calls, :recording_capture_available, :inherit),
+      Vxpipe.Calls.CallRecordingStatus.configured_available?()
+    )
   end
+
+  @doc false
+  def effective_recording?(:inherit, :inherit, storage?), do: storage?
+  def effective_recording?(:inherit, capture?, _storage?), do: capture?
+  def effective_recording?(override?, _capture?, _storage?), do: override?
 
   defp with_current_warnings(%FlowRevision{} = stored, options) do
     case Flow.new(stored.source,
