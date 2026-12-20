@@ -7,7 +7,8 @@
 - Let Vxpipe [retry a timed-out data request](docs/en/usage/flows/in-call-data-requests.md#choose-who-retries)
   after the agent explains the retry and the caller has a second to interrupt.
   The editor enables this for new data requests. Existing flows keep their
-  current behavior.
+  current behavior. A repeated delivery of the same notice cannot restart
+  a finished retry.
 - Play recordings in [Call details](docs/en/usage/call-details.md#recording-and-published-details)
   at speeds from 0.75× to 2×. Select a spoken line’s timestamp to jump to
   its audio, including an opening that starts on the first recorded frame.

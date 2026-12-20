@@ -84,7 +84,19 @@ defmodule Vxpipe.CallEngine.DataRequest.STSAdmissionTest do
     refute_received {:vxpipe_sts_turn_started, _, _, _, _}
   end
 
-  defp dispatch(cap, id, activation \\ "original") do
+  test "an acknowledgement replay cannot rearm a released retry notice" do
+    cap = start_capability("provider")
+    dispatch(cap, "retry", "original", %{retry_scheduled?: true})
+    assert_receive {:vxpipe_data_dispatch, ^cap, "retry", :started}
+    assert :sys.get_state(cap).data_retry_id == "retry"
+    send(cap, {:vxpipe_retry_done, self(), "retry"})
+    assert :sys.get_state(cap).data_retry_id == nil
+    dispatch(cap, "retry", "original", %{retry_scheduled?: true})
+    assert_receive {:vxpipe_data_dispatch, ^cap, "retry", :started}
+    assert :sys.get_state(cap).data_retry_id == nil
+  end
+
+  defp dispatch(cap, id, activation \\ "original", extras \\ %{}) do
     notice = %{
       event_id: id,
       activation_id: activation,
@@ -96,7 +108,8 @@ defmodule Vxpipe.CallEngine.DataRequest.STSAdmissionTest do
 
     send(
       cap,
-      {:vxpipe_data_dispatch, self(), %{notice: notice, input: TestNativeDataRequest.response()}}
+      {:vxpipe_data_dispatch, self(),
+       %{notice: Map.merge(notice, extras), input: TestNativeDataRequest.response()}}
     )
   end
 

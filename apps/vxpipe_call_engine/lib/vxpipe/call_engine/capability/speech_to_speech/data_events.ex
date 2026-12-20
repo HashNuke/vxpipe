@@ -1,6 +1,7 @@
 defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.DataEvents do
   @moduledoc "Admits an engine event once on the selected speech allocation."
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.{DataOutput, ResponseOrigins}
+  alias Vxpipe.CallEngine.DataRequest.Notice
 
   @doc false
   def gate(_, id, :begin), do: id
@@ -42,13 +43,18 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.DataEvents do
     # Track playout without engaging the input gate. The caller can still
     # interrupt a proposed retry before the next request is made.
     next =
-      if result == :started and notice.retry_scheduled?,
+      if track_retry?(previous, result, Notice.scheduled?(notice)),
         do: %{next | data_retry_id: notice.event_id},
         else: next
 
     send(state.owner, {:vxpipe_data_dispatch, self(), notice.event_id, result})
     {:noreply, next}
   end
+
+  # Replaying a lost acknowledgement must not rearm a finished notice.
+  @doc false
+  def track_retry?(nil, :started, true), do: true
+  def track_retry?(_, _, _), do: false
 
   @doc false
   def admission(false, _, _), do: :stale
