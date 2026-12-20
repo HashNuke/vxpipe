@@ -2,7 +2,18 @@ defmodule Vxpipe.CallEngine.DataRequest.NativeRoomLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.DataEvents
+  alias Vxpipe.CallEngine.DataRequest.Notice
   @moduletag :laws
+
+  laws "only a newly started explicit retry can acquire native playout" do
+    law(legacy_notice(), expects: not Notice.scheduled?(%{}))
+    law(regular_notice(), expects: not Notice.scheduled?(%{retry_scheduled?: false}))
+    law(retry_notice(), expects: Notice.scheduled?(%{retry_scheduled?: true}))
+    law(fresh(), expects: DataEvents.track_retry?(nil, :started, true))
+    law(released(), expects: not DataEvents.track_retry?(:started, :started, true))
+    law(unaccepted(), expects: not DataEvents.track_retry?(nil, :deferred, true))
+    law(ordinary_status(), expects: not DataEvents.track_retry?(nil, :started, false))
+  end
 
   laws "only confirmed provider acceptance can be reported as started" do
     law(uncertain(), expects: DataEvents.completion({:error, :session_failed}) == :lost)

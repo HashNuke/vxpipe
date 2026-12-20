@@ -29,6 +29,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
   }
 
   alias Vxpipe.CallEngine.Command.SendText
+  alias Vxpipe.CallEngine.DataRequest.Notice
   alias Vxpipe.CallEngine.Tool.ConversationAdmission
 
   @call_timeout 5_000
@@ -414,7 +415,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
                entry.command,
                entry.input,
                State.request_options(state),
-               notice.retry_scheduled?
+               Notice.scheduled?(notice)
              ) do
           {:ok, current} ->
             send(room, {:vxpipe_data_dispatch, self(), notice.event_id, :started})

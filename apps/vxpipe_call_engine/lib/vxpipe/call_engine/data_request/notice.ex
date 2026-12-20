@@ -15,6 +15,11 @@ defmodule Vxpipe.CallEngine.DataRequest.Notice do
   ]
   defstruct @enforce_keys ++ [retry_scheduled?: false]
 
+  # Earlier platform notices have no scheduling field. Only a positive
+  # decision from the writer can turn a status into a retry announcement.
+  def scheduled?(%{retry_scheduled?: true}), do: true
+  def scheduled?(_), do: false
+
   def new(attempt, event) do
     %__MODULE__{
       writer: self(),
