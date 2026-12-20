@@ -155,6 +155,82 @@ defmodule Vxpipe.Console.CallInspectionRecordingTest do
            ]
   end
 
+  test "a spoken greeting can start just before its first recorded frame" do
+    for rate <- [16_000, 48_000] do
+      assert greeting_offset(rate, 880, 4_102) == 340
+      assert greeting_offset(rate, 885, 4_102) == 340
+      assert greeting_offset(rate, 900, 4_102) == 340
+      assert greeting_offset(rate, 915, 4_102) == 355
+    end
+  end
+
+  test "the first frame cannot stand in for missing, unrelated or excluded speech" do
+    assert greeting_offset(16_000, 879, 4_102) == nil
+    assert greeting_offset(16_000, 885, 899) == nil
+    assert greeting_offset(16_000, 885, 900) == nil
+    assert greeting_offset(16_000, 885, 4_102, gap_start: 900) == nil
+    assert greeting_offset(16_000, 885, 4_102, output: "other") == nil
+    assert greeting_offset(16_000, 885, 4_102, speaker: "other") == nil
+    assert greeting_offset(16_000, 885, 4_102, reconnection: 1) == nil
+    assert greeting_offset(16_000, 885, 4_102, spoken: false) == nil
+    assert greeting_offset(16_000, 1_085, 4_102) == nil
+  end
+
+  defp greeting_offset(rate, start, finish, options \\ []) do
+    opened = room_opened(%{"requested" => true, "configured" => true})
+    speaker = "caller-runtime"
+
+    facts =
+      [
+        {:agent_output_generated, speaker, 847,
+         %{"text" => "Welcome", "will_be_spoken" => Keyword.get(options, :spoken, true)}},
+        {:agent_output_delivery_started, speaker, start, %{"output_id" => "output-2"}},
+        {:agent_output_delivered, Keyword.get(options, :speaker, speaker), finish,
+         %{"output_id" => Keyword.get(options, :output, "output-2")}}
+      ]
+      |> Enum.with_index(2)
+      |> Enum.map(fn {{kind, participant, ms, payload}, i} ->
+        %{
+          opened
+          | id: "output-#{i}",
+            sequence: i,
+            kind: kind,
+            participant_id: participant,
+            correlation_id: "greeting",
+            occurred_at: DateTime.add(opened.occurred_at, ms, :millisecond),
+            payload: payload
+        }
+      end)
+
+    room = %{
+      artifact("room", div(rate * 260, 1000), :complete)
+      | kind: :room_track,
+        participant_id: nil,
+        sample_rate: rate,
+        started_offset_samples: div(rate * 560, 1000),
+        ended_offset_samples: div(rate * 820, 1000)
+    }
+
+    agent = %{
+      artifact("agent", 3 * rate, :complete)
+      | sample_rate: rate,
+        reconnection: Keyword.get(options, :reconnection, 0),
+        started_offset_samples: div(rate * 900, 1000),
+        ended_offset_samples: 4 * rate,
+        gaps: [
+          %{
+            "offset_samples" => div(rate * Keyword.get(options, :gap_start, 1_000), 1_000),
+            "sample_count" => div(rate, 10)
+          }
+        ]
+    }
+
+    result = result_with([opened | facts], [room, agent], plan(true))
+    entries = CallInspectionPresenter.present(result)["timeline"]
+    [%{"value" => message}] = Enum.filter(entries, &(&1["kind"] == "message"))
+    message["recording_offset_ms"]
+  end
+
   defp result_with(facts, artifacts, resolved_plan) do
     history = CallHistory.new(facts, %VariableSnapshotHistory{snapshots: [], latest: nil})
 

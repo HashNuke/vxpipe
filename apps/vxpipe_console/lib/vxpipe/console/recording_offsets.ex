@@ -10,16 +10,16 @@ defmodule Vxpipe.Console.RecordingOffsets do
          {:ok, [_ | _] = tracks} <- RecordingTracks.eligible(result.artifacts) do
       zero = Enum.min_by(tracks, & &1.started_offset_samples).started_offset_samples
       by_speaker = Enum.group_by(tracks, & &1.participant_id)
-      starts = Enum.reduce(facts, %{}, &index_start/2)
+      times = Enum.reduce(facts, %{}, &index_time/2)
 
       for entry <- result.history.timeline,
           entry.kind in [:accepted_input, :agent_output_generated],
           is_binary(entry.participant_id),
-          at = speech_start(starts, entry),
+          at = speech_start(times, entry),
           at != nil,
           track <- Map.get(by_speaker, entry.participant_id, []),
           track.kind == :participant_track,
-          sample = div(DateTime.diff(at, opened, :microsecond) * track.sample_rate, 1_000_000),
+          sample = seek_sample(track, entry, times, opened, at),
           covered?(track, sample),
           into: %{} do
         {entry.id, div((sample - zero) * 1000, track.sample_rate)}
@@ -32,20 +32,27 @@ defmodule Vxpipe.Console.RecordingOffsets do
   def for_call(_, _), do: %{}
 
   # Synthesized sentences can share a turn. Native speech is archived by turn.
-  defp index_start(
+  defp index_time(
          %{kind: :agent_output_delivery_started, payload: %{"output_id" => id}} = fact,
          acc
        )
        when is_binary(id),
        do: Map.put_new(acc, {:output, fact.participant_id, id}, fact.occurred_at)
 
-  defp index_start(%{kind: :participant_turn_started, payload: %{"modality" => mode}} = fact, acc)
+  defp index_time(
+         %{kind: :agent_output_delivered, payload: %{"output_id" => id}} = fact,
+         acc
+       )
+       when is_binary(id),
+       do: Map.put_new(acc, {:delivered, fact.participant_id, id}, fact.occurred_at)
+
+  defp index_time(%{kind: :participant_turn_started, payload: %{"modality" => mode}} = fact, acc)
        when mode in [:audio, "audio"], do: put_start(acc, :accepted_input, fact)
 
-  defp index_start(%{kind: :agent_output_delivery_started} = fact, acc),
+  defp index_time(%{kind: :agent_output_delivery_started} = fact, acc),
     do: put_start(acc, :agent_output_generated, fact)
 
-  defp index_start(_, acc), do: acc
+  defp index_time(_, acc), do: acc
 
   defp put_start(acc, kind, %{correlation_id: id} = fact) when is_binary(id) do
     Map.put_new(acc, {kind, fact.participant_id, id}, fact.occurred_at)
@@ -66,6 +73,27 @@ defmodule Vxpipe.Console.RecordingOffsets do
       do: Map.get(starts, {:output, entry.participant_id, entry.id}, by_turn),
       else: by_turn
   end
+
+  # A delivery event can precede the first 20 ms room frame. Only the same
+  # output spanning that frame can anchor a seek at the start of the track.
+  defp seek_sample(track, entry, times, opened, at) do
+    sample = room_sample(at, opened, track.sample_rate)
+    first = track.started_offset_samples
+
+    with :agent_output_generated <- entry.kind,
+         0 <- track.reconnection,
+         true <- sample >= 0 and (first - sample) in 1..div(track.sample_rate, 50),
+         ^at <- Map.get(times, {:output, entry.participant_id, entry.id}),
+         %DateTime{} = finish <- Map.get(times, {:delivered, entry.participant_id, entry.id}),
+         true <- room_sample(finish, opened, track.sample_rate) > first do
+      first
+    else
+      _ -> sample
+    end
+  end
+
+  defp room_sample(time, opened, rate),
+    do: div(DateTime.diff(time, opened, :microsecond) * rate, 1_000_000)
 
   defp covered?(track, sample) do
     sample >= track.started_offset_samples and sample < track.ended_offset_samples and
