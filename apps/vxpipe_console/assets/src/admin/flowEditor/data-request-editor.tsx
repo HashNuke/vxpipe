@@ -1,5 +1,5 @@
 import { effectiveParticipantName } from "./participant-names";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useKeepInspectorMounted } from "./inspector-viewport";
 import type { InspectorProps } from "./inspectorTypes";
 import { validWebhookUrl, type WebhookClient } from "./webhook-client";
@@ -14,7 +14,7 @@ import { agent } from "./edits";
 import { setTool, fieldLabel } from "./tool-edits";
 import { booleanPaths } from "./keypad-actions";
 const names = (value: unknown) => Array.isArray(value) ? value.filter((name): name is string => typeof name === "string") : [];
-const defaults = { url: "", field: "", timeout: "120", retries: "1", transfers: [] as string[] };
+const defaults = { url: "", field: "", timeout: "120", retries: "1", automatic: true, transfers: [] as string[] };
 type Settings = typeof defaults;
 const hint = "text-xs leading-5 text-muted-foreground";
 
@@ -27,7 +27,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
   const saved = existing?.settings;
   const [draft, setDraft] = useState<Settings>(() => saved ? {
     url: saved.url, field: fieldLabel(saved), timeout: String(saved.timeout_seconds ?? 120), retries: String(saved.retry_limit ?? 1),
-    transfers: names(saved.protected_transfers),
+    automatic: saved.retry_mode === "automatic", transfers: names(saved.protected_transfers),
   } : defaults);
   const registration = useWebhookRegistration(webhooks, draft.url);
   const known = webhooks?.has(draft.url);
@@ -59,6 +59,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     onChange(setTool(document, participantKey, existing ? "data_request" : undefined, "data_request", {
       type: "platform", tool: "data_request", conversation_mode: "non_blocking",
       settings: { url: draft.url, success_field: selected, timeout_seconds: Number(draft.timeout), retry_limit: Number(draft.retries),
+        ...(draft.automatic && { retry_mode: "automatic" as const }),
         protected_transfers: draft.transfers,
         // Keep protections from older flows when editing unrelated settings.
         ...(saved?.evidence_sections?.length && { evidence_sections: saved.evidence_sections }),
@@ -81,13 +82,14 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
     onField={field => setDraft({ ...draft, field })}
     onTimeout={timeout => setDraft({ ...draft, timeout })}
     onRetries={retries => setDraft({ ...draft, retries })}
+    onAutomatic={automatic => setDraft({ ...draft, automatic })}
     onTransfer={(value, checked) => setDraft({ ...draft,
       transfers: checked ? [...draft.transfers, value] : draft.transfers.filter(item => item !== value),
     })} />;
 }
 
 export function DataRequestEditorView({ draft, stale, validUrl, onClose, submit, saved, busy, error, webhooks,
-  valid, writable, fields, readable, choices, onUrl, onField, onTimeout, onRetries, onTransfer }: {
+  valid, writable, fields, readable, choices, onUrl, onField, onTimeout, onRetries, onAutomatic, onTransfer }: {
   draft: Settings;
   stale: boolean;
   validUrl: boolean;
@@ -106,9 +108,12 @@ export function DataRequestEditorView({ draft, stale, validUrl, onClose, submit,
   onField: (field: string) => void;
   onTimeout: (timeout: string) => void;
   onRetries: (retries: string) => void;
+  onAutomatic: (automatic: boolean) => void;
   onTransfer: (value: string, checked: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const retryHint = useId();
+  const canRetry = Number(draft.retries) > 0;
   return <Dialog open onOpenChange={visible => { if (!visible && !busy) onClose(); }}>
     <DialogContent className="block overflow-hidden p-0" showCloseButton={!busy}>
     <form className="flex max-h-[90dvh] min-w-0 flex-col" onSubmit={event => {
@@ -165,7 +170,18 @@ export function DataRequestEditorView({ draft, stale, validUrl, onClose, submit,
           <Input className="mt-1.5 font-normal" required type="number" min={0} value={draft.retries} onChange={event => onRetries(event.target.value)} />
         </label>
       </div>
-      <p className={hint}>Set the retry limit to 0 to disable retries.</p>
+      <div className="space-y-1">
+        <label className="flex items-center gap-2 font-medium has-disabled:text-muted-foreground">
+          <input type="checkbox" checked={canRetry && draft.automatic} disabled={!canRetry}
+            aria-describedby={retryHint} onChange={event => onAutomatic(event.target.checked)} />
+          Retry automatically after a timeout
+        </label>
+        <p id={retryHint} className={hint}>{!canRetry
+          ? "No retries. Increase the retry limit to allow another attempt."
+          : draft.automatic
+            ? "The agent tells the caller before each retry. If the caller speaks during the notice or in the next second, the retry is canceled."
+            : "The agent decides whether to try again, up to the retry limit."}</p>
+      </div>
     </div>
     {choices.length > 0 && <fieldset className="space-y-1">
       <legend className="font-medium">Require success before transfer</legend>

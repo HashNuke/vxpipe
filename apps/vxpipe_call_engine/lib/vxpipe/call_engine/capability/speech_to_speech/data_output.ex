@@ -19,16 +19,22 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.DataOutput do
     check(state, probe, false, 50)
   end
 
+  def settled(%{data_retry_id: id} = state, output, played) when is_binary(id) do
+    check(state, {{:retry, id}, output.provider_turn, output.owner_sequence, played}, false, 50)
+  end
+
   def settled(_, _, _), do: :ok
 
   # Once a later burst is admitted its completion owns the next check.
   # The room additionally matches the request, capability and turn sequence.
   def check(
-        %{data_wait_id: id, active_output: nil, data_output_sequence: sequence} = state,
+        %{active_output: nil, data_output_sequence: sequence} = state,
         {id, turn, sequence, played} = probe,
         quiet?,
         delay
-      ) do
+      )
+      when state.data_wait_id == id or
+             (is_nil(state.data_wait_id) and id == {:retry, state.data_retry_id}) do
     status = if state.pending_turns == [], do: boundary(state), else: :busy
 
     case assessment(status, quiet?) do

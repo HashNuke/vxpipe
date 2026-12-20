@@ -58,6 +58,7 @@ export const Configure: Story = {
     await userEvent.click(await body.findByRole("button", { name: "Add tool" }));
     await userEvent.click(await body.findByRole("button", { name: "data_request" }));
     await expect(await body.findByRole("textbox", { name: /Webhook URL/ })).toBeRequired();
+    await expect(body.getByRole("checkbox", { name: "Retry automatically after a timeout" })).toBeChecked();
     await expect(body.getByRole("button", { name: "Save tool" })).toBeDisabled();
   },
 };
@@ -76,6 +77,30 @@ export const Edit: Story = {
     const body = await toolsPanel(canvasElement);
     await userEvent.click(await body.findByRole("button", { name: "Edit data_request" }));
     await expect(await body.findByLabelText(/Webhook URL/)).toHaveValue(destinations[0]!.url);
+    await expect(body.getByRole("checkbox", { name: "Retry automatically after a timeout" })).not.toBeChecked();
+  },
+};
+export const AutomaticRetry: Story = {
+  args: Enabled.args,
+  play: async context => {
+    await Edit.play!(context);
+    const body = within(context.canvasElement.ownerDocument.body);
+    const option = body.getByRole("checkbox", { name: "Retry automatically after a timeout" });
+    await userEvent.click(option);
+    await expect(option).toBeChecked();
+    await expect(option).toHaveAccessibleDescription(/agent tells the caller/);
+  },
+};
+export const NoRetries: Story = {
+  play: async context => {
+    await Configure.play!(context);
+    const body = within(context.canvasElement.ownerDocument.body);
+    const limit = body.getByRole("spinbutton", { name: "Retry limit" });
+    await userEvent.clear(limit);
+    await userEvent.type(limit, "0");
+    const option = body.getByRole("checkbox", { name: "Retry automatically after a timeout" });
+    await expect(option).toBeDisabled();
+    await expect(option).not.toBeChecked();
   },
 };
 export const Search: Story = {

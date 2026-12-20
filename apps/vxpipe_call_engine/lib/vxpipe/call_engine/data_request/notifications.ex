@@ -10,6 +10,20 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
     put_in(ledger.pending[event.event_id], {key, Map.put(event, :queue_token, make_ref())})
   end
 
+  def deliver(state, %Notice{retry_scheduled?: true} = notice, action, room)
+      when state.requests.room == room and action in [:cancel_retry, :stop_retry] do
+    with {:ok, owner} <- Map.fetch(state.requests.owners, notice.participant_id),
+         true <- owner.activation_id == notice.activation_id,
+         true <- state.requests.connection == notice.connection,
+         {:ok, life} <- end_retry(state.requests, notice, owner.lifecycle, action) do
+      next = put_in(state.requests.owners[notice.participant_id].lifecycle, life)
+      next = update_in(next.requests.accepted, &Map.delete(&1, notice.event_id))
+      {:ok, stop_retry(next, notice, action)}
+    else
+      _ -> {{:error, :stale}, state}
+    end
+  end
+
   def deliver(state, %Notice{event_id: id} = notice, {:accept, token}, room)
       when state.requests.room == room and is_reference(token) do
     case Map.fetch(state.requests.accepted, id) do
@@ -55,6 +69,60 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
 
   def deliver(state, %Notice{} = notice, action, room), do: pending(state, notice, action, room)
 
+  defp end_retry(
+         _,
+         %{event_id: event, request_id: id},
+         %{scheduled: event, id: id} = life,
+         action
+       )
+       when not is_nil(event) do
+    {:ok, %{life | scheduled: nil, wait: if(action == :stop_retry, do: :timeout)}}
+  end
+
+  # A caller interruption can reach the room before the writer's admission
+  # reply. Its worker never receives the request. Retain the reserved ID as
+  # a tombstone, and restore the old expired window and its attempt count.
+  defp end_retry(
+         ledger,
+         %{event_id: event, request_id: id, participant_id: participant},
+         %{issued_by: event, wait: :waiting, pending: true} = life,
+         :cancel_retry
+       )
+       when not is_nil(event) do
+    with {:ok, %{participant_id: ^participant} = old} <- Map.fetch(ledger.attempts, id) do
+      {:ok,
+       %{
+         life
+         | id: id,
+           deadline: old.deadline,
+           wait: nil,
+           pending: false,
+           issued_by: nil,
+           attempts: life.attempts - 1
+       }}
+    end
+  end
+
+  defp end_retry(_, _, _, _), do: :stale
+
+  defp stop_retry(state, _, :cancel_retry), do: state
+
+  # Speech failed or the worker could not start. Return control once, with
+  # the normal tools and no authority to retry the expired attempt.
+  defp stop_retry(state, notice, :stop_retry),
+    do: fallback(state, notice.request_id, notice.activation_id)
+
+  def fallback(state, request_id, activation_id) do
+    event = %{
+      request_id: request_id,
+      event_id: Vxpipe.CallEngine.Id.generate(:event),
+      recipient_activation_id: activation_id,
+      status: :timeout
+    }
+
+    update_in(state.requests, &enqueue(&1, nil, event))
+  end
+
   # A revocation racing dispatch replaces the unstarted status. When
   # dispatch actually won, drop only that replacement, never a later change
   # to an established Boolean decision.
@@ -86,6 +154,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
 
     ledger.connection == notice.connection and life.id == notice.request_id and
       owner.activation_id == notice.activation_id and
+      (not notice.retry_scheduled? or life.scheduled == notice.event_id) and
       (notice.status != :response or is_boolean(life.success)) and
       (notice.status not in [:delivery_failed, :timeout] or life.wait == notice.status)
   end
@@ -137,17 +206,18 @@ defmodule Vxpipe.CallEngine.DataRequest.Notifications do
     life = Map.fetch!(state.requests.owners, attempt.participant_id).lifecycle
     remaining = max(0, life.limit - life.attempts)
 
-    Input.platform(
-      :data_request_status,
-      %{
-        "event_id" => event.event_id,
-        "request_id" => attempt.id,
-        "outcome" => Atom.to_string(status),
-        "retries_remaining" => remaining,
-        "retry_eligible" => status == :timeout and remaining > 0
-      },
-      :listener
-    )
+    data = %{
+      "event_id" => event.event_id,
+      "request_id" => attempt.id,
+      "outcome" => Atom.to_string(status),
+      "retries_remaining" => remaining,
+      "retry_eligible" => life.retry_mode == :agent and status == :timeout and remaining > 0
+    }
+
+    data =
+      if life.scheduled == event.event_id, do: Map.put(data, "retry_scheduled", true), else: data
+
+    Input.platform(:data_request_status, data, :listener)
   end
 
   defp input(state, attempt, event) do

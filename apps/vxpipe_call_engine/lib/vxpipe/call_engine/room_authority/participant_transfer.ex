@@ -164,6 +164,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
               held_participant_ids: held
           })
 
+        state = Vxpipe.CallEngine.RoomAuthority.DataRetry.cancel(state)
         state = DataInput.foreground(state, nil)
         Progress.publish(pending, :preparing, [], state)
         {:noreply, state}

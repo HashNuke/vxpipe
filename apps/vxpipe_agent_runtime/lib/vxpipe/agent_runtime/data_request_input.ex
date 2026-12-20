@@ -33,6 +33,19 @@ defmodule Vxpipe.AgentRuntime.DataRequestInput do
       eligibility?(outcome == "timeout", remaining > 0, retry)
   end
 
+  # A scheduled attempt and permission to invoke the tool are mutually exclusive.
+  defp payload?(
+         :data_request_status,
+         %{
+           "outcome" => "timeout",
+           "retries_remaining" => remaining,
+           "retry_eligible" => false,
+           "retry_scheduled" => true
+         } = data
+       )
+       when map_size(data) == 6 and is_integer(remaining) and remaining > 0,
+       do: true
+
   defp payload?(_, _), do: false
 
   @doc false

@@ -51,6 +51,15 @@ defmodule Vxpipe.Gateway.MCP.FlowSchema do
       },
       "agent" => %{
         fields: Flow.Participant.source_fields(:agent),
+        data_request: %{
+          settings: %{
+            timeout_seconds: %{min: 1, default: 120},
+            retry_limit: %{min: 0, default: 1},
+            retry_mode: %{values: ~w(agent automatic), default: "agent"}
+          },
+          guidance:
+            "The limit counts extra attempts. Automatic mode waits for the agent to announce each timeout and a quiet second before retrying. Caller interruption cancels the retry."
+        },
         first_message: %{mode: ~w(wait_for_input agent_speaks_first fixed_text)},
         prompt: %{max_bytes: 32768, mention_offsets: "UTF-8 bytes, exclusive end"},
         inheritance:

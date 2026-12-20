@@ -79,7 +79,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
 
       invocation = {ledger.connection, ctx.activation_id, ctx.tool_call_id}
 
-      case Lifecycle.admit(owner.lifecycle, invocation, now) do
+      case Lifecycle.admit(owner.lifecycle, invocation, now, Map.get(ctx, :retry_event)) do
         {:dispatch, _, _} when ctx.delivery == :overloaded ->
           {{:error, :overloaded}, state}
 

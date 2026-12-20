@@ -35,6 +35,7 @@ export type DataRequestSettings = {
   url: string;
   timeout_seconds: number;
   retry_limit: number;
+  retry_mode?: "automatic" | "agent";
   success_field: { section: string; variable: string };
   export_approved?: boolean;
   evidence_sections?: string[];

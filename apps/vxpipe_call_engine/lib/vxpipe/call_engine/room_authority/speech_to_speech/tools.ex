@@ -15,7 +15,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
 
   alias Vxpipe.CallEngine.Id
   alias Vxpipe.CallEngine.SpeechToSpeechRuntime
-  alias Vxpipe.CallEngine.RoomAuthority.{EventPublisher, State}
+  alias Vxpipe.CallEngine.RoomAuthority.{DataRetry, EventPublisher, State}
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Evidence
   alias Vxpipe.CallEngine.Tool.Context, as: ToolContext
 
@@ -52,7 +52,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
     end)
   end
 
-  @spec handle_tool_call(State.t(), pid(), String.t(), reference(), turn_ref(), String.t(), map()) ::
+  @spec handle_tool_call(
+          State.t(),
+          pid(),
+          String.t(),
+          reference(),
+          turn_ref(),
+          String.t(),
+          map(),
+          String.t() | nil
+        ) ::
           State.t()
   def handle_tool_call(
         %State{} = state,
@@ -61,7 +70,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
         call_ref,
         provider_turn,
         name,
-        arguments
+        arguments,
+        retry_notice \\ nil
       )
       when is_pid(capability) and is_binary(agent_id) and is_reference(call_ref) and
              (is_binary(provider_turn) or is_reference(provider_turn)) and is_binary(name) and
@@ -74,7 +84,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
           tool_call_id = native_tool_id(state.speech_to_speech_capability.activation_id, call_ref)
           check_new_id!(capability, tool_call_id)
 
-          with {:ok, binding} <- admit_binding(state, agent_id, name, arguments),
+          with :ok <- authorize_reply(state.data_retry, retry_notice),
+               {:ok, binding} <- admit_binding(state, agent_id, name, arguments),
                pending = %{
                  agent_id: agent_id,
                  turn: turn,
@@ -102,7 +113,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
           else
             {:error, reason} ->
               fail_sts_tool(
-                state,
+                DataRetry.native_rejected(state, retry_notice),
                 capability,
                 connection,
                 turn,
@@ -161,6 +172,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
         correlation_id: Id.generate(:turn)
       }
   end
+
+  # A tool may already be queued when the caller interrupts a native
+  # notice. Check the original speech context as well as the current room.
+  @doc false
+  def authorize_reply(nil, nil), do: :ok
+  def authorize_reply(_, _), do: {:error, :unauthorized}
 
   defp admit_binding(state, agent_id, name, arguments) do
     if map_size(state.sts_tool_calls) >= @maximum_pending do

@@ -22,6 +22,21 @@ defmodule Vxpipe.AgentRuntime.CallerAdmissionLawsTest do
            }}
     )
 
+    law(automatic_retry(),
+      expects:
+        SessionConfiguration.request_options({:engine, :reply_only}) ==
+          {:engine,
+           %{
+             retry_tool_result?: false,
+             tool_registry: %{
+               __struct__: Vxpipe.AgentRuntime.ToolRegistry,
+               by_name: %{},
+               model_tools: [],
+               size: 0
+             }
+           }}
+    )
+
     law(ordinary(),
       expects:
         SessionConfiguration.request_options({:tool_result, :standard}) ==

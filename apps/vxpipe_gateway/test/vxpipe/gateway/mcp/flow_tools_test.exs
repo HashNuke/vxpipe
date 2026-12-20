@@ -92,6 +92,11 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     assert "transfer_notice" in schema["sections"]["human"]["fields"]
     assert "prompt_mentions" in schema["sections"]["agent"]["fields"]
 
+    assert %{
+             "retry_mode" => %{"values" => ["agent", "automatic"], "default" => "agent"},
+             "retry_limit" => %{"min" => 0, "default" => 1}
+           } = schema["sections"]["agent"]["data_request"]["settings"]
+
     assert run.(3, "validate_flow", Map.put(args, :flow_definition, schema["example"]))[
              "structuredContent"
            ]["validation_errors"] == []

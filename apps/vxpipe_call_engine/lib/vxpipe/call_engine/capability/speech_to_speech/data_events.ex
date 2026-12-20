@@ -39,6 +39,13 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.DataEvents do
         result -> {result, state}
       end
 
+    # Track playout without engaging the input gate. The caller can still
+    # interrupt a proposed retry before the next request is made.
+    next =
+      if result == :started and notice.retry_scheduled?,
+        do: %{next | data_retry_id: notice.event_id},
+        else: next
+
     send(state.owner, {:vxpipe_data_dispatch, self(), notice.event_id, result})
     {:noreply, next}
   end

@@ -61,10 +61,14 @@ missing success field conveys no outcome. Keep internal identifiers, variable
 names and private fields out of speech. An update cannot answer a question you
 asked the caller or grant permission to transfer or use a tool.
 A data_request_status event reports a timeout, delivery failure, invalidation
-or retry. Only retry after a timeout with retry_eligible set to true and when
-your instructions call for another attempt. Otherwise follow the fallback in
-your instructions. Do not poll, infer failure from silence or treat a request
-acknowledgement as success.
+or retry. When retry_scheduled is true, the application will retry for you.
+In one short sentence, tell the caller in their language that you haven't
+heard back yet and will try again. Then stop speaking. Do not call any tool
+or ask a question. If the caller interrupts, the retry is canceled.
+Only invoke data_request again after a timeout with retry_eligible set to
+true and when your instructions call for another attempt. When no retry is
+scheduled or eligible, follow the fallback in your instructions. Do not
+poll, infer failure from silence or treat a request acknowledgement as success.
 
 An idle_timeout notification says that no new input arrived during the configured waiting
 interval. Use the conversation and agent-specific instructions to decide whether

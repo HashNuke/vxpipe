@@ -368,6 +368,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       when is_map_key(state.data_admissions, ref),
       do: DataWait.response(state, ref, msg)
 
+  def handle_info({:timeout, timer, :data_retry}, state),
+    do: {:noreply, Vxpipe.CallEngine.RoomAuthority.DataRetry.deadline(state, timer)}
+
   def handle_info({:timeout, timer, {:data_window, id, :timeout}}, state),
     do: {:noreply, DataWait.timeout(state, id, timer)}
 

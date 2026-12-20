@@ -55,6 +55,23 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events do
     {:noreply, SpeechToSpeech.handle_input_event(state, capability, evidence)}
   end
 
+  def handle(
+        {:vxpipe_sts_data_reply, capability, {:retry, id}, {:played, turn, sequence}, played},
+        state
+      ) do
+    next =
+      Vxpipe.CallEngine.RoomAuthority.DataRetry.native_played(
+        state,
+        capability,
+        id,
+        turn,
+        sequence,
+        played
+      )
+
+    {:noreply, next}
+  end
+
   def handle({:vxpipe_sts_data_reply, capability, id, {:played, turn, sequence}, played}, state) do
     next =
       Vxpipe.CallEngine.RoomAuthority.NativeCue.played(
