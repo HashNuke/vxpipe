@@ -182,8 +182,8 @@ config :vxpipe_persistence, :webhook_keyring, webhook_keyring
 
 database_enabled? = not is_nil(database_url) or (config_env() == :dev and not is_nil(worktree))
 
-# Shared artifact destination for call-details JSON and recordings. Storage
-# configuration alone makes recording available; no recording switch exists.
+# Shared destination for call-details JSON and recordings. A configured
+# destination also supplies the default writer for new calls.
 storage_bucket = nonempty_env.("STORAGE_BUCKET")
 
 artifact_storage = [
@@ -268,8 +268,8 @@ if database_enabled? do
     data_request_source: {Vxpipe.Calls.DataDestinations, []},
     credential_source: {Vxpipe.Calls.ProviderCredentialSource, :configured}
 
-  # Recording is available whenever the shared artifact destination is
-  # configured. Whether a call is recorded is decided per flow.
+  # Publishing a stored call uses the archived media even if the current
+  # admission backend has disabled capture for new calls.
   publication_recording = if storage_bucket, do: :configured, else: :unconfigured
 
   config :vxpipe_calls, Vxpipe.Calls,
@@ -353,11 +353,10 @@ end
 # Recording settings come from the same shared artifact destination as call
 # details, in every non-test environment. Recording is available when storage
 # and persistence are configured; each flow decides per call.
-if config_env() != :test do
-  config :vxpipe_console,
-         :recording,
-         [persistence_enabled: database_enabled?] ++ artifact_storage
+recording_settings = [persistence_enabled: database_enabled?] ++ artifact_storage
 
+if config_env() != :test do
+  config :vxpipe_console, :recording, recording_settings
   config :vxpipe_calls, :recording_available, not is_nil(storage_bucket) and database_enabled?
 end
 
@@ -607,10 +606,21 @@ if Code.ensure_loaded?(Vxpipe.Gateway.HTTP.PublicOrigin) do
         source_policy: %{"revision" => 0}
       ]
 
+      # Gateway starts its Asterisk and SIP listeners before Console mounts
+      # HTTP. Compose the shared writer here when the Console code is present.
+      # A standalone Gateway can supply its own admission backend.
+      defaults =
+        if storage_bucket && Code.ensure_loaded?(Vxpipe.Console.RecordingConfiguration) do
+          {:ok, recording} = Vxpipe.Console.RecordingConfiguration.build(recording_settings)
+          [archive: archive, recording: recording]
+        else
+          [archive: archive]
+        end
+
       backend =
         case Keyword.get(call_admission, :backend, {Vxpipe.Gateway.CallAdmission, []}) do
           {Vxpipe.Gateway.CallAdmission, options} ->
-            {Vxpipe.Gateway.CallAdmission, Keyword.put_new(options, :archive, archive)}
+            {Vxpipe.Gateway.CallAdmission, Keyword.merge(defaults, options)}
 
           custom ->
             custom
@@ -620,6 +630,20 @@ if Code.ensure_loaded?(Vxpipe.Gateway.HTTP.PublicOrigin) do
     else
       call_admission
     end
+
+  # Console and MCP also save and publish without the HTTP mount's options.
+  # An explicit writer denial must not hide recordings made before the change.
+  if config_env() != :test do
+    case Keyword.get(call_admission, :backend) do
+      {Vxpipe.Gateway.CallAdmission, options} ->
+        config :vxpipe_calls,
+               :recording_capture_available,
+               get_in(options, [:recording, :enabled]) == true
+
+      _custom ->
+        :ok
+    end
+  end
 
   config :vxpipe_gateway, Vxpipe.Gateway.Application,
     managed_cleanup: [enabled: database_enabled?],

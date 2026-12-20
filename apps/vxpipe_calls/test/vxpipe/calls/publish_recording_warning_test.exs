@@ -46,6 +46,35 @@ defmodule Vxpipe.Calls.PublishRecordingWarningTest do
     assert republished.validation_warnings == []
   end
 
+  test "a disabled capture backend warns on save and publish even while storage is available", %{
+    tenant: tenant,
+    options: options
+  } do
+    source = Map.put(flow_input(), :media_policy, %{record_audio: true})
+
+    for {key, value} <- [recording_available: true, recording_capture_available: false] do
+      previous = Application.fetch_env(:vxpipe_calls, key)
+      Application.put_env(:vxpipe_calls, key, value)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, original} -> Application.put_env(:vxpipe_calls, key, original)
+          :error -> Application.delete_env(:vxpipe_calls, key)
+        end
+      end)
+    end
+
+    assert Vxpipe.Calls.CallRecordingStatus.configured_available?()
+    assert {:ok, draft} = Flows.save(tenant.key, source, options)
+    assert [%{"code" => "recording_unavailable"}] = draft.validation_warnings
+    assert {:ok, published} = Flows.publish(tenant.key, draft.flow_id, 1, options)
+    assert published.validation_warnings == draft.validation_warnings
+
+    enabled = Keyword.put(options, :recording_available, true)
+    assert {:ok, republished} = Flows.publish(tenant.key, draft.flow_id, 1, enabled)
+    assert republished.validation_warnings == []
+  end
+
   test "runtime application setting supplies capability when option is omitted", %{
     tenant: tenant,
     options: options

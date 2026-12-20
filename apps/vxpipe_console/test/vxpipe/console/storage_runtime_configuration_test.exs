@@ -3,6 +3,7 @@ defmodule Vxpipe.Console.StorageRuntimeConfigurationTest do
 
   alias Vxpipe.Artifacts.CallDetailsWriter
   alias Vxpipe.Console.RecordingConfiguration
+  alias Vxpipe.Gateway.CallAdmission
 
   @runtime Path.expand("../../../../../config/runtime.exs", __DIR__)
   @development Path.expand("../../../../../config/dev.exs", __DIR__)
@@ -60,6 +61,10 @@ defmodule Vxpipe.Console.StorageRuntimeConfigurationTest do
       configuration = Config.Reader.read!(@runtime, env: environment)
       recording_settings = setting(configuration, :vxpipe_console, :recording)
       assert {:ok, recording} = RecordingConfiguration.build(recording_settings)
+      gateway = setting(configuration, :vxpipe_gateway, Vxpipe.Gateway.Application)
+      assert {CallAdmission, options} = get_in(gateway, [:http, :call_admission, :backend])
+      assert Keyword.fetch!(options, :recording) == recording
+      assert setting(configuration, :vxpipe_calls, :recording_capture_available)
       {_writer, writer_options} = Keyword.fetch!(recording, :writer)
       destination = Keyword.fetch!(writer_options, :object_store_options)
 
@@ -77,6 +82,45 @@ defmodule Vxpipe.Console.StorageRuntimeConfigurationTest do
       assert {CallDetailsWriter, [document_store_options: ^destination]} =
                Keyword.fetch!(recovery, :publication_artifact_writer)
     end
+  end
+
+  test "an explicit admission denial disables new capture without hiding archived audio" do
+    System.put_env("APP_HOST", "console.example.test")
+    System.put_env("STORAGE_BUCKET", "shared-artifacts")
+    gateway = Application.fetch_env!(:vxpipe_gateway, Vxpipe.Gateway.Application)
+    backend = {CallAdmission, recording: [enabled: false]}
+    gateway = put_in(gateway, [:http, :call_admission, :backend], backend)
+    Application.put_env(:vxpipe_gateway, Vxpipe.Gateway.Application, gateway)
+
+    configuration = Config.Reader.read!(@runtime, env: :prod)
+    assert setting(configuration, :vxpipe_calls, :recording_available) == true
+    assert setting(configuration, :vxpipe_calls, :recording_capture_available) == false
+    settings = setting(configuration, :vxpipe_console, :recording)
+    assert {:ok, playback} = RecordingConfiguration.playback(settings)
+    assert Keyword.fetch!(playback, :bucket) == "shared-artifacts"
+  end
+
+  test "runtime storage preserves explicit recording options and standalone custom backends" do
+    System.put_env("APP_HOST", "console.example.test")
+    System.put_env("STORAGE_BUCKET", "shared-artifacts")
+    gateway = Application.fetch_env!(:vxpipe_gateway, Vxpipe.Gateway.Application)
+
+    configured_backend = fn backend ->
+      override = put_in(gateway, [:http, :call_admission, :backend], backend)
+      Application.put_env(:vxpipe_gateway, Vxpipe.Gateway.Application, override)
+      runtime = Config.Reader.read!(@runtime, env: :prod)
+      configured = setting(runtime, :vxpipe_gateway, Vxpipe.Gateway.Application)
+      get_in(configured, [:http, :call_admission, :backend])
+    end
+
+    custom = {CustomAdmission, mode: :own}
+    assert configured_backend.(custom) == custom
+
+    assert {CallAdmission, options} =
+             configured_backend.({CallAdmission, recording: [enabled: false]})
+
+    assert Keyword.fetch!(options, :recording) == [enabled: false]
+    assert get_in(options, [:archive, :enabled])
   end
 
   test "the S3 endpoint overrides the global endpoint for publication and recording playback" do

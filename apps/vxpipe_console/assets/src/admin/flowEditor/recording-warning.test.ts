@@ -18,6 +18,7 @@ test("publish success with recording_unavailable warns instead of silent success
   expect(result.tone).toBe("success");
   expect(result.persistent).toBe(true);
   expect(result.message).toMatch(/recording requested/i);
+  expect(result.message).toMatch(/cannot record new calls/i);
   expect(result.message).toMatch(/Version 6 published/);
 });
 
@@ -30,4 +31,5 @@ test("save success with recording_unavailable warns", () => {
   expect(result.tone).toBe("success");
   expect(result.persistent).toBe(true);
   expect(result.message).toMatch(/recording requested/i);
+  expect(result.message).toMatch(/cannot record new calls/i);
 });

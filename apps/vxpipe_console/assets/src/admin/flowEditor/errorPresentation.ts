@@ -97,7 +97,7 @@ export function actionOutcome(source: FlowSource, action: "save" | "publish", re
       return {
         tone: "success",
         persistent: true,
-        message: `${published} — recording requested but this installation has no recording storage. The call will proceed without being recorded.`,
+        message: `${published} — recording requested but this installation cannot record new calls. The call will proceed without being recorded.`,
       };
     }
     return {

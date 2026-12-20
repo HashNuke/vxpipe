@@ -1,69 +1,54 @@
 defmodule Vxpipe.Console.GatewayRecordingMountTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.Gateway.{Application, CallAdmission}
-  alias Vxpipe.Gateway.Telephony.{CallIngress, MediaAdmission}
+  alias Vxpipe.Gateway.{CallAdmission, FlowAuthoring}
+  alias Vxpipe.Gateway.Telephony.CallIngress
 
-  test "console order gives ordinary web and default telephony the exact same writer" do
-    recording = [
+  test "Console mounts the shared recording policy for web, incoming telephony and authoring" do
+    writer = [
       enabled: true,
       targets: [:room_track, :individual_tracks],
       writer: {TestWriter, []}
     ]
 
-    gateway_settings = [
-      managed_cleanup: [enabled: true],
+    for recording <- [writer, [enabled: false]] do
+      gateway = [
+        managed_cleanup: [enabled: true],
+        http: [
+          call_admission: [enabled: true, backend: {CallAdmission, recording: recording}],
+          telephony: [enabled: true, public_base_url: "https://voice.example.test"],
+          flow_authoring: [enabled: true]
+        ]
+      ]
+
+      mount = Vxpipe.Console.Application.gateway_mount(gateway, true)
+      router = mount.endpoint.router
+      assert {CallAdmission, ordinary} = router.call_admission.backend
+      assert Keyword.fetch!(ordinary, :recording) == recording
+      assert {CallIngress, ingress} = router.telephony.handler
+      assert {CallAdmission, incoming} = Keyword.fetch!(ingress, :backend)
+      assert Keyword.fetch!(incoming, :recording) == recording
+
+      assert {FlowAuthoring, authoring} = router.flow_authoring.backend
+
+      assert Keyword.fetch!(authoring, :recording_available) ==
+               Keyword.fetch!(recording, :enabled)
+    end
+  end
+
+  test "Console rejects recording with an incompatible admission backend" do
+    gateway = [
       http: [
-        enabled: false,
-        call_admission: [enabled: true, backend: {CallAdmission, []}],
-        telephony: [enabled: true, services: [service()], media_admission: MediaAdmission]
+        call_admission: [enabled: true, backend: {CustomAdmission, []}],
+        flow_authoring: [enabled: true]
       ]
     ]
 
-    # New Console order: inject recording before http_options so managed
-    # cleanup shares the exact same writer.
-    injected =
-      update_in(gateway_settings, [:http, :call_admission], fn call_admission ->
-        Keyword.update!(call_admission, :backend, fn
-          {CallAdmission, options} -> {CallAdmission, Keyword.put(options, :recording, recording)}
-        end)
-      end)
+    assert_raise ArgumentError, "recording requires the configured call-admission backend", fn ->
+      Vxpipe.Console.Application.gateway_mount(gateway, true)
+    end
 
-    http = Application.http_options(injected)
-
-    # Managed path already carries recording before Router fallback.
-    telephony_handler = http |> Keyword.fetch!(:telephony) |> Keyword.fetch!(:handler)
-    assert {CallIngress, ingress} = telephony_handler
-    assert {CallAdmission, incoming} = Keyword.fetch!(ingress, :backend)
-    assert Keyword.fetch!(incoming, :recording) == recording
-
-    # Real normal composition through Router.
-    router =
-      Vxpipe.Gateway.TestTelephonyServiceRepository.router(
-        call_admission: Keyword.fetch!(http, :call_admission),
-        telephony: Keyword.fetch!(http, :telephony)
-      )
-
-    assert %{backend: {CallAdmission, ordinary}} = router.call_admission
-    assert Keyword.fetch!(ordinary, :recording) == recording
-
-    assert {CallIngress, final_ingress} = router.telephony.handler
-    assert {CallAdmission, final_incoming} = Keyword.fetch!(final_ingress, :backend)
-    assert Keyword.fetch!(final_incoming, :recording) == recording
-    assert Keyword.fetch!(final_incoming, :recording) === Keyword.fetch!(ordinary, :recording)
-  end
-
-  defp service do
-    [
-      id: "telnyx-primary",
-      ingress_key: "outbound_ingress",
-      scope: {:tenant, "AAAAAAAAAAAAAAAA"},
-      provider: :telnyx,
-      provider_connection_id: "voice-application-1",
-      public_key: Base.encode64(:binary.copy(<<1>>, 32)),
-      api_key: "test-api-key",
-      outbound_number: "+15550001000",
-      public_base_url: "https://voice.example.test"
-    ]
+    mount = Vxpipe.Console.Application.gateway_mount(gateway, false)
+    assert mount.endpoint.router.call_admission.backend == {CustomAdmission, []}
   end
 end
