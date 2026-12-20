@@ -10,6 +10,7 @@ defmodule Vxpipe.CallEngine.RoomRecording.State do
   ]
   defstruct @enforce_keys ++
               [
+                finished?: false,
                 readiness_resource: nil,
                 prepared_interval: nil,
                 format: nil,
@@ -19,6 +20,7 @@ defmodule Vxpipe.CallEngine.RoomRecording.State do
 
   @type t :: %__MODULE__{
           configuration: Vxpipe.CallEngine.RoomRecording.Configuration.t(),
+          finished?: boolean(),
           mixer_monitor: reference(),
           streams: %{
             optional(String.t()) => Vxpipe.CallEngine.RoomRecording.SubscriptionState.t()

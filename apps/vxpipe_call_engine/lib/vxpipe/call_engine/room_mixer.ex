@@ -16,6 +16,7 @@ defmodule Vxpipe.CallEngine.RoomMixer do
     Policy,
     PolicyPreparation,
     RecordingEgress,
+    RecordingTail,
     State,
     Subscription,
     SubscriptionCatalog,
@@ -74,6 +75,13 @@ defmodule Vxpipe.CallEngine.RoomMixer do
           {:ok, Subscription.t()} | {:error, term()}
   def subscribe_recording(server, options) when is_list(options) do
     safe_call(server, {:subscribe_recording, options})
+  end
+
+  @doc false
+  def recording_tail(server, token, cutoff_ms) do
+    GenServer.call(server, {:recording_tail, token, cutoff_ms}, 250)
+  catch
+    :exit, _reason -> {:error, :unavailable}
   end
 
   @doc false
@@ -340,6 +348,18 @@ defmodule Vxpipe.CallEngine.RoomMixer do
   def handle_call({:recording_tap_readiness, handoff}, _from, state) do
     {:reply, RecordingEgress.tap_readiness(state.recording_egress, handoff), state}
   end
+
+  def handle_call(
+        {:recording_tail, token, cutoff_ms},
+        {subscriber, _},
+        %{recording_token: token} = state
+      )
+      when is_reference(token) and is_integer(cutoff_ms) do
+    {:reply, {:ok, RecordingTail.collect(state, subscriber, cutoff_ms)}, state}
+  end
+
+  def handle_call({:recording_tail, _, _}, _from, state),
+    do: {:reply, {:error, :recording_not_authorized}, state}
 
   def handle_call({:flush_through, timestamp}, _from, state) do
     case flush(state, timestamp) do

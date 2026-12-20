@@ -150,7 +150,7 @@ defmodule Vxpipe.CallEngine.RoomRecording.Streams do
     end
   end
 
-  defp offer_frames(frames, state, configuration) do
+  def offer_frames(frames, state, configuration) do
     Enum.reduce(frames, {state, 0, 0}, fn frame, {state, accepted, rejected} ->
       offer_frame(frame, state, configuration, accepted, rejected)
     end)

@@ -340,7 +340,55 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     refute_received {:vxpipe_event, %ToolCallCompleted{tool_call_id: "action-one"}}
   end
 
-  defp start_announced_action(action, siblings \\ [], guarded? \\ false) do
+  @tag :recorded_announcement
+  test "an announced hangup drains accepted recording frames after output delivery" do
+    clock = :atomics.new(1, [])
+    settings = Application.fetch_env!(:vxpipe_call_engine, CallEngine.Application)
+
+    mixer = [
+      clock_origin_ms: 0,
+      clock: fn -> :atomics.get(clock, 1) end,
+      playout_delay_ms: 300,
+      schedule: fn _, _, _ -> make_ref() end
+    ]
+
+    Application.put_env(
+      :vxpipe_call_engine,
+      CallEngine.Application,
+      Keyword.update!(settings, :room_mixer, &Keyword.merge(&1, mixer))
+    )
+
+    {_, room, caller, transport, sink, monitor} =
+      start_announced_action("end_call", [], false, true)
+
+    finish_private_briefing(transport, sink, "One moment.")
+    assert_receive {:test_audio_output_drain, ^sink}, 2_000
+    assert_receive {:test_audio_recording_bound, ^sink, tap}
+    mixer = CallEngine.RoomMixer.whereis(room.incarnation_id)
+    {:ok, format} = CallEngine.RoomMixer.ingress_configuration(mixer)
+    payload = :binary.copy(<<88::little-16>>, format.frame_samples)
+
+    frame = %CallEngine.Media.EgressAcceptedFrame{
+      tenant_id: room.tenant_id,
+      room_id: room.room_id,
+      incarnation_id: room.incarnation_id,
+      source_participant_id: caller.participant_id,
+      connection_id: "caller-connection",
+      sample_rate: format.sample_rate,
+      channels: 1,
+      origin: :room,
+      payload: payload
+    }
+
+    assert :ok = CallEngine.Recording.EgressHandoff.offer(tap, frame)
+    assert %{recording_egress_buffered_timestamps: 1} = CallEngine.RoomMixer.stats(mixer)
+    :ok = :atomics.put(clock, 1, 20)
+    assert :ok = GenServer.call(sink, :complete_drain)
+    assert_receive {:DOWN, ^monitor, :process, _, {:shutdown, :agent_hangup}}, 2_000
+    assert_received {:test_recording_chunk, "room-track", %{sequence: 0, payload: ^payload}}
+  end
+
+  defp start_announced_action(action, siblings \\ [], guarded? \\ false, recorded? \\ false) do
     plan =
       compile_plan(
         wait_sounds: nil,
@@ -353,8 +401,23 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
     caller = plan.participants["caller"]
 
+    plan =
+      if recorded?,
+        do: %{plan | media_policy: %{plan.media_policy | record_audio: true}},
+        else: plan
+
+    recording = [
+      enabled: recorded?,
+      targets: [:room_track],
+      maximum_pull_frames: 2,
+      writer: {CallEngine.TestRecordingWriter, observer: self()}
+    ]
+
     assert {:ok, room} =
-             Vxpipe.CallEngine.TestCallStartup.start_call(plan, archive: archive_options())
+             Vxpipe.CallEngine.TestCallStartup.start_call(plan,
+               archive: archive_options(),
+               recording: recording
+             )
 
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
     assert {:ok, _attachment} = attach_ready(plan, room, caller, "caller-connection", sink)

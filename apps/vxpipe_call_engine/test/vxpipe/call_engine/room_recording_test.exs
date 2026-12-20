@@ -286,7 +286,60 @@ defmodule Vxpipe.CallEngine.RoomRecordingTest do
     end
   end
 
-  defp start_mixer(recording_token, rate \\ 8_000, samples \\ 2) do
+  test "the recording tail retains queued and deduplicated tracks without advancing listeners" do
+    token = make_ref()
+    mixer = start_mixer(token, 8_000, 2, 1)
+    :ok = apply_policy(mixer, 0, true)
+    options = Map.to_list(@identity) ++ [subscriber: self()]
+    recording = Keyword.put(options, :recording_token, token)
+
+    for {id, mode} <- [{"room", :room_track}, {"individual", :individual_tracks}] do
+      assert {:ok, _} = RoomMixer.subscribe_recording(mixer, [id: id, mode: mode] ++ recording)
+    end
+
+    assert {:ok, listener} =
+             RoomMixer.subscribe(
+               mixer,
+               [id: "listener", recipient_participant_id: "bob", mode: :mix_minus] ++ options
+             )
+
+    assert :ok = RoomMixer.push(mixer, frame("alice", 1, 0, 0))
+    assert {:ok, %{delivered: 2}} = RoomMixer.flush_through(mixer, 0)
+    assert {:ok, [%{timestamp: 0}]} = RoomMixer.take(listener, 1)
+
+    Process.put(:egress_clock_ms, 1)
+    assert :ok = RoomMixer.push(mixer, frame("alice", 2, 8, 0))
+    assert {:ok, agent} = RoomMixer.open_recording_egress(mixer, "phone")
+    assert :ok = EgressHandoff.offer(agent, egress("bob", "phone", :participant))
+
+    for id <- ["primary", "secondary"] do
+      assert {:ok, handoff} = RoomMixer.open_recording_egress(mixer, id)
+      assert :ok = EgressHandoff.offer(handoff, egress("alice", id, :room))
+    end
+
+    assert {:error, :recording_not_authorized} = RoomMixer.recording_tail(mixer, make_ref(), 2)
+    assert {:ok, tail} = RoomMixer.recording_tail(mixer, token, 2)
+    assert Map.keys(tail) |> Enum.sort() == ["individual", "room"]
+    assert [%{timestamp: 8, recording_duplicate_frames: 1}] = Map.fetch!(tail, "room")
+
+    assert [
+             %{
+               timestamp: 0,
+               mode: {:individual_track, "alice", "connection-alice", "track-alice"}
+             },
+             %{
+               timestamp: 8,
+               mode: {:individual_track, "alice", "connection-alice", "track-alice"}
+             },
+             %{timestamp: 8, mode: {:individual_track, "bob", "bob", "agent-egress"}}
+           ] = Map.fetch!(tail, "individual")
+
+    assert {:ok, []} = RoomMixer.take(listener, 1)
+    assert {:ok, _} = RoomMixer.flush_through(mixer, 8)
+    assert {:ok, [%{timestamp: 8}]} = RoomMixer.take(listener, 1)
+  end
+
+  defp start_mixer(recording_token, rate \\ 8_000, samples \\ 2, sink_frames \\ 8) do
     options =
       Map.to_list(@identity) ++
         [
@@ -295,7 +348,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingTest do
           channels: 1,
           frame_samples: samples,
           maximum_buffered_timestamps: 4,
-          maximum_sink_frames: 8,
+          maximum_sink_frames: sink_frames,
           clock: fn -> Process.get(:egress_clock_ms, 0) end,
           clock_origin_ms: 0,
           register: false

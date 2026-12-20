@@ -7,6 +7,7 @@ defmodule Vxpipe.CallEngine.RoomRecording do
 
   alias Vxpipe.CallEngine.Readiness.Resource
   alias Vxpipe.CallEngine.MediaPolicy.Snapshot
+  alias Vxpipe.CallEngine.ProcessNames
   alias Vxpipe.CallEngine.RoomMixer
 
   alias Vxpipe.CallEngine.RoomRecording.{
@@ -19,6 +20,7 @@ defmodule Vxpipe.CallEngine.RoomRecording do
   }
 
   @call_timeout 1_000
+  @finish_timeout 500
 
   def start_link(options),
     do: GenServer.start_link(__MODULE__, options, Keyword.take(options, [:name]))
@@ -39,6 +41,13 @@ defmodule Vxpipe.CallEngine.RoomRecording do
 
   @spec stats(GenServer.server()) :: map() | {:error, :unavailable}
   def stats(recording), do: safe_call(recording, :stats)
+
+  @doc false
+  def finish(incarnation, cutoff_ms) do
+    GenServer.call(ref(incarnation), {:finish, cutoff_ms}, @finish_timeout)
+  catch
+    :exit, _reason -> {:error, :unavailable}
+  end
 
   @impl Vxpipe.CallEngine.Readiness.Adapter
   defdelegate readiness(recording), to: Readiness
@@ -139,6 +148,21 @@ defmodule Vxpipe.CallEngine.RoomRecording do
   def handle_call({:prepare_tracks, _tracks, _interval}, _from, state),
     do: {:reply, {:error, :preparation_conflict}, state}
 
+  def handle_call({:finish, cutoff_ms}, {caller, _}, state) do
+    identity = state.configuration.identity
+
+    cond do
+      ProcessNames.whereis({identity.tenant_id, identity.room_id}) != caller ->
+        {:reply, {:error, :not_room_authority}, state}
+
+      state.finished? ->
+        {:reply, :ok, state}
+
+      true ->
+        finish_streams(state, cutoff_ms)
+    end
+  end
+
   def handle_call(:stats, _from, state) do
     stats = %{
       accepted_chunks: state.accepted_chunks,
@@ -150,6 +174,9 @@ defmodule Vxpipe.CallEngine.RoomRecording do
   end
 
   @impl true
+  def handle_info({:vxpipe_room_audio_available, _, _}, %{finished?: true} = state),
+    do: {:noreply, state}
+
   def handle_info(
         {:vxpipe_room_audio_available, mixer, id},
         %{configuration: %{mixer: mixer}} = state
@@ -179,21 +206,43 @@ defmodule Vxpipe.CallEngine.RoomRecording do
 
   def handle_info(_message, state), do: {:noreply, state}
 
+  defp finish_streams(state, cutoff_ms) do
+    config = state.configuration
+    state = %{state | finished?: true}
+
+    case RoomMixer.recording_tail(config.mixer, config.recording_token, cutoff_ms) do
+      {:ok, tail} ->
+        state =
+          Enum.reduce(state.streams, state, fn {id, stream}, state ->
+            frames = Map.get(tail, id, [])
+            result = Streams.offer_frames(frames, stream, config)
+            store_result(state, id, result)
+          end)
+
+        {:reply, :ok, state}
+
+      {:error, _reason} = error ->
+        {:reply, error, state}
+    end
+  end
+
   defp pull_stream(state, id, stream_state) do
     case Streams.pull(stream_state, state.configuration) do
       {:ok, stream_state, accepted, rejected} ->
-        state = %{
-          state
-          | streams: Map.put(state.streams, id, stream_state),
-            accepted_chunks: state.accepted_chunks + accepted,
-            rejected_chunks: state.rejected_chunks + rejected
-        }
-
-        {:noreply, state}
+        {:noreply, store_result(state, id, {stream_state, accepted, rejected})}
 
       {:error, _reason} ->
         {:stop, {:shutdown, :recording_subscription_unavailable}, state}
     end
+  end
+
+  defp store_result(state, id, {stream, accepted, rejected}) do
+    %{
+      state
+      | streams: Map.put(state.streams, id, stream),
+        accepted_chunks: state.accepted_chunks + accepted,
+        rejected_chunks: state.rejected_chunks + rejected
+    }
   end
 
   defp safe_call(server, message) do
