@@ -137,6 +137,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       state = %{
         state
         | readiness_options: ReadinessBinding.options(options),
+          recording_clock: EndCall.recording_clock(options),
           media_policy_monitor: policy_monitor
       }
 
@@ -640,8 +641,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       ) do
     ConnectionLifecycle.notify(state.connections, :maximum_duration_reached)
 
-    {:stop, {:shutdown, :maximum_duration_reached},
-     ParticipantTransfer.room_failed(:call_ended, state)}
+    {:stop, {:shutdown, :maximum_duration_reached}, EndCall.complete(state)}
   end
 
   def handle_info({:entry_key_wait_elapsed, activation}, state),

@@ -273,7 +273,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ActionAnnouncement do
 
     if output_binding(connection) == pending.connection and
          EndCall.authorize(capability, context, state) == :ok do
-      {:stop, {:shutdown, :agent_hangup}, state}
+      {:stop, {:shutdown, :agent_hangup}, EndCall.finish_recording(state)}
     else
       resume(pending, state)
     end

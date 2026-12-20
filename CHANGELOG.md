@@ -30,6 +30,9 @@
 
 ### Fixed
 
+- [Call recordings](docs/en/usage/call-details.md#recording-and-published-details)
+  now include the last moments of speech buffered when a call ends. A goodbye
+  could previously be cut off mid-word.
 - Asterisk and SIP calls now start with the configured recording service.
   Saving or publishing a flow warns when new calls cannot be recorded,
   even if older recordings are still available.
