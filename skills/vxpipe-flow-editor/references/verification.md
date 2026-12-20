@@ -9,6 +9,8 @@ Separate source evidence from observed call behavior. Compare the saved revision
 
 | Requirement | What to verify |
 | --- | --- |
+| Play a recording | Check recording policy, the saving or publishing warning and the actual call attachment. Open it and seek to a spoken line. Identify probe audio separately. A probe recording alone cannot establish that the room recording exists. |
+| Interrupt the agent | Begin the interruption while speech is audible. Compare the caller track, the last words heard, the accepted input and the next answer. Repeat with the other model type only if in scope and budget. |
 | No audio recording | Explicit call setting, effective policy and absence of recording artifacts. Check transcript storage independently. Keep diagnostic capture off. |
 | Speak once | Distinguish Entry playback and first_message. For a required fixed greeting compare actual words. For wait-first, listen before the caller speaks. |
 | Route privately | Test staff hears reason and transfer_notice before accepting. A caller must hear only permitted announcements and wait audio. Check bridge order and refusal recovery. Caller transcript alone cannot prove staff privacy. |
@@ -17,3 +19,13 @@ Separate source evidence from observed call behavior. Compare the saved revision
 | Fix a misheard answer | Compare caller-side evidence with room recognition before changing wording. If the right facts arrived but were spoken incorrectly, narrow the prompt. If the wrong participant responded, check connections, destination keys and bindings first. |
 
 Report test substitutions and unavailable evidence explicitly. A simulated phone endpoint can exercise handoff logic but cannot certify carrier behavior.
+
+## Verify a retry
+
+Use an authorized synthetic receiver. Test the negative case offline first. An unrelated question or a request to transfer should produce zero exported lookups. For a live check, combine the following in one call when the setup permits it.
+
+1. Ask for the lookup and withhold the first decision through its deadline. Record the request ID, deadline and agent. HTTP redelivery repeats an ID. A new attempt has a new ID and a new deadline.
+2. With automatic retries, check that the wait sound stops, the caller hears one explanation, a full quiet second elapses and only then a new request arrives. Count receiver registrations even if the second attempt has no model tool call. In agent mode, check the promised consent or stop branch.
+3. Answer only the new request. Verify the decision, the spoken result and any protected action separately. HTTP acceptance or queueing alone cannot establish what the caller heard. Replay interruption, stale responses, rejection and exhaustion offline. Confirm there is no extra request.
+
+Give reviewers a call link, the recording source and exact times or the two lines around a pause. Distinguish the caller’s silence, a lookup deadline, a failed staff transfer and the overall call limit using their own events. For a simulated staff pickup, control the second endpoint and verify what each side could hear.

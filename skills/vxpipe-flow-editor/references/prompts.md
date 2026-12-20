@@ -8,6 +8,18 @@ Example for a scheduling assistant with an enabled availability lookup and a sta
 
 An enabled tool or destination is required for every action. Use actual bindings below when referring to names. The system already supplies action schemas and permitted variable access. Avoid duplicating schemas or placing dynamic records in the prompt. Set the first message separately. For native audio, allow natural pauses and avoid asking the model to emit text tags. Test the actual spoken output.
 
+## Lookups and retries
+
+Separate permission to transfer from permission to send information. For example, “Yes, connect me” answers the transfer question. An agent should still answer “Is this the library?” without starting a card lookup. If the front desk only offers help, give the lookup tool to a dedicated verifier. Check which earlier messages the verifier can see and collect missing details there. A prompt alone cannot enforce consent.
+
+For an LLM agent, ask a question on its own turn and wait. Once authorized, invoke `data_request` silently with no arguments. A mixed speech and lookup response is withheld for repair. The agent gets a separate turn for the wait announcement. Avoid polling or using silence as a result.
+
+For automatic retries, describe what to say and how to stop. The engine owns the next request. Leave `idle` and repeated tool instructions out of this path. Adapt the following to the configured limit.
+
+> When the caller asks you to check their card and supplies the required details, start the lookup. If a retry is scheduled, say “I haven't heard back yet, so I'll try once more.” Wait for the result. If the check ends without approval, offer general help. Share card details only after the check succeeds.
+
+For agent-directed retries, state what the agent should do on an eligible timeout, such as asking permission before one more attempt. Include a final fallback. Keep tool bindings aligned with the edited text.
+
 ## What gets compiled
 
 Markdown prose supports explicit typed mentions. Pasted labels and email addresses remain literal. Treat inline and fenced code as literal examples. Agent prompts do not perform Liquid interpolation. A bound `{{case.status}}` becomes the reference `case.status`. Instruct the agent to read the value with read_variables before using it. For spaces use `{{case["claim number"]}}`. The participant must have read access. Human transfer notices have a different [Liquid contract](settings.md).
