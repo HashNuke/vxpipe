@@ -35,7 +35,8 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
 
       retiring_wait? = mode == :retire and not is_nil(life.wait)
 
-      if (life.pending or retiring_wait? or is_boolean(life.success)) and predicate.(owner) do
+      if (life.pending or life.scheduled != nil or retiring_wait? or is_boolean(life.success)) and
+           predicate.(owner) do
         next =
           put_in(acc.requests.owners[participant], %{
             owner
@@ -46,11 +47,26 @@ defmodule Vxpipe.CallEngine.DataRequest.Decisions do
         next
         |> discard_pending(life.id, notify)
         |> clear(owner, :invalidated, notify and (life.wait != nil or is_boolean(life.success)))
+        |> replace_scheduled(owner, notify)
       else
         acc
       end
     end)
   end
+
+  # A silent edit cancels the future export. If the timeout was still in
+  # the queue, the agent needs one ordinary timeout in its place.
+  defp replace_scheduled(
+         state,
+         %{lifecycle: %{scheduled: id, wait: :timeout} = life} = owner,
+         false
+       )
+       when not is_nil(id) do
+    state = update_in(state.requests.accepted, &Map.delete(&1, id))
+    Notifications.fallback(state, life.id, owner.activation_id)
+  end
+
+  defp replace_scheduled(state, _, _), do: state
 
   defp discard_pending(state, id, notify \\ true) do
     # Evidence may invalidate the data while a separate failure still needs

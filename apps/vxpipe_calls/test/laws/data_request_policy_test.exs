@@ -1,8 +1,15 @@
 defmodule Vxpipe.Calls.DataRequestPolicyLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
-  alias Vxpipe.Calls.{DataRequestPolicy, EditorToolCatalog}
+  alias Vxpipe.Calls.{DataRequestPolicy, EditorToolCatalog, TelephonyPlanEncoding}
   @moduletag :laws
+
+  # The storage codec checks the exact shape and deterministic bytes.
+  laws "only agent-directed retries may omit the mode in a stored plan" do
+    law(legacy(), expects: TelephonyPlanEncoding.legacy_retry?(%{retry_mode: :agent}))
+    law(automatic(), expects: not TelephonyPlanEncoding.legacy_retry?(%{retry_mode: :automatic}))
+    law(other(), expects: not TelephonyPlanEncoding.legacy_retry?(%{retry_mode: :unknown}))
+  end
 
   # An empty destination inventory still means the operator can configure one.
   laws "only a configured destination store enables the editor action" do

@@ -183,6 +183,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
           activation_id: Keyword.get(options, :activation_id),
           data_events: %{},
           data_wait_id: nil,
+          data_retry_id: nil,
           data_output_sequence: nil,
           suppressed_activity: nil,
           human_id: Keyword.fetch!(options, :human_id),
@@ -413,6 +414,25 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
 
   def handle_info({:vxpipe_data_dispatch, owner, entry}, %{owner: owner} = state),
     do: DataEvents.dispatch(entry, state)
+
+  def handle_info(
+        {:vxpipe_retry_expired, owner, id, {turn, sequence}},
+        %{
+          owner: owner,
+          data_retry_id: id,
+          active_output: %{provider_turn: turn, owner_sequence: sequence}
+        } = state
+      )
+      when is_binary(id) do
+    {_played, next} = fence_output(state)
+    {:noreply, %{next | data_retry_id: nil}}
+  end
+
+  def handle_info({:vxpipe_retry_done, owner, id}, %{owner: owner, data_retry_id: id} = state),
+    do: {:noreply, %{state | data_retry_id: nil}}
+
+  def handle_info({:vxpipe_retry_expired, _, _, _}, state), do: {:noreply, state}
+  def handle_info({:vxpipe_retry_done, _, _}, state), do: {:noreply, state}
 
   def handle_info({:vxpipe_sts_published_history, owner, entry}, state),
     do: HistoryBarrier.published(state, owner, entry)

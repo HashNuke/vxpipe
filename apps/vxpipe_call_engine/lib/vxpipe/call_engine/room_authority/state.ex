@@ -35,6 +35,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
                 agent_turns: %{},
                 idle_wait: nil,
                 data_wait: nil,
+                data_retry: nil,
                 data_messages: %{},
                 retired_data_cues: MapSet.new(),
                 data_playback: nil,

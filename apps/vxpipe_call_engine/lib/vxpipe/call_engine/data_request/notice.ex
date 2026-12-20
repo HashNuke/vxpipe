@@ -13,7 +13,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Notice do
     :caller_id,
     :status
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [retry_scheduled?: false]
 
   def new(attempt, event) do
     %__MODULE__{
@@ -26,7 +26,8 @@ defmodule Vxpipe.CallEngine.DataRequest.Notice do
       activation_id: Map.get(event, :recipient_activation_id) || attempt.activation_id,
       connection: attempt.connection,
       caller_id: attempt.caller_id,
-      status: Map.get(event, :status, :response)
+      status: Map.get(event, :status, :response),
+      retry_scheduled?: Map.get(event, :retry_scheduled?, false)
     }
   end
 end

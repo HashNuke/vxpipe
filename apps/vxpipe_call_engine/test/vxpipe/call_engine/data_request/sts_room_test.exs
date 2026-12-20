@@ -26,7 +26,13 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     if tags[:deliver], do: Vxpipe.CallEngine.TestDataRequestHTTP.configure()
 
     plan =
-      compile_plan(tags[:model] || "morse", tags[:seconds] || 120, tags[:bursts], tags[:account])
+      compile_plan(
+        tags[:model] || "morse",
+        tags[:seconds] || 120,
+        tags[:bursts],
+        tags[:account],
+        tags[:retry_mode] || "agent"
+      )
 
     caller = Map.fetch!(plan.participants, plan.entry_caller)
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
@@ -153,6 +159,228 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     finish(ctx.sink, "DATA READY")
     assert {:ok, %{queued_at: %DateTime{}}} = Voice.respond(ctx)
     refute_received {:sent, _, _}
+  end
+
+  @tag waiting: true, deliver: true, seconds: 1, retry_mode: "automatic"
+  test "native playout starts one engine retry without a second model tool call", ctx do
+    {first, audio, _} = automatic_notice(ctx)
+    refute_receive {:registered, _, _}, 1_100
+    finish(ctx.sink, "TIMEOUT")
+    refute_receive {:registered, _, _}, 800
+    assert_receive {:registered, worker, retry}, 1_500
+    assert retry.retry? and first.id != retry.id
+    send(worker, :registered)
+    assert_receive {:sent, ^worker, _}
+    send(worker, {:ack, 202})
+
+    assert_receive {:test_audio_output, _, %{audio_scope: :private, correlation_id: next}}
+                   when next != audio,
+                   1_000
+
+    assert {:ok, _} = Voice.respond(Map.put(ctx, :id, retry.id))
+    assert_receive {:test_audio_output_interrupt, _, ^next, _}, 1_000
+    assert_receive {:test_audio_output_finish, _, final} when final != next, 2_000
+    finish(ctx.sink, "DATA READY")
+    refute_received {:registered, _, _}
+  end
+
+  @tag waiting: true, deliver: true, seconds: 1, retry_mode: "automatic", account: :unprotected
+  test "a side effect from the native announcement cannot run or authorize another lookup", ctx do
+    alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+    Account.observe(ctx.room)
+    {_first, _audio, cap} = automatic_notice(ctx)
+    finish(ctx.sink, "TIMEOUT")
+
+    for reference <- ["example", "second"] do
+      assert :ok =
+               SpeechToSpeech.push_text(
+                 cap,
+                 "TOOL account " <> JSON.encode!(%{"reference" => reference})
+               )
+    end
+
+    for _ <- 1..2 do
+      assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallFailed{name: "account"}},
+                     1_000
+    end
+
+    refute_received {:acted, _, _}
+    refute_receive {:registered, _, _}, 1_200
+  end
+
+  @tag waiting: true, deliver: true, seconds: 1, retry_mode: "automatic"
+  test "a later native burst restarts the full quiet period after its own playout", ctx do
+    alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+    {first, _, cap} = automatic_notice(ctx)
+    finish(ctx.sink, "TIMEOUT")
+    refute_receive {:registered, _, _}, 500
+    assert :ok = SpeechToSpeech.push_text(cap, "HI")
+    assert_receive {:test_audio_output_finish, _, _}, 1_000
+    finish(ctx.sink, "RECEIVED HI")
+    refute_receive {:registered, _, _}, 800
+    assert_receive {:registered, worker, retry}, 1_500
+    assert retry.retry? and first.id != retry.id
+    send(worker, :registered)
+    assert_receive {:sent, ^worker, _}
+    send(worker, {:ack, 202})
+  end
+
+  @tag waiting: true, deliver: true, seconds: 1, retry_mode: "automatic"
+  test "a stalled native notice releases the sink for one ordinary timeout", ctx do
+    {_, _, _} = automatic_notice(ctx)
+    assert duration_ms(ctx.sink, 0) > 0
+    %{phase: :announcing, timer: timer} = :sys.get_state(ctx.authority).data_retry
+    send(ctx.authority, {:timeout, timer, :data_retry})
+    assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.AgentTurnInterrupted{}}, 1_000
+    assert_receive {:test_audio_output_finish, _, _}, 1_000
+    finish(ctx.sink, "TIMEOUT")
+    refute_receive {:registered, _, _}, 1_100
+    assert :sys.get_state(ctx.authority).data_retry == nil
+  end
+
+  @tag waiting: true, deliver: true, seconds: 1, retry_mode: "automatic"
+  test "an interrupted native notice cannot be replaced by an unrelated reply", ctx do
+    alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+    {_, _, cap} = automatic_notice(ctx)
+    assert duration_ms(ctx.sink, 0) > 0
+    assert {:ok, _} = SpeechToSpeech.interrupt(cap)
+    assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.AgentTurnInterrupted{}}, 1_000
+    assert :sys.get_state(ctx.authority).data_retry == nil
+    assert :ok = SpeechToSpeech.push_text(cap, "HI")
+    assert_receive {:test_audio_output_finish, _, _}, 1_000
+    finish(ctx.sink, "RECEIVED HI")
+    refute_receive {:registered, _, _}, 1_100
+  end
+
+  @tag waiting: true, deliver: true, seconds: 1, retry_mode: "automatic", admission_race: true
+  test "decoder activity during writer admission rolls back the unused window", ctx do
+    with_native_reservation(ctx, fn cap ->
+      # Onset at the speech capability before the room has received a transcript.
+      :sys.replace_state(cap, &%{&1 | activity_admission: :open})
+    end)
+  end
+
+  @tag waiting: true, deliver: true, seconds: 1, retry_mode: "automatic", admission_race: true
+  test "new native speech while the writer reserves the retry cancels the unsent window", ctx do
+    with_native_reservation(ctx, fn cap ->
+      assert :ok = Vxpipe.CallEngine.Capability.SpeechToSpeech.push_text(cap, "HI")
+      assert_receive {:test_audio_output_finish, _, _}, 1_000
+      finish(ctx.sink, "RECEIVED HI")
+    end)
+  end
+
+  @tag waiting: true, deliver: true, seconds: 1, retry_mode: "automatic", account: :unprotected
+  test "tools already issued by a notice remain restricted after the room cancels it", ctx do
+    alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+    Account.observe(ctx.room)
+    {_, _, cap} = automatic_notice(ctx)
+    finish(ctx.sink, "TIMEOUT")
+    _ = :sys.get_state(cap)
+    state = :sys.get_state(ctx.authority)
+    assert state.data_retry.phase == :quiet
+    :sys.suspend(ctx.authority)
+
+    try do
+      # Onset and an already produced tool call reach the room consecutively.
+      send(
+        ctx.authority,
+        {:vxpipe_sts_speech_started, cap, ctx.context.agent_participant_id, make_ref()}
+      )
+
+      assert :ok = SpeechToSpeech.push_text(cap, ~s(TOOL account {"reference":"stale"}))
+
+      await_proposal(
+        cap,
+        state.data_retry.notice.event_id,
+        System.monotonic_time(:millisecond) + 1_000
+      )
+    after
+      :sys.resume(ctx.authority)
+    end
+
+    assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallFailed{name: "account"}},
+                   1_000
+
+    refute_received {:acted, _, _}
+    refute_received {:registered, _, _}
+  end
+
+  defp await_proposal(cap, id, deadline) do
+    state = :sys.get_state(cap)
+    assert state.data_retry_id == id
+
+    if not Enum.any?(state.tool_calls, fn {_, call} -> call.name == "account" end) do
+      assert System.monotonic_time(:millisecond) < deadline
+      await_proposal(cap, id, deadline)
+    end
+  end
+
+  defp with_native_reservation(ctx, fun) do
+    {first, _, cap} = automatic_notice(ctx)
+    finish(ctx.sink, "TIMEOUT")
+    _ = :sys.get_state(cap)
+    %{phase: :quiet, timer: timer} = :sys.get_state(ctx.authority).data_retry
+    Process.cancel_timer(timer)
+    :sys.suspend(ctx.writer)
+
+    try do
+      send(ctx.authority, {:timeout, timer, :data_retry})
+      assert %{phase: :admitting} = :sys.get_state(ctx.authority).data_retry
+      fun.(cap)
+    after
+      :sys.resume(ctx.writer)
+    end
+
+    refute_receive {:registered, _, _}, 400
+    room = :sys.get_state(ctx.authority)
+    assert room.data_deadlines == %{}
+    assert room.data_wait == nil
+    assert room.data_retry == nil
+    life = :sys.get_state(ctx.writer).requests.owners[ctx.context.agent_participant_id].lifecycle
+    assert life.id == first.id and life.attempts == 1
+    refute life.pending
+    assert life.wait == nil
+    refute_received {:test_audio_output_finish, _, _}
+  end
+
+  @tag waiting: true, deliver: true, seconds: 1, retry_mode: "automatic", admission_race: true
+  test "a late expiry of an interrupted native notice cannot cut off a newer reply", ctx do
+    alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+    {_, _, cap} = automatic_notice(ctx)
+    assert duration_ms(ctx.sink, 0) > 0
+    %{phase: :announcing, timer: timer} = :sys.get_state(ctx.authority).data_retry
+    :sys.suspend(ctx.authority)
+
+    try do
+      send(ctx.authority, {:timeout, timer, :data_retry})
+      assert {:ok, _} = SpeechToSpeech.interrupt(cap)
+      assert :ok = SpeechToSpeech.push_text(cap, "HI")
+      assert_receive {:test_audio_output_finish, _, _}, 1_000
+    after
+      :sys.resume(ctx.authority)
+    end
+
+    assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.AgentTurnInterrupted{}}, 1_000
+    _ = :sys.get_state(cap)
+    finish(ctx.sink, "RECEIVED HI")
+    refute_received {:vxpipe_event, %Vxpipe.CallEngine.Event.AgentTurnInterrupted{}}
+    refute_received {:registered, _, _}
+  end
+
+  defp automatic_notice(ctx) do
+    alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+    cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+    assert :ok = SpeechToSpeech.push_text(cap, "TOOL data_request {}")
+    assert_receive {:registered, worker, first}, 1_000
+    send(worker, :registered)
+    assert_receive {:sent, ^worker, _}
+    send(worker, {:ack, 202})
+    assert_receive {:test_audio_output_finish, _, _}, 1_000
+    finish(ctx.sink, "CHECKING")
+    assert_receive {:test_audio_output, _, %{audio_scope: :private, correlation_id: audio}}, 1_000
+    assert_receive {:test_audio_output_interrupt, _, ^audio, _}, 2_000
+    assert_receive {:test_audio_output_finish, _, turn} when turn != audio, 2_000
+    {first, audio, cap}
   end
 
   @tag waiting: true, deliver: true, seconds: 1
@@ -407,15 +635,14 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     command
   end
 
-  defp compile_plan(model, seconds, bursts?, account?) do
+  defp compile_plan(model, seconds, bursts?, account?, mode) do
+    settings = %{timeout_seconds: seconds, retry_mode: mode}
+    settings = if account? == true, do: Map.merge(settings, Account.settings()), else: settings
+
     tools =
       if account?,
-        do:
-          Map.merge(
-            Voice.tools(Map.put(Account.settings(), :timeout_seconds, seconds)),
-            Account.binding()
-          ),
-        else: Voice.tools(%{timeout_seconds: seconds})
+        do: Map.merge(Voice.tools(settings), Account.binding()),
+        else: Voice.tools(settings)
 
     options = if bursts?, do: %{unit_duration_ms: 150}, else: %{unit_duration_ms: 60}
 

@@ -79,6 +79,10 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
     GenServer.cast(coordinator, {:data_event, self(), entry})
   end
 
+  def retire_data_event(coordinator, command) do
+    GenServer.cast(coordinator, {:retire_data_event, self(), command})
+  end
+
   @spec caller_idle(GenServer.server(), SendText.t()) ::
           :ok | {:error, :busy | :unavailable}
   def caller_idle(coordinator, %SendText{} = command) do
@@ -409,7 +413,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
         case ActiveRequest.start_platform(
                entry.command,
                entry.input,
-               State.request_options(state)
+               State.request_options(state),
+               notice.retry_scheduled?
              ) do
           {:ok, current} ->
             send(room, {:vxpipe_data_dispatch, self(), notice.event_id, :started})
@@ -420,6 +425,15 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator do
             send(room, {:vxpipe_data_dispatch, self(), notice.event_id, :deferred})
             {:noreply, state}
         end
+    end
+  end
+
+  def handle_cast({:retire_data_event, room, command}, %State{owner: room} = state) do
+    selected? = &(&1 == command)
+
+    with {:ok, next} <- SourceRetirement.cancel(state, selected?, @cancel_timeout),
+         {:ok, next} <- SourceRetirement.settle(next, selected?, [], &finish_or_hold/2) do
+      {:noreply, RequestQueue.start_next(next)}
     end
   end
 

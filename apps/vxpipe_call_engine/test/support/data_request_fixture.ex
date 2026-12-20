@@ -19,6 +19,7 @@ defmodule Vxpipe.CallEngine.DataRequestFixture do
     {second, options} = Keyword.pop(options, :second, false)
     {protected, options} = Keyword.pop(options, :protected, false)
     {evidence, options} = Keyword.pop(options, :evidence, [])
+    {retry_mode, options} = Keyword.pop(options, :retry_mode, "agent")
 
     input =
       flow_input()
@@ -36,6 +37,7 @@ defmodule Vxpipe.CallEngine.DataRequestFixture do
             url: "https://example.com/crm",
             export_approved: true,
             evidence_sections: evidence,
+            retry_mode: retry_mode,
             success_field: %{section: "customer", variable: "found"}
           }
         }

@@ -177,6 +177,10 @@ defmodule Vxpipe.AgentRuntime.SessionConfiguration do
     do: {:tool_result, %{retry_tool_result?: true, tool_registry: @empty_registry}}
 
   def request_options({:tool_result, :standard}), do: {:tool_result, %{retry_tool_result?: true}}
+
+  def request_options({:engine, :reply_only}),
+    do: {:engine, %{retry_tool_result?: false, tool_registry: @empty_registry}}
+
   def request_options(origin), do: {origin, %{retry_tool_result?: false}}
 
   @spec runner_options(t(), map()) :: map()

@@ -61,7 +61,7 @@ defmodule Vxpipe.CallEngine.CallVariables do
       )
 
   def data_event(server, notice, action)
-      when action in [:prepare, :withdraw] or
+      when action in [:prepare, :withdraw, :cancel_retry, :stop_retry] or
              (is_tuple(action) and elem(action, 0) in [:accept, :consumed]),
       do: GenServer.call(server, {:data_event, notice, action}, 180)
 
@@ -77,6 +77,14 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
   def reserve_data(server, context),
     do: :gen_server.send_request(server, {:request_data, context})
+
+  # Keep the room's sender identity and ordering with reserve_data/2. A
+  # caller interruption must never block on a busy variable writer.
+  def finish_retry(server, notice, action) when action in [:cancel_retry, :stop_retry] do
+    ref = :gen_server.send_request(server, {:data_event, notice, action})
+    :gen_server.receive_response(ref, 0)
+    :ok
+  end
 
   @spec read(GenServer.server(), ReadCallVariables.t(), timeout()) ::
           {:ok, map()} | {:error, Error.t()}
@@ -245,6 +253,10 @@ defmodule Vxpipe.CallEngine.CallVariables do
 
     {:reply, reply, %{state | requests: requests}}
   end
+
+  def handle_call({:request_data, %{retry_event: _}}, {pid, _}, state)
+      when pid != state.requests.room,
+      do: {:reply, {:error, :forbidden}, state}
 
   def handle_call({:request_data, context}, _from, state) do
     {reply, next} = Vxpipe.CallEngine.DataRequest.Ledger.admit(state, context)

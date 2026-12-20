@@ -34,7 +34,10 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ToolEvents do
           cancelled?: false
         }
 
-        send_event(state, pending.evidence, event)
+        # Preserve the originating notice until the room checks admission.
+        # It is separate from route evidence for returning the tool result.
+        scope = Map.put(pending.evidence, :retry_notice, state.data_retry_id)
+        send_event(state, scope, event)
 
         {:ok,
          %{

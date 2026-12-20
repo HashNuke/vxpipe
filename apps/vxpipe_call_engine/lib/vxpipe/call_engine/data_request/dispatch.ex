@@ -18,6 +18,19 @@ defmodule Vxpipe.CallEngine.DataRequest.Dispatch do
     {DynamicSupervisor, strategy: :one_for_one, name: @supervisor, max_children: 64}
   end
 
+  def reserve_retry do
+    deadline = System.monotonic_time(:millisecond) + @admission_ms
+
+    case DynamicSupervisor.start_child(@supervisor, {__MODULE__, deadline}) do
+      {:ok, pid} -> {:ok, pid, deadline - 10}
+      _ -> {:error, :unavailable}
+    end
+  catch
+    :exit, _ -> {:error, :unavailable}
+  end
+
+  def retry_result(worker, result), do: GenServer.cast(worker, {:retry, result})
+
   def request(%Context{} = context, supervisor \\ @supervisor) do
     deadline = Deadline.evaluation(context.deadline_ms, @admission_ms)
 
@@ -53,6 +66,12 @@ defmodule Vxpipe.CallEngine.DataRequest.Dispatch do
 
   @impl true
   def handle_info(:timeout, nil), do: {:stop, :normal, nil}
+
+  @impl true
+  def handle_cast({:retry, :cancel}, nil), do: {:stop, :normal, nil}
+
+  def handle_cast({:retry, {:dispatch, attempt}}, nil),
+    do: {:noreply, attempt, {:continue, :deliver}}
 
   @impl true
   def handle_call(%Context{} = context, _from, nil) do

@@ -46,6 +46,22 @@ defmodule Vxpipe.CallEngine.Flow.DataRequestTest do
 
   defp parse(input), do: Flow.new(input, resource_id: "support", revision: 1)
 
+  test "automatic retry is explicit and existing definitions stay agent-directed" do
+    path = [:participants, "intake", :tools, "data_request", :settings, :retry_mode]
+    assert {:ok, parsed} = parse(source())
+    assert parsed.participants["intake"].tools["data_request"].settings.retry_mode == :agent
+
+    for {value, mode} <- [{"agent", :agent}, {"automatic", :automatic}] do
+      input = put_in(source(), path, value)
+      assert {:ok, parsed} = parse(JSON.decode!(JSON.encode!(input)))
+      assert parsed.participants["intake"].tools["data_request"].settings.retry_mode == mode
+    end
+
+    for invalid <- ["forever", false, nil, 1] do
+      assert {:error, _} = parse(put_in(source(), path, invalid))
+    end
+  end
+
   test "protected aliases have one consistent action identity across agents" do
     tool = %{
       type: "mcp",

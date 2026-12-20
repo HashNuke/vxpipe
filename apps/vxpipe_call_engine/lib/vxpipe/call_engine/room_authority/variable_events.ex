@@ -12,6 +12,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
   alias Vxpipe.CallEngine.RoomAuthority.{
     AgentOutput,
     CallerIdle,
+    DataRetry,
     DataWait,
     Entry,
     TurnState,
@@ -26,6 +27,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
     if notice.incarnation_id == state.snapshot.incarnation_id and
          CallVariables.whereis(notice.incarnation_id) == notice.writer and
          not Enum.any?(state.data_events, &(&1.notice.event_id == notice.event_id)) do
+      state = DataRetry.enqueue(state, notice)
       {wait, state} = DataWait.notice(state, notice)
       events = state.data_events ++ [%__MODULE__{notice: notice, wait: wait}]
       drain(%{state | data_events: events})
@@ -40,6 +42,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
       when entry.notice.event_id == event do
     _ = request(entry.notice, {:consumed, entry.ticket})
     state = DataWait.consumed(state, entry.notice)
+    state = DataRetry.started(state, entry, pid)
 
     if entry.command != nil and TurnState.active?(state, entry.command) do
       # Keep the monitor until playout settles. The room no longer needs
@@ -70,11 +73,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
 
       result in [:stale, :deferred] ->
         _ = request(entry.notice, :withdraw)
-        CallerIdle.reconcile(state)
+        state |> DataRetry.discard(entry.notice) |> CallerIdle.reconcile()
 
       true ->
         _ = request(entry.notice, {:consumed, entry.ticket})
-        state |> DataWait.consumed(entry.notice) |> CallerIdle.reconcile()
+
+        state
+        |> DataWait.consumed(entry.notice)
+        |> DataRetry.lost(entry.notice)
+        |> CallerIdle.reconcile()
     end
   end
 
@@ -95,11 +102,27 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
 
   defp drain(%{data_events: [entry | rest]} = state) do
     case dispatch(state, entry) do
-      :stale -> drain(DataWait.stale(%{state | data_events: rest}, entry))
-      :discard -> drain(DataWait.discard(%{state | data_events: rest}, entry.notice))
-      {:ok, next} -> schedule(%{next | data_events: rest})
-      {:wait, entry} -> schedule(%{state | data_events: [%{entry | delay: @retry_ms} | rest]})
-      {:retry, entry} -> schedule(%{state | data_events: [backoff(entry) | rest]})
+      :stale ->
+        drain(
+          DataWait.stale(DataRetry.discard(%{state | data_events: rest}, entry.notice), entry)
+        )
+
+      :discard ->
+        drain(
+          DataWait.discard(
+            DataRetry.discard(%{state | data_events: rest}, entry.notice),
+            entry.notice
+          )
+        )
+
+      {:ok, next} ->
+        schedule(%{next | data_events: rest})
+
+      {:wait, entry} ->
+        schedule(%{state | data_events: [%{entry | delay: @retry_ms} | rest]})
+
+      {:retry, entry} ->
+        schedule(%{state | data_events: [backoff(entry) | rest]})
     end
   end
 
@@ -120,7 +143,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.VariableEvents do
   end
 
   defp current?(state, notice) do
-    notice.status != :retry and
+    notice.status != :retry and DataRetry.current?(state, notice) and
       VariableUpdates.requester(state) ==
         {notice.participant_key, notice.participant_id, notice.activation_id}
   end

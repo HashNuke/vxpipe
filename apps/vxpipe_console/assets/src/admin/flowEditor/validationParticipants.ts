@@ -126,7 +126,7 @@ function tools(fields: Fields, item: ObjectValue, path: string[]): void {
     const tool = fields.object(value, location, ["type", "tool", "integration", "conversation_mode", ...(request ? ["settings"] : [])]);
     if (request) {
       const path = [...location, "settings"];
-      const settings = fields.object(tool.settings, path, ["url", "success_field", "timeout_seconds", "retry_limit", "export_approved", "evidence_sections", "protected_tools", "protected_transfers"]);
+      const settings = fields.object(tool.settings, path, ["url", "success_field", "timeout_seconds", "retry_limit", "retry_mode", "export_approved", "evidence_sections", "protected_tools", "protected_transfers"]);
       fields.text(settings.url, [...path, "url"], 2048);
       const flag = fields.object(settings.success_field, [...path, "success_field"], ["section", "variable"]);
       fields.identifier(flag.section, [...path, "success_field", "section"]);
@@ -138,6 +138,7 @@ function tools(fields: Fields, item: ObjectValue, path: string[]): void {
       if (settings.export_approved !== undefined && settings.export_approved !== true) fields.issue([...path,"export_approved"], "Review the shared sections, then select “Save tool”.");
       if (settings.timeout_seconds !== undefined) fields.integer(settings.timeout_seconds, [...path,"timeout_seconds"], 1, Number.MAX_SAFE_INTEGER);
       if (settings.retry_limit !== undefined) fields.integer(settings.retry_limit, [...path,"retry_limit"], 0, Number.MAX_SAFE_INTEGER);
+      if (settings.retry_mode !== undefined) fields.enumeration(settings.retry_mode, [...path,"retry_mode"], ["agent", "automatic"]);
     }
     fields.enumeration(tool.type, [...location, "type"], ["host", "mcp", "platform"]);
     fields.identifier(tool.tool, [...location, "tool"]);

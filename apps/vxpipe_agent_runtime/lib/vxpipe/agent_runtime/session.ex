@@ -89,10 +89,12 @@ defmodule Vxpipe.AgentRuntime.Session do
     :exit, _reason -> {:error, :unavailable}
   end
 
-  @spec continue(server(), String.t() | Input.t(), map(), timeout()) ::
+  @spec continue(server(), String.t() | Input.t(), map(), timeout(), :standard | :reply_only) ::
           {:ok, Result.t()} | {:error, atom()}
-  def continue(server, input, correlation, timeout \\ :infinity) do
-    GenServer.call(server, {:request, :engine, input, correlation}, timeout)
+  def continue(server, input, correlation, timeout \\ :infinity, mode \\ :standard)
+      when mode in [:standard, :reply_only] do
+    kind = if mode == :reply_only, do: {:engine, mode}, else: :engine
+    GenServer.call(server, {:request, kind, input, correlation}, timeout)
   end
 
   @doc """

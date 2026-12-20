@@ -115,7 +115,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
 
           {:error, _reason} ->
             send(connection.pid, {:vxpipe_connection_unavailable, :text_to_speech_unavailable})
-            state
+            TurnState.update(state, command, &Map.put(&1, :incomplete?, true))
         end
       else
         state
@@ -221,6 +221,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
           complete_spoken_segment(request, connection, state)
 
         :discarded ->
+          state = TurnState.update(state, request, &Map.put(&1, :incomplete?, true))
           settle_speech_segment(request, connection, state)
       end
     else

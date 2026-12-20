@@ -158,16 +158,18 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.ActiveRequest do
     start_engine(command, input, :caller_idle, options)
   end
 
-  def start_platform(%SendText{} = command, %Input{origin: :engine} = input, options),
-    do: start_engine(command, input, :platform, options)
+  def start_platform(%SendText{} = command, %Input{origin: :engine} = input, options, reply_only?) do
+    mode = if reply_only?, do: :reply_only, else: :standard
+    start_engine(command, input, :platform, options, mode)
+  end
 
-  defp start_engine(command, input, kind, options) do
+  defp start_engine(command, input, kind, options, mode \\ :standard) do
     correlation = correlation(command, options, :engine)
     session = Keyword.fetch!(options, :session)
 
     task =
       Task.Supervisor.async_nolink(Keyword.fetch!(options, :request_supervisor), fn ->
-        Session.continue(session, input, correlation, :infinity)
+        Session.continue(session, input, correlation, :infinity, mode)
       end)
 
     new(command, correlation, kind, task, options)

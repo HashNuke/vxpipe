@@ -1,12 +1,13 @@
 defmodule Vxpipe.Calls.TelephonyPlanEncoding do
-  @moduledoc "Keeps stored plan bytes and their digests compatible during the connection type rollout."
+  @moduledoc "Keeps stored plan bytes and their digests compatible as new fields are introduced."
 
-  alias Vxpipe.CallEngine.Flow.ConnectionIntent
+  alias Vxpipe.CallEngine.Flow.{ConnectionIntent, DataRequest}
   alias Vxpipe.CallEngine.Telephony.ServiceReference
 
   def encode(plan) do
     plan
     |> map_references(&wire_reference/1)
+    |> map_requests(&wire_settings/1)
     |> omit_empty_requests()
     |> omit_ordinary_call()
     |> :erlang.term_to_binary([:deterministic])
@@ -17,6 +18,7 @@ defmodule Vxpipe.Calls.TelephonyPlanEncoding do
       plan
       |> map_references(&upgrade_reference/1)
       |> Map.put_new(:data_requests, %{})
+      |> map_requests(&Map.put_new(&1, :retry_mode, :agent))
       |> Map.put_new(:diagnostic, false)
 
   defp omit_ordinary_call(%{diagnostic: false} = plan), do: Map.delete(plan, :diagnostic)
@@ -26,6 +28,31 @@ defmodule Vxpipe.Calls.TelephonyPlanEncoding do
     do: Map.delete(plan, :data_requests)
 
   defp omit_empty_requests(plan), do: plan
+
+  # Older bindings stored no retry mode. Preserve their original bytes for
+  # claim replay, and restore only that missing field before shape validation.
+  defp map_requests(%{data_requests: requests} = plan, operation) when is_map(requests) do
+    bindings =
+      Map.new(requests, fn
+        {key, %{settings: %DataRequest{} = settings} = binding} ->
+          {key, %{binding | settings: operation.(settings)}}
+
+        entry ->
+          entry
+      end)
+
+    %{plan | data_requests: bindings}
+  end
+
+  defp map_requests(plan, _), do: plan
+
+  defp wire_settings(settings) do
+    if legacy_retry?(settings), do: Map.delete(settings, :retry_mode), else: settings
+  end
+
+  @doc false
+  def legacy_retry?(%{retry_mode: :agent}), do: true
+  def legacy_retry?(_), do: false
 
   # Historical digest migrations encode a partial plan with no participant bindings.
   defp map_references(%{participants: nil} = plan, _operation), do: plan

@@ -12,6 +12,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
     Client,
     DataInput,
     DataPlayback,
+    DataRetry,
     VariableUpdates
   }
 
@@ -126,12 +127,24 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
     {:noreply, CallerIdle.reconcile(next)}
   end
 
+  defp reply(state, {:retry, worker, notice}, result) do
+    {:noreply, DataRetry.result(state, worker, notice, result)}
+  end
+
   defp reply(state, from, result) do
     GenServer.reply(from, result)
     {:noreply, state}
   end
 
-  defp admitted(state, from, ctx, attempt) do
+  defp admitted(state, {:retry, _, notice} = from, ctx, attempt) do
+    if DataRetry.current?(state, notice),
+      do: attach(state, from, ctx, attempt),
+      else: reply(state, from, {:error, :stale})
+  end
+
+  defp admitted(state, from, ctx, attempt), do: attach(state, from, ctx, attempt)
+
+  defp attach(state, from, ctx, attempt) do
     wait =
       struct!(
         __MODULE__,
@@ -145,7 +158,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
         ])
       )
 
-    wait = %{wait | tool_call_id: ctx.tool_call_id}
+    wait = %{wait | tool_call_id: ctx.tool_call_id, audible?: Map.has_key?(ctx, :retry_event)}
 
     case Map.get(state.connections, ctx.connection_id) do
       %{attachment: token} when token == ctx.attachment ->
@@ -157,27 +170,39 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
   end
 
   defp activate(state, from, ctx, wait, attempt) do
-    state = schedule(state, wait, wait.deadline - now())
-
     if active?(state, ctx) and DataInput.available?(state, ctx, wait.id) and
          Deadline.open?(ctx.admit_by) and Deadline.open?(wait.deadline) do
+      state = schedule(state, wait, wait.deadline - now())
       foreground = DataPlayback.arm(state, Map.fetch!(state.data_deadlines, wait.id), ctx)
       next = DataInput.foreground(state, foreground)
-      {pid, _} = from
+      pid = worker(from)
 
       next =
         if Map.get(ctx, :delivery) == :reserved,
           do: put_in(next.data_deliveries[Process.monitor(pid)], wait.id),
           else: next
 
-      GenServer.reply(from, {:dispatch, attempt})
+      {:noreply, next} = reply(next, from, {:dispatch, attempt})
+      next = if wait.audible?, do: DataPlayback.announced(next, wait.tool_call_id), else: next
       {:noreply, CallerIdle.reconcile(next)}
     else
       DataInput.release(state, wait)
-      failed(attempt)
-      reply(state, from, {:error, :unavailable})
+      declined(state, from, wait, attempt)
     end
   end
+
+  # A failed second input check precedes dispatch. The caller still owns
+  # the floor, so abandon this unused reservation without a failure prompt.
+  defp declined(state, {:retry, _, _} = from, _, _), do: reply(state, from, {:error, :cancelled})
+
+  defp declined(state, from, wait, attempt) do
+    state = schedule(state, wait, wait.deadline - now())
+    failed(attempt)
+    reply(state, from, {:error, :unavailable})
+  end
+
+  defp worker({:retry, pid, _notice}), do: pid
+  defp worker({pid, _tag}), do: pid
 
   defp active?(state, ctx) do
     state.startup_ready? and state.pending_participant_transfer == nil and
@@ -189,6 +214,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
   # A transferred caller can return to the same binding. Detachment
   # permanently revokes this attachment, including any background timers.
   def detached(state, connection_id) do
+    state = DataRetry.detached(state, connection_id)
     state = CallerMessages.detached(state, connection_id)
 
     Enum.reduce(state.data_deadlines, state, fn

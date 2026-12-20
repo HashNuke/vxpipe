@@ -42,11 +42,14 @@ test("a data request lists readable sections and saves the success field without
   const next = onChange.mock.calls[0]![0];
   expect(agent(next.source,"intake").tools?.data_request).toMatchObject({
     type: "platform", tool: "data_request", conversation_mode: "non_blocking",
-    settings: { url, success_field: { section: "crm", variable: "lookup.found" }, timeout_seconds: 120, retry_limit: 1 },
+    settings: { url, success_field: { section: "crm", variable: "lookup.found" }, timeout_seconds: 120, retry_limit: 1, retry_mode: "automatic" },
   });
   expect(next.source.participants.intake.tools.data_request.settings).not.toHaveProperty("export_approved");
   expect(next.source.participants.intake.tools.data_request.settings).not.toHaveProperty("evidence_sections");
   expect(validateSource(next.source).filter(issue => issue.path.includes("data_request"))).toEqual([]);
+  const invalid = structuredClone(next.source);
+  invalid.participants.intake.tools.data_request.settings.retry_mode = "forever";
+  expect(validateSource(invalid).some(issue => issue.path.at(-1) === "retry_mode")).toBe(true);
   const expanded = structuredClone(next.source);
   expanded.call_variables.sections.crm.schema.properties.extra = { type: "string" };
   expect(() => applyJson(next, JSON.stringify(expanded))).not.toThrow();
@@ -76,6 +79,7 @@ test("only transfers are selectable and older restrictions survive edits", () =>
   const onChange = vi.fn();
   render(<AgentToolsPanel participantKey="intake" document={document} onChange={onChange} integrations={[]} catalog={catalog} />);
   fireEvent.click(screen.getByRole("button", { name: "Edit data_request" }));
+  expect(screen.getByRole("checkbox", { name: /Retry automatically/ })).not.toBeChecked();
   expect(screen.getByRole("button", { name: "Save tool" })).toBeDisabled();
   expect(screen.queryByText(/Protected actions|Identity evidence|Require success before use/)).toBeNull();
   expect(screen.getByText("Require success before transfer")).toBeVisible();
@@ -90,6 +94,34 @@ test("only transfers are selectable and older restrictions survive edits", () =>
   expect(agent(onChange.mock.calls[0]![0].source, "intake").tools?.data_request?.settings).toMatchObject({
     protected_transfers: ["other"], evidence_sections: ["crm"], protected_tools: ["hangup"],
   });
+  expect(agent(onChange.mock.calls[0]![0].source, "intake").tools?.data_request?.settings).not.toHaveProperty("retry_mode");
+});
+
+test("an existing lookup can opt into automatic retries and switch back to agent choice", () => {
+  const document = structuredClone(editorStoryFixture);
+  const intake = agent(document.source, "intake");
+  intake.variable_permissions = { crm: ["read"] };
+  document.source.call_variables = { sections: { crm: { schema: { type: "object", properties: {
+    found: { type: "boolean" },
+  } } } } };
+  intake.tools = { data_request: { type: "platform", tool: "data_request", settings: {
+    url, success_field: { section: "crm", variable: "found" }, timeout_seconds: 12, retry_limit: 2, protected_transfers: [],
+  } } };
+  const onChange = vi.fn();
+  const props = { participantKey: "intake", document, onChange, integrations: [], catalog: catalogWithWebhook() };
+  const { rerender } = render(<AgentToolsPanel {...props} />);
+  for (const [index, automatic] of [true, false].entries()) {
+    fireEvent.click(screen.getByRole("button", { name: "Edit data_request" }));
+    const option = screen.getByRole("checkbox", { name: /Retry automatically/ });
+    expect((option as HTMLInputElement).checked).toBe(!automatic);
+    fireEvent.click(option);
+    fireEvent.click(screen.getByRole("button", { name: "Save tool" }));
+    const next = onChange.mock.calls[index]![0];
+    const saved = agent(next.source, "intake").tools!.data_request!.settings!;
+    expect(saved.retry_mode ?? "agent").toBe(automatic ? "automatic" : "agent");
+    expect(saved.retry_limit).toBe(2);
+    rerender(<AgentToolsPanel {...props} document={next} />);
+  }
 });
 
 test("the generic picker never adds data_request without settings", () => {

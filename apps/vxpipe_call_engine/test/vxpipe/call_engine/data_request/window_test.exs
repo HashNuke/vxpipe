@@ -4,7 +4,9 @@ defmodule Vxpipe.CallEngine.DataRequest.WindowTest do
   import Vxpipe.CallEngine.DataRequestFixture
 
   setup tags do
-    {writer, context, pin} = data_room(evidence: tags[:evidence] || [])
+    {writer, context, pin} =
+      data_room(evidence: tags[:evidence] || [], retry_mode: tags[:retry_mode] || "agent")
+
     {:dispatch, attempt} = CallVariables.request_data(writer, context)
 
     %{
@@ -197,6 +199,39 @@ defmodule Vxpipe.CallEngine.DataRequest.WindowTest do
       assert_status(ctx, :invalidated, ctx.attempt.activation_id, 1, false)
       refute_received {:vxpipe_data_request, _}
     end
+  end
+
+  for stage <- [:queued, :accepted, :consumed] do
+    @tag evidence: ["intake"], retry_mode: "automatic"
+    test "an evidence edit fences a #{stage} automatic timeout without losing the fallback",
+         ctx do
+      edit_scheduled(ctx, unquote(stage))
+    end
+  end
+
+  defp edit_scheduled(ctx, stage) do
+    expire(ctx)
+    assert :notified = outcome(ctx, :timeout)
+    assert_receive {:vxpipe_data_request, notice}
+    assert notice.retry_scheduled?
+    assert {:ok, _, token} = CallVariables.data_event(ctx.writer, notice, :prepare)
+
+    if stage != :queued,
+      do: assert(:ok = CallVariables.data_event(ctx.writer, notice, {:accept, token}))
+
+    if stage == :consumed,
+      do: assert(:ok = CallVariables.data_event(ctx.writer, notice, {:consumed, token}))
+
+    edit(ctx)
+    assert {:error, :stale} = CallVariables.data_event(ctx.writer, notice, {:accept, token})
+    if stage != :consumed, do: assert_status(ctx, :timeout, ctx.attempt.activation_id, 1, false)
+    refute_received {:vxpipe_data_request, _}
+
+    assert {:error, :stale} =
+             CallVariables.request_data(
+               ctx.writer,
+               Map.merge(ctx.context, %{tool_call_id: "stale", retry_event: notice.event_id})
+             )
   end
 
   @tag evidence: ["intake"]

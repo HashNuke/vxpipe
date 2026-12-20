@@ -143,6 +143,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
 
           state = %{state | sts_turns: Map.put(state.sts_turns, turn_key, turn)}
           state = NativeCue.started(state, turn)
+
+          state =
+            Vxpipe.CallEngine.RoomAuthority.DataRetry.native_started(state, capability, turn)
+
           state = Vxpipe.CallEngine.RoomAuthority.FirstMessage.sts_started(state, turn_key)
 
           event = struct!(AgentSpeechStarted, agent_fields(state, connection, turn))
@@ -293,6 +297,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
 
           state
           |> retire_output(provider_turn, sequence)
+          |> Vxpipe.CallEngine.RoomAuthority.DataRetry.native_interrupted(capability, turn)
           |> NativeCue.completed(turn, 0)
 
         _unknown_or_stale ->
@@ -388,7 +393,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
       turns =
         Map.new(state.sts_turns, fn {key, turn} -> {key, %{turn | overlapped?: true}} end)
 
-      %{state | sts_turns: turns}
+      Vxpipe.CallEngine.RoomAuthority.DataRetry.cancel(%{state | sts_turns: turns})
     else
       state
     end

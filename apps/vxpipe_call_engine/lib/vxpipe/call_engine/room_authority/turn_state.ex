@@ -71,6 +71,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.TurnState do
   end
 
   def complete(state, command) do
+    state = Vxpipe.CallEngine.RoomAuthority.DataRetry.completed(state, get(state, command))
     identity = key(command)
 
     connections =
@@ -160,7 +161,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.TurnState do
   def delete(%State{} = state, command) do
     {turn, turns} = Map.pop(state.agent_turns, key(command))
     state = release_dispatch(%{state | agent_turns: turns})
-    Vxpipe.CallEngine.RoomAuthority.DataPlayback.completed(state, turn)
+
+    state
+    |> Vxpipe.CallEngine.RoomAuthority.DataRetry.retired(turn)
+    |> Vxpipe.CallEngine.RoomAuthority.DataPlayback.completed(turn)
   end
 
   def clear(state), do: release_dispatch(%{state | agent_turns: %{}})

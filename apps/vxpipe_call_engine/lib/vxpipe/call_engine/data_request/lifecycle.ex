@@ -11,6 +11,9 @@ defmodule Vxpipe.CallEngine.DataRequest.Lifecycle do
     :id,
     :deadline,
     :success,
+    :scheduled,
+    :issued_by,
+    retry_mode: :agent,
     attempts: 0,
     invocations: %{},
     cooldown_replies: MapSet.new(),
@@ -20,24 +23,36 @@ defmodule Vxpipe.CallEngine.DataRequest.Lifecycle do
     pending: false
   ]
 
-  def new(%{timeout_seconds: seconds, retry_limit: retries}) do
-    %__MODULE__{window: seconds * 1000, limit: retries + 1}
+  def new(%{timeout_seconds: seconds, retry_limit: retries} = settings) do
+    %__MODULE__{
+      window: seconds * 1000,
+      limit: retries + 1,
+      retry_mode: Map.get(settings, :retry_mode, :agent)
+    }
   end
 
-  def admit(state, invocation, now) do
+  def admit(state, invocation, now, retry_event \\ nil) do
     case Map.fetch(state.invocations, invocation) do
       {:ok, reply} -> {:reply, reply, state}
       :error when map_size(state.invocations) >= 1024 -> {:error, :overloaded}
-      :error -> decide(state, invocation, now)
+      :error -> decide(state, invocation, now, retry_event)
     end
   end
 
-  defp decide(state, invocation, now) do
+  # Only the room can redeem the current timeout. Recheck after the notice
+  # and pause, since the caller or evidence could have changed meanwhile.
+  defp decide(state, _, _, event)
+       when not is_nil(event) and (event != state.scheduled or not is_nil(state.wait)),
+       do: {:error, :stale}
+
+  defp decide(state, invocation, now, event) do
+    allowed? = authorized?(state.retry_mode, state.attempts == 0, not is_nil(event))
+
     status =
       decision(
         state.success,
         state.deadline != nil and now < state.deadline,
-        state.attempts < state.limit
+        allowed? and state.attempts < state.limit
       )
 
     updated = %{state | invocations: Map.put(state.invocations, invocation, status)}
@@ -50,6 +65,8 @@ defmodule Vxpipe.CallEngine.DataRequest.Lifecycle do
          updated
          | attempts: state.attempts + 1,
            id: id,
+           scheduled: nil,
+           issued_by: event,
            success: nil,
            deadline: now + state.window,
            wait: :waiting,
@@ -59,6 +76,24 @@ defmodule Vxpipe.CallEngine.DataRequest.Lifecycle do
       {:reply, status, updated}
     end
   end
+
+  @doc false
+  def authorized?(:automatic, false, false), do: false
+  def authorized?(_, _, _), do: true
+
+  def schedule?(life, outcome, same_activation?) do
+    eligible?(
+      life.retry_mode,
+      outcome,
+      life.pending,
+      same_activation?,
+      life.attempts < life.limit
+    )
+  end
+
+  @doc false
+  def eligible?(:automatic, :timeout, true, true, true), do: true
+  def eligible?(_, _, _, _, _), do: false
 
   @doc false
   def decision(true, _, _), do: :succeeded
@@ -84,7 +119,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Lifecycle do
         true -> state.wait
       end
 
-    %{state | pending: false, wait: wait, success: nil}
+    %{state | pending: false, wait: wait, success: nil, scheduled: nil, issued_by: nil}
   end
 
   defp uuid do

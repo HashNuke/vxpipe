@@ -27,7 +27,9 @@ agents can use this tool.
    success field for each agent.
 4. Choose **Timeout (seconds)** and **Retry limit**. The defaults are
    120 seconds per attempt and one additional attempt. Set the limit to
-   zero to disable retries.
+   zero to disable retries. Leave **Retry automatically after a timeout**
+   selected for a lookup that can safely run again. Clear it if the agent
+   should decide, ask permission again or stop.
 5. Under **Require success before transfer**, select Billing from Intake's
    allowed destinations. Give only Billing the tools that require verification,
    such as an account balance lookup. Leave all destinations unchecked for
@@ -51,9 +53,10 @@ For example, you could give Intake these instructions.
 
 > Once the caller provides their account reference, request verification
 > with data_request. Transfer to Billing only after a successful verification.
-> If the request times out and a retry is available, try once more. On a
-> rejection, delivery failure or final timeout, offer general support without
-> discussing account details. Keep customer identifiers private.
+> If Vxpipe schedules a retry, tell the caller “I haven't heard back yet,
+> so I'll try once more.” On a rejection, delivery failure or final timeout,
+> offer general support without discussing account details. Keep customer
+> identifiers private.
 
 For an LLM agent, keep questions to the caller separate from the lookup.
 If the model tries to speak and start a data request in the same response,
@@ -74,34 +77,51 @@ also stops on transfer or hangup. A result during the announcement can skip
 the music. An announced transfer or hangup cannot queue a second line
 over the lookup announcement or music.
 
-The timeout starts when Vxpipe accepts the request and includes the
-announcement and any network redelivery. After a timeout,
-the agent uses its prompt to decide whether to retry. A fresh attempt gets
-a new request ID, a new window, a retry announcement and another wait.
-Network redelivery keeps the original ID and does not repeat the announcement.
-The agent does not need to poll.
+The timeout starts when Vxpipe accepts each request. It includes the first
+wait announcement and any network redelivery. Redelivery uses the original
+request ID and does not repeat the announcement or spend a retry. Each
+fresh attempt gets a new ID and a full window for the receiver to answer.
 
 For an LLM agent, the announcement after acceptance has no tools. The
-agent can use its tools again when it receives the result or timeout.
+agent gets its tools back on a result, a delivery failure or a timeout
+without an automatic retry.
 Duplicate acknowledgments stay in the conversation history without
 starting a new reply.
 
-### Explain a retry before sending it
+### Choose who retries
 
-The standard retry announcement follows acceptance of the new request.
-To give callers a chance to stop a retry, enable the **Idle** tool for the
-LLM agent and add instructions like these.
+**Automatic** is selected when you add a new data request in the editor.
+For example, with a retry limit of one, the caller can hear the following
+sequence.
 
-> On the first timeout, if a retry is available, say “I haven't heard back
-> yet, so I'll try once more.” Use idle for one second with that message.
-> If the caller responds, address their answer and cancel the planned
-> retry. Only when that pause expires uninterrupted, invoke data_request
-> silently. Once accepted, say “Checking again now.” Then wait for the
-> result. On a final timeout, offer general support.
+1. The agent starts the lookup, says “Let me check that for you” and waits.
+2. If the first request times out, the wait sound stops. The agent has one
+   turn to explain the retry. No tools can run in that turn.
+3. Vxpipe waits for the announcement to finish playing and for one quiet
+   second. If the caller speaks during either, Vxpipe cancels the retry.
+   Otherwise it sends the second request and resumes the wait sound.
+4. The agent receives the result or a final timeout and follows your
+   instructions. There is no third attempt.
 
-The pause starts after the message finishes playing. The agent decides
-whether to request the retry on the next turn. Set the retry limit to one
-for this example. The limit alone never schedules a second request.
+Vxpipe retries only an unanswered request for the same caller and active
+agent. A rejection, a delivery failure, a transfer or a change to the
+evidence can end the sequence. A missing or incomplete announcement
+cannot start another request. Give the agent a fallback for those cases.
+Use automatic mode for repeatable lookups. A receiver could still be
+working on the expired request when the new one arrives.
+
+**Agent decides** applies when the checkbox is clear. The agent receives
+the timeout and may request another attempt if eligible. Use this mode to
+ask the caller before each retry. A fresh request in this mode gets its
+announcement after acceptance. In either mode, the retry limit counts
+additional attempts for that agent across the call. A limit of two
+allows up to three requests. No polling is needed.
+
+Existing tools retain their behavior when you edit them. In a flow
+definition, set `settings.retry_mode` to `"automatic"` to opt in. Setting
+it to `"agent"` or omitting it leaves the decision to the agent. Remove
+instructions that ask the agent to call `idle` or to start another lookup
+itself when switching to automatic retries.
 
 ## Use the decision
 

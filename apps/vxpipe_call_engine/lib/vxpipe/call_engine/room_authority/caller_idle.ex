@@ -29,6 +29,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.CallerIdle do
 
   @spec activity(State.t()) :: State.t()
   def activity(%State{} = state) do
+    state = Vxpipe.CallEngine.RoomAuthority.DataRetry.cancel(state)
     state = IdleWait.cancel(state, :participant_activity)
     if state.call_lifecycle, do: CallLifecycle.activity(state.call_lifecycle)
     state
@@ -63,7 +64,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.CallerIdle do
       Entry.admission(state) == :open and
       state.first_message.status == :completed and
       map_size(state.agent_turns) == 0 and
-      state.idle_wait == nil and
+      state.idle_wait == nil and state.data_retry == nil and
       data_idle?(state.data_wait, state.data_playback, state.data_events) and
       map_size(state.background_tool_calls) == 0 and
       TextCapability.ready?(state) and

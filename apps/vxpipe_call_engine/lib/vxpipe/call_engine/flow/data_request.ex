@@ -11,6 +11,7 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
   @enforce_keys [:url, :timeout_seconds, :retry_limit, :success_field]
   @derive {Inspect, except: [:url]}
   @policy [
+    retry_mode: :agent,
     export_approved: true,
     evidence_sections: [],
     protected_tools: [],
@@ -26,6 +27,7 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
           url: String.t(),
           timeout_seconds: pos_integer(),
           retry_limit: non_neg_integer(),
+          retry_mode: :agent | :automatic,
           success_field: %{section: String.t(), variable: String.t()}
         }
 
@@ -51,6 +53,7 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
            ),
          :ok <- validate_expiry(timeout, path),
          {:ok, retries} <- retry_limit(Map.get(config, :retry_limit, 1), path),
+         {:ok, mode} <- retry_mode(Map.get(config, :retry_mode, "agent"), path),
          {:ok, field} <- success_field(config[:success_field], path ++ ["success_field"]) do
       {:ok,
        %__MODULE__{
@@ -61,6 +64,7 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
          url: config.url,
          timeout_seconds: timeout,
          retry_limit: retries,
+         retry_mode: mode,
          success_field: field
        }}
     end
@@ -109,6 +113,12 @@ defmodule Vxpipe.CallEngine.Flow.DataRequest do
 
   defp retry_limit(value, _) when is_integer(value) and value >= 0, do: {:ok, value}
   defp retry_limit(_, path), do: invalid(path ++ ["retry_limit"], "must be a nonnegative integer")
+
+  # Existing definitions may ask for permission or hand off after a timeout.
+  # A retry limit alone has never authorized sending another request.
+  defp retry_mode(value, _) when value in ["agent", :agent], do: {:ok, :agent}
+  defp retry_mode(value, _) when value in ["automatic", :automatic], do: {:ok, :automatic}
+  defp retry_mode(_, path), do: invalid(path ++ ["retry_mode"], "choose agent or automatic")
 
   defp success_field(field, path) do
     with {:ok, input} <-

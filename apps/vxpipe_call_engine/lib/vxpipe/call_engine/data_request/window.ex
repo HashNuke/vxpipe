@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Window do
   Decides who wins the race between a callback, delivery failure and
   the original deadline. Only the room can resolve the current activation.
   """
-  alias Vxpipe.CallEngine.DataRequest.{Notifications, Revocation}
+  alias Vxpipe.CallEngine.DataRequest.{Lifecycle, Notifications, Revocation}
   alias Vxpipe.CallEngine.Id
 
   def finish(%{room: room} = ledger, id, room, activation, reason)
@@ -42,10 +42,13 @@ defmodule Vxpipe.CallEngine.DataRequest.Window do
 
   defp settle(ledger, owner, attempt, activation, outcome) do
     life = owner.lifecycle
+    event_id = Id.generate(:event)
+    retry? = Lifecycle.schedule?(life, outcome, activation == attempt.activation_id)
 
     life = %{
       life
       | wait: if(is_binary(activation), do: outcome),
+        scheduled: if(retry?, do: event_id),
         pending: life.pending and outcome == :delivery_failed
     }
 
@@ -59,7 +62,8 @@ defmodule Vxpipe.CallEngine.DataRequest.Window do
     if is_binary(activation) do
       event = %{
         request_id: attempt.id,
-        event_id: Id.generate(:event),
+        event_id: event_id,
+        retry_scheduled?: retry?,
         recipient_activation_id: activation,
         status: outcome
       }

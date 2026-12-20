@@ -2,6 +2,16 @@ defmodule Vxpipe.CallEngine.DataRequest.LifecycleTest do
   use ExUnit.Case, async: true
   alias Vxpipe.CallEngine.DataRequest.Lifecycle
 
+  test "an expired automatic window cannot be spent by a new model invocation" do
+    initial = Lifecycle.new(%{timeout_seconds: 1, retry_limit: 2, retry_mode: :automatic})
+    assert {:dispatch, id, first} = Lifecycle.admit(initial, "first", 0)
+    assert {:reply, :pending, _} = Lifecycle.admit(first, "early", 999)
+    assert {:reply, :exhausted, closed} = Lifecycle.admit(first, "try-to-bypass", 1_000)
+    assert closed.id == id
+    assert closed.attempts == 1
+    assert {:reply, :requested, ^closed} = Lifecycle.admit(closed, "first", 2_000)
+  end
+
   test "replays do not renew windows or consume retry budget, even after rejection" do
     initial = Lifecycle.new(%{timeout_seconds: 120, retry_limit: 1})
     assert {:dispatch, id, first} = Lifecycle.admit(initial, "original", 0)

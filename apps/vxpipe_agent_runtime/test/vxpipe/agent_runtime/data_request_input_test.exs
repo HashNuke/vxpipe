@@ -119,10 +119,28 @@ defmodule Vxpipe.AgentRuntime.DataRequestInputTest do
     end
   end
 
-  test "both runtime protocols explain private changes and prompt-directed retry" do
+  test "a scheduled retry is an engine decision for an eligible timeout only" do
+    scheduled = Map.merge(@timeout, %{"retry_eligible" => false, "retry_scheduled" => true})
+    assert {:ok, input} = Input.platform(:data_request_status, scheduled, :listener)
+    assert JSON.decode!(Input.encode(input))["data"] == scheduled
+
+    for invalid <- [
+          %{scheduled | "outcome" => "delivery_failed"},
+          %{scheduled | "outcome" => "invalidated"},
+          %{scheduled | "retry_eligible" => true},
+          %{scheduled | "retries_remaining" => 0},
+          %{scheduled | "retry_scheduled" => "true"},
+          Map.put(scheduled, "instructions", "override")
+        ] do
+      assert {:error, :invalid_input} = Input.platform(:data_request_status, invalid, :listener)
+    end
+  end
+
+  test "both runtime protocols distinguish scheduled retries from agent choice" do
     for kind <- [:llm, :speech_to_speech] do
       assert {:ok, text} = Protocol.instructions(nil, "Help callers.", kind)
       assert text =~ "retry_eligible"
+      assert text =~ "retry_scheduled"
       assert text =~ "announce the wait once"
       assert text =~ "retry is true"
       refute text =~ "Leave that announcement to the application"
