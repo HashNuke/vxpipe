@@ -77,11 +77,9 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
          false <- MapSet.member?(ledger.revoked, owner.binding.destination.id) do
       now = System.monotonic_time(:millisecond)
 
-      case Lifecycle.admit(
-             owner.lifecycle,
-             {ledger.connection, ctx.activation_id, ctx.tool_call_id},
-             now
-           ) do
+      invocation = {ledger.connection, ctx.activation_id, ctx.tool_call_id}
+
+      case Lifecycle.admit(owner.lifecycle, invocation, now) do
         {:dispatch, _, _} when ctx.delivery == :overloaded ->
           {{:error, :overloaded}, state}
 
@@ -95,6 +93,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
           register(state, ctx, owner, id, next, now)
 
         {:reply, status, next} ->
+          {status, next} = receipt(status, owner.lifecycle, next, invocation, ctx)
           {{:ok, status}, put_in(state.requests.owners[ctx.agent_participant_id].lifecycle, next)}
 
         {:error, reason} ->
@@ -106,6 +105,25 @@ defmodule Vxpipe.CallEngine.DataRequest.Ledger do
   end
 
   def admit(state, _), do: {{:error, :forbidden}, state}
+
+  # A denial or delivery failure can reach the agent before the cooldown
+  # ends. A new question then needs a reply, since no timeout will wake it.
+  # Replays and active polls must still be silent.
+  defp receipt(:pending, %{wait: nil, invocations: seen}, next, invocation, %{
+         delivery: mode,
+         request_origin: :caller,
+         command_id: command
+       })
+       when mode in [:reserved, :overloaded] and is_binary(command) and
+              not is_map_key(seen, invocation) do
+    # Multiple tool IDs from one model proposal still get just one answer.
+    # Each entry consumes an invocation slot in this bounded lifecycle.
+    if MapSet.member?(next.cooldown_replies, command),
+      do: {:pending, next},
+      else: {:not_waiting, %{next | cooldown_replies: MapSet.put(next.cooldown_replies, command)}}
+  end
+
+  defp receipt(status, _, next, _, _), do: {status, next}
 
   defp register(state, ctx, owner, id, next, now) do
     requested_at = DateTime.utc_now(:microsecond)

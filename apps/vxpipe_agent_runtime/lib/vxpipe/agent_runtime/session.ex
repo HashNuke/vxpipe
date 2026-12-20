@@ -95,11 +95,16 @@ defmodule Vxpipe.AgentRuntime.Session do
     GenServer.call(server, {:request, :engine, input, correlation}, timeout)
   end
 
-  @doc "Consumes a private tool result with one bounded retry of its initial model attempt."
-  @spec continue_tool_result(server(), String.t(), map(), timeout()) ::
+  @doc """
+  Consumes a private tool result with one bounded retry of its initial model attempt.
+  A reply-only result keeps the same history and settlement rules, but grants no
+  tools to this request, including any repair or retry.
+  """
+  @spec continue_tool_result(server(), String.t(), map(), timeout(), :standard | :reply_only) ::
           {:ok, Result.t()} | {:error, atom()}
-  def continue_tool_result(server, input, correlation, timeout) do
-    GenServer.call(server, {:request, :tool_result, input, correlation}, timeout)
+  def continue_tool_result(server, input, correlation, timeout, mode \\ :standard)
+      when mode in [:standard, :reply_only] do
+    GenServer.call(server, {:request, {:tool_result, mode}, input, correlation}, timeout)
   catch
     :exit, _reason -> {:error, :unavailable}
   end
@@ -260,10 +265,12 @@ defmodule Vxpipe.AgentRuntime.Session do
     do: handle_call({:request, origin, input, correlation, nil}, caller, state)
 
   def handle_call(
-        {:request, origin, input, correlation, observer},
+        {:request, kind, input, correlation, observer},
         caller,
         %{status: :idle} = state
       ) do
+    {origin, overrides} = SessionConfiguration.request_options(kind)
+
     cond do
       expired?(state, correlation) ->
         {:reply, {:error, :request_expired}, state}
@@ -282,7 +289,7 @@ defmodule Vxpipe.AgentRuntime.Session do
             send(pid, {:agent_runtime_caller_admitted, correlation, token})
           end
 
-          start_request(state, request, caller, %{retry_tool_result?: origin == :tool_result})
+          start_request(state, request, caller, overrides)
         else
           {:error, reason} -> {:reply, {:error, reason}, state}
         end

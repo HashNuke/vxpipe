@@ -22,6 +22,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
   alias Vxpipe.CallEngine.RoomAuthority.{
     CallerAnswer,
     ConnectionLifecycle,
+    DataPlayback,
     EventPublisher,
     FirstMessage,
     IdleWait,
@@ -38,7 +39,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
     if authorized_continuation?(capability, command, state) do
       state
       |> TurnState.put(command)
-      |> Vxpipe.CallEngine.RoomAuthority.DataPlayback.started(command)
+      |> DataPlayback.started(command)
     else
       state
     end
@@ -130,6 +131,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
       not State.conversation_held?(state, command.participant_id) and
       TextCapability.current?(state, capability) and
       connection != nil and
+      DataPlayback.output_allowed?(
+        state.data_wait,
+        state.data_playback,
+        {command.connection_id, connection.attachment}
+      ) and
       CallerAnswer.output_allowed?(command, connection, state.text_capability.pid, text) and
       connection.participant_id == command.participant_id
   end

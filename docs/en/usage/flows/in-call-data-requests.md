@@ -34,7 +34,9 @@ agents can use this tool.
    a lookup that doesn't restrict transfers.
 6. Review the section names and choose **Save tool**. The webhook receives
    the values in all sections Intake can read, along with call and flow
-   identifiers, caller details and visible caller messages.
+   identifiers, caller details and visible caller messages. If the caller
+   spoke only to a different agent before reaching Intake, the message
+   list can be empty. Ask for any answer the receiver needs at Intake.
 7. [Configure the receiver](../integrations.md#register-the-receiver)
    with the endpoint ID and tenant public key. Each signed webhook includes
    a temporary token for sending the result. Agents using
@@ -53,6 +55,14 @@ For example, you could give Intake these instructions.
 > rejection, delivery failure or final timeout, offer general support without
 > discussing account details. Keep customer identifiers private.
 
+For an LLM agent, keep questions to the caller separate from the lookup.
+If the model tries to speak and start a data request in the same response,
+Vxpipe withholds both and asks for a reply without tools. The caller can
+then answer. A silent lookup can still run whenever that agent has the
+tool. If you require explicit consent, keep the tool off the general desk
+and route only callers who opt in to an agent with lookup access. Give
+that agent its own instructions for checking consent before the lookup.
+
 ## What the caller hears
 
 On a new attempt the agent says a short sentence such as “Let me check that
@@ -61,7 +71,8 @@ wait sound](opening-audio.md#wait-sounds). Choose **Silence** in that slot
 for a quiet wait. Speaking during the wait neither interrupts it nor supplies
 another answer. The wait ends on a result, delivery failure or timeout, and
 also stops on transfer or hangup. A result during the announcement can skip
-the music.
+the music. An announced transfer or hangup cannot queue a second line
+over the lookup announcement or music.
 
 The timeout starts when Vxpipe accepts the request and includes the
 announcement and any network redelivery. After a timeout,
@@ -69,6 +80,28 @@ the agent uses its prompt to decide whether to retry. A fresh attempt gets
 a new request ID, a new window, a retry announcement and another wait.
 Network redelivery keeps the original ID and does not repeat the announcement.
 The agent does not need to poll.
+
+For an LLM agent, the announcement after acceptance has no tools. The
+agent can use its tools again when it receives the result or timeout.
+Duplicate acknowledgments stay in the conversation history without
+starting a new reply.
+
+### Explain a retry before sending it
+
+The standard retry announcement follows acceptance of the new request.
+To give callers a chance to stop a retry, enable the **Idle** tool for the
+LLM agent and add instructions like these.
+
+> On the first timeout, if a retry is available, say “I haven't heard back
+> yet, so I'll try once more.” Use idle for one second with that message.
+> If the caller responds, address their answer and cancel the planned
+> retry. Only when that pause expires uninterrupted, invoke data_request
+> silently. Once accepted, say “Checking again now.” Then wait for the
+> result. On a final timeout, offer general support.
+
+The pause starts after the message finishes playing. The agent decides
+whether to request the retry on the next turn. Set the retry limit to one
+for this example. The limit alone never schedules a second request.
 
 ## Use the decision
 

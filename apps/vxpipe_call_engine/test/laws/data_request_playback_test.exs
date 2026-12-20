@@ -5,6 +5,38 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackLawsTest do
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.DataOutput
   @moduletag :laws
 
+  # The room serializes announcement settlement, player start and player
+  # termination. A replacement attachment does not inherit the old sink.
+  laws "speech cannot contend with an announced wait or a retiring player" do
+    law(cue(), expects: DataPlayback.output_allowed?(%{connection: :a, audible?: false}, nil, :a))
+    law(terminal_cue(), expects: not DataPlayback.action_allowed?(%{connection: :a}, nil, :a))
+
+    law(terminal_drain(),
+      expects: not DataPlayback.action_allowed?(nil, %{wait: %{connection: :a}}, :a)
+    )
+
+    law(terminal_released(), expects: DataPlayback.action_allowed?(nil, nil, :a))
+
+    law(starting(),
+      expects: not DataPlayback.output_allowed?(%{connection: :a, audible?: true}, nil, :a)
+    )
+
+    law(player_stopping(),
+      expects: not DataPlayback.output_allowed?(nil, %{wait: %{connection: :a}}, :a)
+    )
+
+    law(replaced(),
+      expects:
+        DataPlayback.output_allowed?(
+          %{connection: :a, audible?: true},
+          %{wait: %{connection: :a}},
+          :b
+        )
+    )
+
+    law(released(), expects: DataPlayback.output_allowed?(nil, nil, :a))
+  end
+
   # Bursts can end before the provider has produced its full announcement.
   # A non-idle provider must establish a new quiet interval after each burst.
   laws "a queued burst prevents confirmation even after a quiet interval" do

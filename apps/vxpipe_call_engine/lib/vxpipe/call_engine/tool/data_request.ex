@@ -20,12 +20,23 @@ defmodule Vxpipe.CallEngine.Tool.DataRequest do
   def result(%Attempt{retry?: retry?}), do: requested(retry?)
   def result(:requested), do: requested(nil)
   def result(:pending), do: %{"status" => "pending"}
+  def result(:not_waiting), do: %{"status" => "pending", "waiting" => false}
   def result(:exhausted), do: %{"status" => "exhausted"}
   def result(:succeeded), do: %{"status" => "succeeded"}
 
   @doc false
   def requested(nil), do: %{"status" => "requested"}
   def requested(retry?), do: %{"status" => "requested", "retry" => retry?}
+
+  def reply_mode(%{"status" => "requested", "retry" => retry?}) when is_boolean(retry?),
+    do: :reply_only
+
+  # A duplicate is still an observation in the next turn's history, but
+  # prompting a new turn for it could start an unbounded chain of polls.
+  def reply_mode(%{"status" => "requested"}), do: :retain
+  def reply_mode(%{"status" => "pending", "waiting" => false}), do: :reply_only
+  def reply_mode(%{"status" => "pending"}), do: :retain
+  def reply_mode(_result), do: :standard
 
   @impl true
   def execute(args, %Context{} = context) when map_size(args) == 0,

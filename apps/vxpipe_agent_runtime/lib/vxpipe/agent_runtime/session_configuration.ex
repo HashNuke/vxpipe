@@ -35,6 +35,8 @@ defmodule Vxpipe.AgentRuntime.SessionConfiguration do
   defstruct @enforce_keys
 
   @type t :: %__MODULE__{}
+  {:ok, empty_registry} = ToolRegistry.new([])
+  @empty_registry empty_registry
 
   @doc false
   @spec pin_compaction(keyword()) :: {:ok, keyword()} | {:error, atom()}
@@ -167,6 +169,15 @@ defmodule Vxpipe.AgentRuntime.SessionConfiguration do
   end
 
   def new(_options), do: {:error, :invalid_configuration}
+
+  # Apply the restriction only to this request worker. Both kinds of result
+  # retain the same overlap, history and bounded provider retry rules.
+  @doc false
+  def request_options({:tool_result, :reply_only}),
+    do: {:tool_result, %{retry_tool_result?: true, tool_registry: @empty_registry}}
+
+  def request_options({:tool_result, :standard}), do: {:tool_result, %{retry_tool_result?: true}}
+  def request_options(origin), do: {origin, %{retry_tool_result?: false}}
 
   @spec runner_options(t(), map()) :: map()
   def runner_options(

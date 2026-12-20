@@ -18,14 +18,30 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
     configure()
     Vxpipe.CallEngine.TestDataRequestHTTP.configure()
 
+    if tags[:overlap] do
+      Application.put_env(:vxpipe_call_engine, :blocking_tool_observer, self())
+      on_exit(fn -> Application.delete_env(:vxpipe_call_engine, :blocking_tool_observer) end)
+    end
+
     Voice.start(
       speech_to_text: tags[:recognizer] || %{provider: "morse", model: "morse"},
       first_message: tags[:first_message] || "wait_for_input",
       billing_transfer: tags[:transfer] || false,
       wait_sounds: if(tags[:silent], do: nil, else: %{call_setup: nil}),
       settings: %{timeout_seconds: tags[:seconds] || 120, evidence_sections: ["crm"]},
-      tools: %{"lookup_test" => %{type: "host", tool: "lookup_test"}},
-      host_tools: %{"lookup_test" => TestLookupAction}
+      tools: %{
+        "end_call" => %{type: "platform", tool: "hangup"},
+        "lookup_test" => %{type: "host", tool: "lookup_test"},
+        "wait_for_test" => %{
+          type: "host",
+          tool: "wait_for_test",
+          conversation_mode: "non_blocking"
+        }
+      },
+      host_tools: %{
+        "lookup_test" => TestLookupAction,
+        "wait_for_test" => Vxpipe.CallEngine.TestBlockingTool
+      }
     )
   end
 
@@ -47,6 +63,100 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
     refute_received {:test_agent_runtime_stream, _, _}
     :ok = TestAudioOutputSink.complete_interrupt(ctx.sink)
     assert_receive {:DOWN, ^monitor, :process, ^player, :normal}, 1_000
+    assert_resume(ctx, "call_variables_updated")
+  end
+
+  @tag overlap: true, first_message: "generated"
+  test "a late background completion cannot send speech into the private wait sound", ctx do
+    {ctx, audio, late, result} = background_during_wait(ctx)
+    reply(late, :speaker, "Another update.")
+    turn = result.correlation.tool_context.correlation_id
+    refute_receive {:test_tts_control, _, _}, 150
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^turn}}, 1_000
+    finish_wait(ctx, audio)
+  end
+
+  for {name, args} <- [
+        {"end_call", %{"announcement" => "Goodbye."}},
+        {"transfer", %{"destination" => "billing", "announcement" => "Transferring."}}
+      ] do
+    @tag overlap: true, first_message: "generated", transfer: true
+    test "an announced #{name} cannot compete with the lookup's private player", ctx do
+      {ctx, audio, late, result} = background_during_wait(ctx)
+      assert Enum.any?(result.tools, &(&1.name == unquote(name)))
+
+      {:ok, action} =
+        ToolCall.new(
+          id: "late-action",
+          name: unquote(name),
+          arguments: unquote(Macro.escape(args))
+        )
+
+      {:ok, response} = ModelResponse.new(text: "", tool_calls: [action])
+      send(late, {:test_agent_runtime_response, {:ok, response}})
+      refute_receive {:test_tts_control, _, _}, 150
+      assert_receive {:test_agent_runtime_stream, model, observation}, 1_500
+      assert List.last(observation.messages).content =~ ~s("outcome":{"status":"failed"})
+      reply(model, :listener, nil)
+      id = observation.correlation.tool_context.correlation_id
+      assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^id}}, 1_000
+      refute_received {:test_tts_control, _, _}
+      finish_wait(ctx, audio)
+    end
+  end
+
+  @tag overlap: true, first_message: "generated"
+  test "an announced hangup cannot queue behind a lookup cue that is still playing", ctx do
+    {ctx, worker} = background_during_cue(ctx)
+    send(worker, :release_test_tool)
+    assert_receive {:test_agent_runtime_stream, late, _}, 1_000
+
+    {:ok, action} =
+      ToolCall.new(id: "late", name: "end_call", arguments: %{"announcement" => "Bye."})
+
+    {:ok, response} = ModelResponse.new(text: "", tool_calls: [action])
+    send(late, {:test_agent_runtime_response, {:ok, response}})
+
+    assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallFailed{tool_call_id: "late"}},
+                   1_000
+
+    release_playback(ctx.sink)
+    {_, audio} = playing(ctx)
+    assert_receive {:test_agent_runtime_stream, model, observation}, 1_500
+    reply(model, :listener, nil)
+    id = observation.correlation.tool_context.correlation_id
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^id}}, 1_000
+    refute_received {:test_tts_control, _, _}
+    finish_wait(ctx, audio)
+  end
+
+  defp background_during_cue(ctx) do
+    assert_receive {:test_agent_runtime_stream, provider, _}
+    {:ok, other} = ToolCall.new(id: "other", name: "wait_for_test", arguments: %{})
+    {:ok, response} = ModelResponse.new(text: "", tool_calls: [other])
+    send(provider, {:test_agent_runtime_response, {:ok, response}})
+    assert_receive {:test_blocking_tool_started, worker}, 1_000
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{}}, 1_000
+
+    {ctx, _} = announce(ctx, initiate(ctx), "lookup", false)
+    {ctx, worker}
+  end
+
+  defp background_during_wait(ctx) do
+    {ctx, worker} = background_during_cue(ctx)
+    release_playback(ctx.sink)
+    {_, audio} = playing(ctx)
+
+    send(worker, :release_test_tool)
+    assert_receive {:test_agent_runtime_stream, late, result}, 1_000
+    assert List.last(result.messages).content =~ "other"
+    {ctx, audio, late, result}
+  end
+
+  defp finish_wait(ctx, audio) do
+    assert_held(ctx)
+    assert {:ok, _} = Voice.respond(ctx)
+    assert_receive {:test_audio_output_interrupt, _, ^audio, _}, 1_000
     assert_resume(ctx, "call_variables_updated")
   end
 
@@ -516,13 +626,14 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
   end
 
   @tag seconds: 1
-  test "expiry interrupts the sound before the agent can choose an announced retry", ctx do
+  test "expiry restores tools after a speech-only cue so the agent can choose a retry", ctx do
     {first, _} = announce(ctx, initiate(ctx), "first", false)
     release_playback(ctx.sink)
     {_, audio} = playing(first)
     assert_receive {:test_audio_output_interrupt, _, ^audio, _}, 2_500
     assert_receive {:test_agent_runtime_stream, provider, request}, 1_500
     assert %{"outcome" => "timeout", "retry_eligible" => true} = data(request, first.id)
+    assert Enum.any?(request.tools, &(&1.name == "data_request"))
     {second, _} = announce(ctx, provider, "another", true)
     refute first.id == second.id
     release_playback(ctx.sink)
@@ -532,6 +643,75 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
 
     assert %{"outcome" => "timeout", "retry_eligible" => false} =
              assert_resume(second, "data_request_status")
+  end
+
+  @tag seconds: 1
+  test "the agent can finish a spoken retry notice before submitting a fresh request", ctx do
+    {first, _} = begin_retry_notice(ctx)
+    refute_receive {:test_agent_runtime_stream, _, _}, 1_100
+    refute_received {:registered, _, _}
+    release_playback(ctx.sink)
+
+    assert_receive {:test_agent_runtime_stream, retry, followup}, 2_000
+    assert JSON.decode!(List.last(followup.messages).content)["event"] == "idle_timeout"
+    assert Enum.any?(followup.tools, &(&1.name == "data_request"))
+    refute_received {:registered, _, _}
+    {second, _} = announce(ctx, retry, "retry", true, "Checking again now.")
+    refute first.id == second.id
+    assert {:error, :expired} = Voice.respond(first)
+    assert {:ok, %{queued_at: nil} = receipt} = Voice.respond(second)
+    refute_received {:test_agent_runtime_stream, _, _}
+    release_playback(ctx.sink)
+    assert %{"success" => true} = assert_resume(second, "call_variables_updated")
+    assert {:ok, settled} = Voice.respond(second)
+    assert settled.event_id == receipt.event_id
+    assert settled.queued_at
+    refute_received {:test_tts_control, _, _}
+    refute_received {:registered, _, _}
+  end
+
+  @tag seconds: 1
+  test "caller input during the pause cancels the planned retry follow-up", ctx do
+    {_, notice} = begin_retry_notice(ctx)
+    release_playback(ctx.sink)
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^notice}}
+    assert %{phase: :quiet, token: token} = :sys.get_state(ctx.authority).idle_wait
+    submit(ctx.room, ctx.caller, "Please don't try again.", "decline")
+    assert_receive {:test_agent_runtime_stream, model, input}, 1_000
+    assert JSON.decode!(List.last(input.messages).content)["message"] == "Please don't try again."
+    assert Enum.any?(input.messages, &(&1.content =~ ~s("status":"cancelled")))
+    reply(model, :listener, nil)
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "decline"}}
+    send(ctx.authority, {:vxpipe_idle_wait_deadline, token, :quiet})
+    assert :sys.get_state(ctx.authority).idle_wait == nil
+    refute_receive {:test_agent_runtime_stream, _, _}, 100
+    refute_received {:registered, _, _}
+  end
+
+  defp begin_retry_notice(ctx) do
+    {first, _} = announce(ctx, initiate(ctx), "first", false)
+    release_playback(ctx.sink)
+    {_, audio} = playing(first)
+    assert_receive {:test_audio_output_interrupt, _, ^audio, _}, 2_500
+    assert_receive {:test_agent_runtime_stream, provider, request}, 1_500
+    assert %{"outcome" => "timeout", "retry_eligible" => true} = data(request, first.id)
+    assert {:error, :expired} = Voice.respond(first)
+
+    # Waiting for the idle event puts actual caller playout before the second
+    # dispatch. A mixed speech + data_request proposal would not order them.
+    assert Enum.any?(request.tools, &(&1.name == "idle"))
+    notice = "I haven't heard back yet, so I'll try once more."
+
+    {:ok, idle} =
+      ToolCall.new(id: "notice", name: "idle", arguments: %{"duration_seconds" => 1})
+
+    {:ok, response} = ModelResponse.new(text: speaker_preamble(notice), tool_calls: [idle])
+    send(provider, {:test_agent_runtime_response, {:ok, response}})
+    assert_receive {:test_tts_control, _, speak}, 1_000
+    assert JSON.decode!(speak)["text"] == notice
+    turn = request.correlation.tool_context.correlation_id
+    begin_playback(ctx.voice, ctx.sink, "notice", turn)
+    {first, turn}
   end
 
   test "delivery failure stops the player and reports a separate outcome", ctx do
@@ -587,12 +767,17 @@ defmodule Vxpipe.CallEngine.DataRequest.PlaybackTest do
 
     assert_receive {:test_agent_runtime_stream, speaker, request}, 1_000
     assert List.last(request.messages).content =~ "requested"
+    if id != "earliest", do: assert(request.tools == [])
     {speaker, request}
   end
 
   defp announce(ctx, provider, id, retry?) do
-    {speaker, request} = invoke(provider, id, retry?)
     text = if retry?, do: "I'll try again.", else: "Let me check."
+    announce(ctx, provider, id, retry?, text)
+  end
+
+  defp announce(ctx, provider, id, retry?, text) do
+    {speaker, request} = invoke(provider, id, retry?)
     reply(speaker, :speaker, text)
     assert_receive {:test_tts_control, _, speak}
     assert JSON.decode!(speak)["text"] == text

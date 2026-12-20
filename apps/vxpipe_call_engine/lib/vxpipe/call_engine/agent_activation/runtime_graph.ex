@@ -252,7 +252,11 @@ defmodule Vxpipe.CallEngine.AgentActivation.RuntimeGraph do
       maximum_pending_invocations: Keyword.fetch!(options, :maximum_tool_invocations),
       request_timeout_ms: Keyword.fetch!(options, :request_timeout_ms),
       event_destination: coordinator,
-      round_admission: round_admission(activation_id, tools, options),
+      round_admission:
+        Vxpipe.CallEngine.DataRequest.RoundAdmission.wrap(
+          tools,
+          guardrail_admission(activation_id, tools, options)
+        ),
       maximum_admission_repairs: Keyword.get(options, :maximum_admission_repairs, 2),
       name: session
     ]
@@ -305,7 +309,7 @@ defmodule Vxpipe.CallEngine.AgentActivation.RuntimeGraph do
   # domain-neutral `RoundAdmission` callback into participant guardrails.
   # Terminal kinds come from `%InvocationBinding{}` handlers (binding-derived),
   # never from hardcoded tool names.
-  defp round_admission(activation_id, tools, options) do
+  defp guardrail_admission(activation_id, tools, options) do
     case Keyword.fetch(options, :guardrails) do
       :error ->
         nil

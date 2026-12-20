@@ -49,7 +49,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
 
     ctx =
       context
-      |> Map.take([:command_id, :correlation_id | @identity])
+      |> Map.take([:command_id, :correlation_id, :request_origin | @identity])
       |> Map.put(:admit_by, until_ms - 10)
       |> Map.put(:delivery, delivery)
 

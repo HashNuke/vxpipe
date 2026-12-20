@@ -13,6 +13,7 @@ defmodule Vxpipe.CallEngine.DataRequest.Lifecycle do
     :success,
     attempts: 0,
     invocations: %{},
+    cooldown_replies: MapSet.new(),
     # A transport failure can end the wait while the application still has
     # time to respond. Silent evidence invalidation does the converse.
     wait: nil,

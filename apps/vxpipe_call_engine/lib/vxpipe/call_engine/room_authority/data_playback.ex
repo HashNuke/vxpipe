@@ -42,6 +42,18 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataPlayback do
   def announcing?(%{data_wait: %{id: id, cue: cue}}, %{id: id}), do: cue != nil
   def announcing?(_, _), do: false
 
+  # Reserve this attachment as soon as its cue settles, including a silent
+  # wait or a player still starting. On release the player owns the sink
+  # until its interrupt finishes, even though the foreground wait is gone.
+  def output_allowed?(%{connection: connection, audible?: true}, _, connection), do: false
+  def output_allowed?(_, %{wait: %{connection: connection}}, connection), do: false
+  def output_allowed?(_, _, _), do: true
+
+  # Terminal actions use a different synthesizer path. They cannot queue
+  # behind the lookup's own cue and race the player when it completes.
+  def action_allowed?(%{connection: connection}, _, connection), do: false
+  def action_allowed?(_, playback, connection), do: output_allowed?(nil, playback, connection)
+
   def started(
         %{data_wait: %{tool_call_id: id, cue: %{source: source} = cue}} = state,
         %ContinueAgent{tool_call_id: id, source_command_id: source} = command

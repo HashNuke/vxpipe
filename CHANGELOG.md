@@ -25,6 +25,10 @@
 - Asterisk and SIP calls now start with the configured recording service.
   Saving or publishing a flow warns when new calls cannot be recorded,
   even if older recordings are still available.
+- [Data requests](docs/en/usage/flows/in-call-data-requests.md) now give
+  LLM agents a separate turn for the wait announcement. A spoken offer
+  cannot start a lookup in the same response, and duplicate requests
+  no longer prompt repeated announcements over the wait music.
 
 ### Removed
 

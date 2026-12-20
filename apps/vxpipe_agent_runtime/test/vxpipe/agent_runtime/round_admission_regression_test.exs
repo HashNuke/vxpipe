@@ -157,6 +157,39 @@ defmodule Vxpipe.AgentRuntime.RoundAdmissionRegressionTest do
     refute_received {:agent_runtime_event, %{kind: :text_delta}}
   end
 
+  test "a reply-only result keeps its tool restriction through retry and restores the next turn" do
+    session = start_session([descriptor!("check_balance", :balance, {:accepted, :blocking})], [])
+    cue = %{request_id: "cue"}
+
+    task =
+      Task.async(fn ->
+        Session.continue_tool_result(session, "lookup started", cue, 2_000, :reply_only)
+      end)
+
+    release_pending_context("cue", [])
+    assert_receive {:model_provider_process, first, %{tools: []}}
+    send(first, {:test_model_response, {:error, :transport_error}})
+    assert_receive {:model_provider_process, retry, %{tools: []}}, 1_000
+
+    send(
+      retry,
+      {:test_model_response, ModelResponse.new(text: TestDialogue.speaker("One moment."))}
+    )
+
+    assert {:ok, %Result{status: :completed}} = Task.await(task)
+
+    next = request(session, "What happened?", "next")
+    release_pending_context("next", [])
+    assert_receive {:model_provider_process, model, input}
+    assert Enum.map(input.tools, & &1.name) == ["check_balance"]
+
+    assert Enum.count(input.messages, &(&1.origin == :engine and &1.content == "lookup started")) ==
+             1
+
+    send(model, {:test_model_response, ModelResponse.new(text: TestDialogue.speaker("Done."))})
+    assert {:ok, %Result{status: :completed}} = Task.await(next)
+  end
+
   test "tool continuation retries after withheld partial output and releases only the second stream" do
     session =
       start_session([],
