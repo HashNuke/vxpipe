@@ -20,6 +20,9 @@
 
 ### Changed
 
+- The [flow editor skill](skills/vxpipe-flow-editor/SKILL.md) now explains
+  how to separate lookup consent from a transfer, verify a retry and confirm
+  that a call has a playable recording.
 - The [flow editor](docs/en/usage/flows/telephony-and-models.md) now uses the
   same searchable connection dropdown for callers, callees and transfer
   destinations, whether or not Asterisk is configured.
