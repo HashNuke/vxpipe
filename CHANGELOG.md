@@ -37,6 +37,9 @@
   LLM agents a separate turn for the wait announcement. A spoken offer
   cannot start a lookup in the same response, and duplicate requests
   no longer prompt repeated announcements over the wait music.
+- A spoken sentence after a short pause in the same agent turn now keeps
+  its [playback link](docs/en/usage/call-details.md#recording-and-published-details)
+  when the first recorded frame starts just after the speech event.
 
 ### Removed
 

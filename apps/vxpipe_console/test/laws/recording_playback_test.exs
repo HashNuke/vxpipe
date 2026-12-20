@@ -27,4 +27,18 @@ defmodule Vxpipe.Console.RecordingPlaybackTest do
     law(ended_early(), expects: not first_frame?(true, true, true, false, false))
     law(unrecorded(), expects: not first_frame?(true, true, true, true, true))
   end
+
+  # Resolve the prior sentence, its final recorded sample and the next
+  # covered frame from the ordered delivery events and the track manifest.
+  def continuation?(matched_pair, same_scope, previous_recorded, target) do
+    matched_pair and same_scope and previous_recorded and target
+  end
+
+  laws "a pause can end at the next recorded sentence in the same turn" do
+    law(continued(), expects: continuation?(true, true, true, true))
+    law(no_start(), expects: not continuation?(false, true, true, true))
+    law(changed_policy(), expects: not continuation?(true, false, true, true))
+    law(absent_prior(), expects: not continuation?(true, true, false, true))
+    law(inside_gap(), expects: not continuation?(true, true, true, false))
+  end
 end

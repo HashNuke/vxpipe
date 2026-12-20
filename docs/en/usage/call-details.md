@@ -72,6 +72,8 @@ a spoken line to jump to that turn. A paused player stays paused. Hover or
 focus the timestamp to see local and UTC times. Only turns with a matching
 speech event and recorded audio have a playback link. The position is based
 on the archived speech start and may differ slightly from the first audible word.
+If an agent pauses between sentences, the next timestamp can jump to the
+first recorded frame of that sentence. Unrecorded turns have no playback link.
 
 Use **Playback speed** to listen at 0.75× through 2×. **Download recording**
 saves the original multitrack file. If playback fails, you can still download

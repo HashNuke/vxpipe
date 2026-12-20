@@ -36,15 +36,37 @@ defmodule Vxpipe.Console.RecordingOffsets do
          %{kind: :agent_output_delivery_started, payload: %{"output_id" => id}} = fact,
          acc
        )
-       when is_binary(id),
-       do: Map.put_new(acc, {:output, fact.participant_id, id}, fact.occurred_at)
+       when is_binary(id) do
+    acc
+    |> Map.put_new({:output, fact.participant_id, id}, fact.occurred_at)
+    |> Map.put({:playing, fact.participant_id}, {id, turn_scope(fact)})
+  end
 
   defp index_time(
          %{kind: :agent_output_delivered, payload: %{"output_id" => id}} = fact,
          acc
        )
-       when is_binary(id),
-       do: Map.put_new(acc, {:delivered, fact.participant_id, id}, fact.occurred_at)
+       when is_binary(id) do
+    speaker = fact.participant_id
+    scope = turn_scope(fact)
+    {playing, acc} = Map.pop(acc, {:playing, speaker})
+    {last, acc} = Map.pop(acc, {:last_delivery, speaker})
+    acc = Map.put_new(acc, {:delivered, speaker, id}, fact.occurred_at)
+
+    if scope && playing == {id, scope} do
+      acc = Map.put(acc, {:last_delivery, speaker}, {id, scope, fact.occurred_at})
+
+      case last do
+        {previous, ^scope, at} when previous != id ->
+          Map.put_new(acc, {:preceding, speaker, id}, at)
+
+        _ ->
+          acc
+      end
+    else
+      acc
+    end
+  end
 
   defp index_time(%{kind: :participant_turn_started, payload: %{"modality" => mode}} = fact, acc)
        when mode in [:audio, "audio"], do: put_start(acc, :accepted_input, fact)
@@ -53,6 +75,15 @@ defmodule Vxpipe.Console.RecordingOffsets do
     do: put_start(acc, :agent_output_generated, fact)
 
   defp index_time(_, acc), do: acc
+
+  defp turn_scope(fact) do
+    revision = Map.get(fact.source_policy, "media_policy_revision")
+
+    if is_binary(fact.correlation_id) and is_binary(fact.activation_id) and
+         is_binary(fact.connection_id) and is_integer(revision) do
+      {fact.correlation_id, fact.activation_id, fact.connection_id, revision}
+    end
+  end
 
   defp put_start(acc, kind, %{correlation_id: id} = fact) when is_binary(id) do
     Map.put_new(acc, {kind, fact.participant_id, id}, fact.occurred_at)
@@ -74,16 +105,22 @@ defmodule Vxpipe.Console.RecordingOffsets do
       else: by_turn
   end
 
-  # A delivery event can precede the first 20 ms room frame. Only the same
-  # output spanning that frame can anchor a seek at the start of the track.
+  # A delivery event can precede the next 20 ms frame on the room clock.
+  # The same output must span that frame and the target must be recorded.
   defp seek_sample(track, entry, times, opened, at) do
     sample = room_sample(at, opened, track.sample_rate)
-    first = track.started_offset_samples
 
     with :agent_output_generated <- entry.kind,
          0 <- track.reconnection,
-         true <- sample >= 0 and (first - sample) in 1..div(track.sample_rate, 50),
          ^at <- Map.get(times, {:output, entry.participant_id, entry.id}),
+         first <-
+           first_frame(
+             track,
+             sample,
+             opened,
+             Map.get(times, {:preceding, entry.participant_id, entry.id})
+           ),
+         true <- sample >= 0 and (first - sample) in 1..div(track.sample_rate, 50),
          %DateTime{} = finish <- Map.get(times, {:delivered, entry.participant_id, entry.id}),
          true <- room_sample(finish, opened, track.sample_rate) > first do
       first
@@ -91,6 +128,23 @@ defmodule Vxpipe.Console.RecordingOffsets do
       _ -> sample
     end
   end
+
+  # Only a recorded preceding sentence in the same turn can establish a
+  # pause. A standalone output in a gap never skips ahead to later audio.
+  defp first_frame(track, sample, opened, %DateTime{} = prior) do
+    previous = room_sample(prior, opened, track.sample_rate)
+
+    Enum.find_value(track.gaps, track.started_offset_samples, fn
+      %{"offset_samples" => start, "sample_count" => count}
+      when previous <= start and start <= sample and sample < start + count ->
+        if covered?(track, previous - 1), do: start + count
+
+      _ ->
+        nil
+    end)
+  end
+
+  defp first_frame(track, _, _, _), do: track.started_offset_samples
 
   defp room_sample(time, opened, rate),
     do: div(DateTime.diff(time, opened, :microsecond) * rate, 1_000_000)

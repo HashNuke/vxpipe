@@ -155,6 +155,99 @@ defmodule Vxpipe.Console.CallInspectionRecordingTest do
            ]
   end
 
+  test "a second spoken sentence seeks to the first recorded frame after its pause" do
+    assert second_offset(52_646) == 52_600
+    assert second_offset(52_640) == 52_600
+    assert second_offset(52_639) == nil
+    assert second_offset(52_680) == 52_620
+  end
+
+  test "a gap has no shortcut across turns, policy changes or unrelated speech" do
+    assert second_offset(52_646, first_turn: "other") == nil
+    assert second_offset(52_646, first_revision: 4) == nil
+    assert second_offset(52_646, first_activation: "another") == nil
+    assert second_offset(52_646, first_connection: "other") == nil
+    assert second_offset(52_646, first_started: "other") == nil
+    assert second_offset(52_646, first_finish: 52_600) == nil
+    assert second_offset(52_646, first_revision: nil) == nil
+    assert second_offset(52_646, second_revision: 6) == nil
+    assert second_offset(52_646, finish: 52_660) == nil
+    assert second_offset(52_646, delivered: "first") == nil
+    assert second_offset(52_646, reconnection: 1) == nil
+  end
+
+  defp second_offset(start, options \\ []) do
+    opening = room_opened(%{"requested" => true, "configured" => true})
+
+    first = %{
+      opening
+      | correlation_id: Keyword.get(options, :first_turn, "turn"),
+        connection_id: Keyword.get(options, :first_connection, "listener"),
+        activation_id: Keyword.get(options, :first_activation, "membership"),
+        source_policy: %{"media_policy_revision" => Keyword.get(options, :first_revision, 5)}
+    }
+
+    second = %{
+      opening
+      | correlation_id: "turn",
+        activation_id: "membership",
+        connection_id: "listener",
+        source_policy: %{"media_policy_revision" => 5}
+    }
+
+    finish = %{
+      second
+      | source_policy: %{"media_policy_revision" => Keyword.get(options, :second_revision, 5)}
+    }
+
+    facts =
+      [
+        {first, "first", :agent_output_generated, 48_440,
+         %{"text" => "Your renewal is in June."}},
+        {second, "second", :agent_output_generated, 48_440, %{"text" => "Anything else?"}},
+        {first, "start1", :agent_output_delivery_started, 48_590,
+         %{"output_id" => Keyword.get(options, :first_started, "first")}},
+        {first, "end1", :agent_output_delivered, Keyword.get(options, :first_finish, 52_511),
+         %{"output_id" => "first"}},
+        {second, "start2", :agent_output_delivery_started, start, %{"output_id" => "second"}},
+        {finish, "end2", :agent_output_delivered, Keyword.get(options, :finish, 54_146),
+         %{"output_id" => Keyword.get(options, :delivered, "second")}}
+      ]
+      |> Enum.with_index(2)
+      |> Enum.map(fn {{fact, id, kind, ms, payload}, i} ->
+        %{
+          fact
+          | id: id,
+            sequence: i,
+            kind: kind,
+            participant_id: "caller-runtime",
+            occurred_at: DateTime.add(opening.occurred_at, ms, :millisecond),
+            payload: payload
+        }
+      end)
+
+    room = %{
+      artifact("room", 9_280, :complete)
+      | kind: :room_track,
+        participant_id: nil,
+        started_offset_samples: 960,
+        ended_offset_samples: 10_240
+    }
+
+    speaker = %{
+      artifact("agent", 86_720, :incomplete)
+      | started_offset_samples: 777_600,
+        ended_offset_samples: 866_240,
+        reconnection: Keyword.get(options, :reconnection, 0),
+        gaps: [%{"offset_samples" => 840_640, "sample_count" => 1_920}]
+    }
+
+    result = result_with([opening | facts], [room, speaker], plan(true))
+    lines = CallInspectionPresenter.present(result)["timeline"]
+    [%{"value" => _}, %{"value" => question}] = Enum.filter(lines, &(&1["kind"] == "message"))
+    question["recording_offset_ms"]
+  end
+
   test "a spoken greeting can start just before its first recorded frame" do
     for rate <- [16_000, 48_000] do
       assert greeting_offset(rate, 880, 4_102) == 340
