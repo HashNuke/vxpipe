@@ -60,6 +60,44 @@ defmodule Vxpipe.Calls.CallRecordingStatusTest do
     assert details["incomplete_artifact_count"] == 1
   end
 
+  test "failed capture leaves a playable but incomplete recording" do
+    closure = fact(2, :archive_stream_closed, %{"recording_capture_failed" => true})
+    facts = [room_opened(%{"requested" => true, "configured" => true}), closure]
+    artifacts = [artifact("survivor", 320, :complete)]
+
+    assert CallRecordingStatus.status(facts, artifacts) == "recorded"
+
+    assert {:failed,
+            %{
+              "reason" => "incomplete_recording",
+              "artifact_count" => 1,
+              "incomplete_artifact_count" => 0,
+              "recording_capture_failed" => true
+            }} = CallRecordingStatus.component_decision(facts, artifacts)
+
+    assert {:failed, %{"recording_capture_failed" => true}} =
+             CallRecordingStatus.component_decision(facts, [])
+  end
+
+  test "only an explicit writer failure on closure can override complete recordings" do
+    artifacts = [artifact("a1", 320, :complete)]
+    opened = room_opened(%{"requested" => true, "configured" => true})
+
+    for other <- [
+          fact(2, :archive_stream_closed, %{"incomplete" => true}),
+          fact(2, :archive_stream_closed, %{"recording_capture_failed" => false}),
+          fact(2, :participant_left, %{"recording_capture_failed" => true})
+        ] do
+      assert {:complete, _} = CallRecordingStatus.component_decision([opened, other], artifacts)
+    end
+
+    closure = fact(2, :archive_stream_closed, %{"recording_capture_failed" => true})
+    denied = room_opened(%{"requested" => false, "configured" => true})
+    assert {:prohibited, _} = CallRecordingStatus.component_decision([denied, closure], [])
+    missing = room_opened(%{"requested" => true, "configured" => false})
+    assert {:unconfigured, _} = CallRecordingStatus.component_decision([missing, closure], [])
+  end
+
   test "gapped but complete artifacts stay playable" do
     facts = [room_opened(%{"requested" => true, "configured" => true})]
     artifacts = [gapped_artifact("a1", 320)]

@@ -388,6 +388,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
         connections: Map.put(state.connections, command.connection_id, connection)
     }
 
+    RecordingBinding.input(state, connection, :attach, command.connection_id)
     VariableUpdates.track_caller(state, connection, :attach, command.connection_id)
 
     archive_recorder = ArchiveRecorder.connection_attached(state.archive_recorder, command, role)
@@ -600,6 +601,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ConnectionLifecycle do
     connection = Map.get(state.connections, connection_id)
 
     state = DataWait.detached(state, connection_id)
+    RecordingBinding.input(state, connection, :detach, connection_id)
     VariableUpdates.track_caller(state, connection, :detach, connection_id)
 
     # Detachment, replacement and discard invalidate the listener credential

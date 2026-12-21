@@ -106,26 +106,48 @@ defmodule Vxpipe.Calls.CallRecordingStatus do
       "unavailable:storage_unconfigured" ->
         {:unconfigured, %{"reason" => "storage_unconfigured"}}
 
-      "unavailable:missing_recording" when artifacts == [] ->
-        {:pending, %{"reason" => "missing_recording"}}
-
-      "unavailable:missing_recording" ->
-        failed_component(artifacts)
-
-      "recorded" ->
-        if Enum.any?(artifacts, &incomplete?/1),
-          do: failed_component(artifacts),
-          else: {:complete, %{"artifact_count" => length(artifacts)}}
+      availability when availability in ["unavailable:missing_recording", "recorded"] ->
+        recording_component(availability == "recorded", artifacts, capture_failed?(facts))
     end
   end
 
-  defp failed_component(artifacts) do
-    {:failed,
-     %{
-       "reason" => "incomplete_recording",
-       "artifact_count" => length(artifacts),
-       "incomplete_artifact_count" => Enum.count(artifacts, &incomplete?/1)
-     }}
+  # A missing input or unfinished tail may have no artifact. Keep surviving files playable.
+  @doc false
+  @spec completion(boolean(), non_neg_integer(), non_neg_integer(), boolean()) ::
+          :complete | :pending | :failed
+  def completion(true, _, 0, false), do: :complete
+  def completion(false, 0, 0, false), do: :pending
+  def completion(_, _, _, _), do: :failed
+
+  defp recording_component(playable?, artifacts, capture_failed?) do
+    count = length(artifacts)
+    incomplete = Enum.count(artifacts, &incomplete?/1)
+
+    case completion(playable?, count, incomplete, capture_failed?) do
+      :pending ->
+        {:pending, %{"reason" => "missing_recording"}}
+
+      :complete ->
+        {:complete, %{"artifact_count" => count}}
+
+      :failed ->
+        details = %{
+          "reason" => "incomplete_recording",
+          "artifact_count" => count,
+          "incomplete_artifact_count" => incomplete
+        }
+
+        if capture_failed?,
+          do: {:failed, Map.put(details, "recording_capture_failed", true)},
+          else: {:failed, details}
+    end
+  end
+
+  defp capture_failed?(facts) do
+    Enum.any?(facts, fn
+      %{kind: :archive_stream_closed, payload: %{"recording_capture_failed" => true}} -> true
+      _ -> false
+    end)
   end
 
   defp normalize_requested(:inherit), do: :inherit

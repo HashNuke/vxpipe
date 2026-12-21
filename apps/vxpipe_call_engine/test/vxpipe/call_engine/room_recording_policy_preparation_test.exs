@@ -15,6 +15,130 @@ defmodule Vxpipe.CallEngine.RoomRecordingPolicyPreparationTest do
   alias Vxpipe.CallEngine.MediaPolicy.{Authority, Enforcer, Snapshot}
   alias Vxpipe.CallEngine.Recording.EgressHandoff
 
+  test "a later transfer can prepare a missing microphone after the writer recovers" do
+    failure = :atomics.new(1, [])
+    :ok = :atomics.put(failure, 1, 1)
+    context = start_context(failure: failure, fail_mode: :returning)
+    assert :ok = attach_caller(context, "returning")
+    mode = {:individual_track, context.caller, "returning", "microphone"}
+    push(context, context.caller, 1, 0, mode)
+    assert_receive {:test_recording_writer_rejected, ^mode}
+    assert {:ok, _, :preparing} = RoomRecording.readiness(context.recording)
+
+    :ok = :atomics.put(failure, 1, 0)
+
+    assert {:ok, prepared} =
+             RoomRecording.prepare_policy(
+               context.recording,
+               context.candidate,
+               [:room_track, mode | tracks(context)],
+               context.options
+             )
+
+    assert_receive {:test_recording_writer_opened, _, _, %{mode: ^mode, stream_id: stream}}
+    assert {:ok, _} = Authority.admit(context.authority, context.joining)
+    assert {:ok, _, :ready} = RoomRecording.readiness(context.recording)
+    assert Enum.any?(prepared.resources, &match?(%{binding: {^stream, _}}, &1))
+    push(context, context.caller, 2, 2, mode)
+    assert_receive {:test_recording_chunk, ^stream, %{sequence: 0}}
+  end
+
+  test "an unchanged recording grant survives candidate adoption until the first frame" do
+    context = start_context()
+    assert :ok = attach_caller(context, "silent")
+
+    assert {:ok, _} =
+             RoomRecording.prepare_policy(
+               context.recording,
+               context.candidate,
+               [:room_track | tracks(context)],
+               context.options
+             )
+
+    assert {:ok, adopted} = Authority.admit(context.authority, context.joining)
+    assert adopted.revision > context.candidate.base_snapshot.revision
+
+    assert Snapshot.interval(adopted, :recording) ==
+             Snapshot.interval(context.candidate.base_snapshot, :recording)
+
+    mode = {:individual_track, context.caller, "silent", "microphone"}
+    push(context, context.caller, 1, 0, mode)
+    assert_receive {:test_recording_writer_opened, _, _, %{mode: ^mode, reconnection: 1}}
+    assert %{accepted_chunks: 1, rejected_chunks: 0} = RoomRecording.stats(context.recording)
+  end
+
+  test "a policy that restores recording prepares the replacement under a new interval" do
+    context = start_context()
+    assert :ok = attach_caller(context, "silent")
+    participants = context.candidate.base_snapshot.present_participant_ids
+
+    assert {:ok, denied} =
+             Authority.preview_presence(
+               context.authority,
+               MapSet.put(participants, context.restricted)
+             )
+
+    assert {:ok, _} = RoomRecording.prepare_policy(context.recording, denied, [], context.options)
+    assert {:ok, off} = Authority.admit(context.authority, context.restricted)
+    refute off.effective.record_audio
+    mode = {:individual_track, context.caller, "silent", "microphone"}
+    push(context, context.caller, 1, 0, mode)
+    assert %{accepted_chunks: 0} = RoomRecording.stats(context.recording)
+
+    assert {:ok, restored} = Authority.preview_presence(context.authority, participants)
+
+    assert {:ok, _} =
+             RoomRecording.prepare_policy(
+               context.recording,
+               restored,
+               [:room_track, mode],
+               context.options
+             )
+
+    assert {:ok, on} = Authority.leave(context.authority, context.restricted)
+    assert on.effective.record_audio
+    assert Snapshot.interval(on, :recording) > Snapshot.interval(off, :recording)
+    assert_receive {:test_recording_writer_opened, _, _, %{mode: ^mode, stream_id: stream}}
+    push(context, context.caller, 2, 2, mode)
+    assert_receive {:test_recording_chunk, ^stream, %{sequence: 0, offset_samples: 2}}
+    assert %{accepted_chunks: 1, rejected_chunks: 0} = RoomRecording.stats(context.recording)
+  end
+
+  for timing <- [:before, :during] do
+    @timing timing
+    test "a live microphone joining #{timing} preparation avoids staged suffixes", _ do
+      context = start_context()
+      caller = context.caller
+
+      live = {:individual_track, caller, "returning", "microphone"}
+      future = {:individual_track, caller, "candidate", "microphone"}
+
+      if @timing == :before, do: assert(:ok = attach_caller(context, "returning"))
+
+      assert {:ok, prepared} =
+               RoomRecording.prepare_policy(
+                 context.recording,
+                 context.candidate,
+                 [:room_track, future | tracks(context)],
+                 context.options
+               )
+
+      assert_receive {:test_recording_writer_opened, _, _, %{mode: ^future, reconnection: 1}}
+      if @timing == :during, do: assert(:ok = attach_caller(context, "returning"))
+      push(context, caller, 1, 0, live)
+
+      assert_receive {:test_recording_writer_opened, _, _,
+                      %{mode: ^live, reconnection: 2, stream_id: stream}}
+
+      assert_receive {:test_recording_chunk, ^stream, %{sequence: 0}}
+
+      assert :ok = RoomRecording.discard_policy(context.recording, prepared.token)
+      push(context, caller, 2, 2, live)
+      assert_receive {:test_recording_chunk, ^stream, %{sequence: 1}}
+      assert %{rejected_chunks: 0} = RoomRecording.stats(context.recording)
+    end
+  end
+
   test "prepares future writers privately and preserves live sequence numbers through adoption" do
     context = start_context()
     assert {:ok, live, :ready} = RoomRecording.readiness(context.recording)
@@ -412,6 +536,21 @@ defmodule Vxpipe.CallEngine.RoomRecordingPolicyPreparationTest do
     assert :ok = RoomRecording.discard_policy(recording, token)
   end
 
+  defp attach_caller(context, connection) do
+    identity = context.identity
+
+    assert :ok =
+             Vxpipe.CallEngine.ProcessNames.register({identity.tenant_id, identity.room_id}, nil)
+
+    RoomRecording.input_connection(
+      identity.incarnation_id,
+      context.recording_token,
+      :attach,
+      context.caller,
+      connection
+    )
+  end
+
   defp tracks(context), do: Enum.sort([track(context.caller), track(context.joining)])
   defp track(id), do: {:individual_track, id, "connection-#{id}", "track-#{id}"}
 
@@ -436,7 +575,8 @@ defmodule Vxpipe.CallEngine.RoomRecordingPolicyPreparationTest do
     :ok
   end
 
-  defp push(context, id, sequence, timestamp) do
+  defp push(context, id, sequence, timestamp, mode \\ nil) do
+    {:individual_track, ^id, connection, input} = mode || track(id)
     policy = Authority.snapshot(context.authority)
 
     frame =
@@ -444,8 +584,8 @@ defmodule Vxpipe.CallEngine.RoomRecordingPolicyPreparationTest do
         NormalizedFrame,
         Map.merge(context.identity, %{
           source_participant_id: id,
-          connection_id: "connection-#{id}",
-          track_id: "track-#{id}",
+          connection_id: connection,
+          track_id: input,
           sequence_number: sequence,
           timestamp: timestamp,
           policy_revision: Snapshot.interval(policy, :audio_input, id),
@@ -524,6 +664,19 @@ defmodule Vxpipe.CallEngine.RoomRecordingPolicyPreparationTest do
         {key, Map.fetch!(plan.participants, Atom.to_string(key)).participant_id}
       end)
 
+    writer_options =
+      case Keyword.get(writer_options, :fail_mode) do
+        :returning ->
+          Keyword.put(
+            writer_options,
+            :fail_mode,
+            {:individual_track, identities.caller, "returning", "microphone"}
+          )
+
+        _ ->
+          writer_options
+      end
+
     assert {:ok, base} = Authority.admit(authority, identities.caller)
     identity = %{tenant_id: plan.tenant_id, room_id: plan.room_id, incarnation_id: incarnation}
     recording_token = make_ref()
@@ -552,6 +705,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingPolicyPreparationTest do
          Map.to_list(identity) ++
            [
              call_id: plan.call_id,
+             name: RoomRecording.ref(incarnation),
              mixer: mixer,
              recording_token: recording_token,
              targets:
@@ -593,6 +747,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingPolicyPreparationTest do
       authority: authority,
       mixer: mixer,
       recording: recording,
+      recording_token: recording_token,
       identity: identity,
       candidate: candidate,
       options: [

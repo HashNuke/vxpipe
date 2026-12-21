@@ -1,6 +1,8 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
   @moduledoc false
 
+  require Logger
+
   alias Vxpipe.CallEngine.{Error, RoomRecording}
 
   alias Vxpipe.CallEngine.RoomAuthority.{
@@ -14,20 +16,22 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools, as: STSTools
   alias Vxpipe.CallEngine.Tool.Context
 
-  def recording_clock(options) do
-    mixer = Keyword.get(options, :room_mixer, [])
-
-    if is_reference(Keyword.get(mixer, :recording_token)) do
-      Keyword.get(mixer, :clock, fn -> System.monotonic_time(:millisecond) end)
-    end
-  end
-
   def complete(state), do: ParticipantTransfer.room_failed(:call_ended, finish_recording(state))
 
   # Freeze the cutoff at the decision to stop, before waiting for either
   # media process. The room supervisor shuts both down when we exit.
-  def finish_recording(%{recording_clock: clock} = state) when is_function(clock, 0) do
-    _ = RoomRecording.finish(state.snapshot.incarnation_id, clock.())
+  def finish_recording(%{recording: %{clock: clock, report_failure: report}} = state) do
+    case RoomRecording.finish(state.snapshot.incarnation_id, clock.()) do
+      :ok ->
+        :ok
+
+      {:error, _reason} ->
+        # A blocked recorder may outlive the archive's cutoff. Mark the loss
+        # here while the authority still owns the open archive.
+        if report, do: report.()
+        Logger.warning("recording_finish_failed", room_id: state.snapshot.room_id)
+    end
+
     state
   end
 

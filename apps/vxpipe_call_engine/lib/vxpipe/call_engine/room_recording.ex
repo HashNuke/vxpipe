@@ -71,6 +71,17 @@ defmodule Vxpipe.CallEngine.RoomRecording do
     safe_call(recording, {:prepare_tracks, tracks, interval})
   end
 
+  # Post this before the authority releases the new connection. A slow writer
+  # must not stall attachment, detachment or delivery of the room's deadline.
+  @doc false
+  def input_connection(incarnation, token, action, participant, connection)
+      when is_reference(token) and action in [:attach, :detach] do
+    GenServer.cast(
+      ref(incarnation),
+      {:input_connection, self(), token, action, participant, connection}
+    )
+  end
+
   @impl true
   def init(options) do
     with {:ok, configuration} <- Configuration.new(options),
@@ -149,10 +160,8 @@ defmodule Vxpipe.CallEngine.RoomRecording do
     do: {:reply, {:error, :preparation_conflict}, state}
 
   def handle_call({:finish, cutoff_ms}, {caller, _}, state) do
-    identity = state.configuration.identity
-
     cond do
-      ProcessNames.whereis({identity.tenant_id, identity.room_id}) != caller ->
+      not room_authority?(state, caller) ->
         {:reply, {:error, :not_room_authority}, state}
 
       state.finished? ->
@@ -171,6 +180,16 @@ defmodule Vxpipe.CallEngine.RoomRecording do
     }
 
     {:reply, stats, state}
+  end
+
+  @impl true
+  def handle_cast({:input_connection, caller, token, action, participant, connection}, state) do
+    if not state.finished? and token == state.configuration.recording_token and
+         room_authority?(state, caller) do
+      {:noreply, Preparation.input_connection(state, action, participant, connection)}
+    else
+      {:noreply, state}
+    end
   end
 
   @impl true
@@ -206,6 +225,11 @@ defmodule Vxpipe.CallEngine.RoomRecording do
 
   def handle_info(_message, state), do: {:noreply, state}
 
+  defp room_authority?(state, caller) do
+    identity = state.configuration.identity
+    ProcessNames.whereis({identity.tenant_id, identity.room_id}) == caller
+  end
+
   defp finish_streams(state, cutoff_ms) do
     config = state.configuration
     state = %{state | finished?: true}
@@ -215,7 +239,7 @@ defmodule Vxpipe.CallEngine.RoomRecording do
         state =
           Enum.reduce(state.streams, state, fn {id, stream}, state ->
             frames = Map.get(tail, id, [])
-            result = Streams.offer_frames(frames, stream, config)
+            result = Streams.offer_frames(frames, stream, state)
             store_result(state, id, result)
           end)
 
@@ -227,7 +251,7 @@ defmodule Vxpipe.CallEngine.RoomRecording do
   end
 
   defp pull_stream(state, id, stream_state) do
-    case Streams.pull(stream_state, state.configuration) do
+    case Streams.pull(stream_state, state) do
       {:ok, stream_state, accepted, rejected} ->
         {:noreply, store_result(state, id, {stream_state, accepted, rejected})}
 
