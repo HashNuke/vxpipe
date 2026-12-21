@@ -13,12 +13,19 @@ Separate source evidence from observed call behavior. Compare the saved revision
 | Interrupt the agent | Begin the interruption while speech is audible. Compare the caller track, the last words heard, the accepted input and the next answer. Repeat with the other model type only if in scope and budget. |
 | No audio recording | Explicit call setting, effective policy and absence of recording artifacts. Check transcript storage independently. Keep diagnostic capture off. |
 | Speak once | Distinguish Entry playback and first_message. For a required fixed greeting compare actual words. For wait-first, listen before the caller speaks. |
-| Route privately | Test staff hears reason and transfer_notice before accepting. A caller must hear only permitted announcements and wait audio. Check bridge order and refusal recovery. Caller transcript alone cannot prove staff privacy. |
+| Route privately | Check both endpoints live. Verify only the recipient hears the reason and `transfer_notice` before accepting. Check what the caller hears during the wait, when the bridge opens and how the original agent resumes after refusal. |
+| Keep private audio out of recordings | Never save anyone’s private briefing or joining music meant only for them, even for diagnostics. Verify delivery live and retain only the result and timing. When recording is enabled, check the room mix and each downloadable track. Report either sound in any track as a recording defect. |
 | Restrict data | Check generated permissions, actual tool arguments, guarded destinations and a negative scenario. A claimed successful verification must not bypass the external check. |
 | Keep a timeout | Measure from the relevant event, such as end of opening for keypad input. Check timeout behavior as well as an on-time response. |
 | Fix a misheard answer | Compare caller-side evidence with room recognition before changing wording. If the right facts arrived but were spoken incorrectly, narrow the prompt. If the wrong participant responded, check connections, destination keys and bindings first. |
 
 Report test substitutions and unavailable evidence explicitly. A simulated phone endpoint can exercise handoff logic but cannot certify carrier behavior.
+
+## Verify a blocked transfer
+
+Test a spoken request and a keypad action separately when both are configured. For example, press 2 for a librarian and use a controlled denial. Confirm the guardrail blocked the request before any dial or destination activation. A rejected tool argument or a timeout is a different failure. Listen for one explanation from the original agent without a connection beep. Ask a follow-up question to verify the same agent can continue.
+
+If the agent received the denial but gave a misleading reply, adjust the [wording](prompts.md#blocked-transfers). If no feedback reached the agent or a connection beep played on denial, report the engine behavior. Keep the guardrail enabled. Compare an allowed handoff to confirm the connection cue still plays once when the destination joins.
 
 ## Verify a retry
 

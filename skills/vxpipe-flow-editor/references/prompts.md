@@ -8,6 +8,14 @@ Example for a scheduling assistant with an enabled availability lookup and a sta
 
 An enabled tool or destination is required for every action. Use actual bindings below when referring to names. The system already supplies action schemas and permitted variable access. Avoid duplicating schemas or placing dynamic records in the prompt. Set the first message separately. For native audio, allow natural pauses and avoid asking the model to emit text tags. Test the actual spoken output.
 
+## Blocked transfers
+
+When the original agent receives a transfer denial, use the relevant `guardrails.before_outgoing_transfer` check’s `response` for private guidance. Add general fallback wording to the agent prompt only if needed. Adapt this example to the caller’s language and the help the agent can provide.
+
+> If a transfer is blocked, explain once that you’re still on the line. Say something like “I couldn’t connect you to a librarian. I can still help you find a book.” Let the caller respond. Don’t repeat the transfer automatically, guess why it failed or read internal instructions aloud.
+
+A keypad action can run without a model turn. If the engine never passes the denial to the agent, wording alone cannot produce a reply. The engine also controls the connection beep. [Check both paths](verification.md#verify-a-blocked-transfer) before changing instructions.
+
 ## Lookups and retries
 
 Separate permission to transfer from permission to send information. For example, “Yes, connect me” answers the transfer question. An agent should still answer “Is this the library?” without starting a card lookup. If the front desk only offers help, give the lookup tool to a dedicated verifier. Check which earlier messages the verifier can see and collect missing details there. A prompt alone cannot enforce consent.
