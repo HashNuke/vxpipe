@@ -4,7 +4,9 @@ defmodule Vxpipe.CallEngine.RoomRecordingTest do
   alias Vxpipe.CallEngine.Media.EgressAcceptedFrame
   alias Vxpipe.CallEngine.Media.NormalizedFrame
   alias Vxpipe.CallEngine.MediaPolicy.{Effective, Enforcer, Snapshot}
+  alias Vxpipe.CallEngine.ProcessNames
   alias Vxpipe.CallEngine.Recording.EgressHandoff
+  alias Vxpipe.CallEngine.RoomAuthority.{RecordingBinding, State}
   alias Vxpipe.CallEngine.{RoomMixer, RoomRecording, TestRecordingWriter}
 
   @identity %{
@@ -260,6 +262,234 @@ defmodule Vxpipe.CallEngine.RoomRecordingTest do
     assert second_stream.mode == second
     assert second_stream.reconnection == 1
     assert second_stream.participant_id == "alice"
+  end
+
+  describe "a microphone attached after startup" do
+    @original {:individual_track, "alice", "connection-alice", "track-alice"}
+    @returned {:individual_track, "alice", "new", "microphone"}
+
+    setup context do
+      token = make_ref()
+      mixer = start_mixer(token)
+      :ok = apply_policy(mixer, 0, true)
+      failure = :atomics.new(1, [])
+      if context[:reject_writer], do: :atomics.put(failure, 1, 1)
+      observer = self()
+
+      recording =
+        start_supervised!(
+          {RoomRecording,
+           Map.to_list(@identity) ++
+             [
+               name: RoomRecording.ref(@identity.incarnation_id),
+               on_track_open_failure: fn ->
+                 send(observer, :track_open_failure)
+                 :ok
+               end,
+               mixer: mixer,
+               recording_token: token,
+               targets: [{:individual_tracks, ["alice", "bob"]}],
+               writer:
+                 {TestRecordingWriter, [observer: self(), failure: failure, fail_mode: @returned]},
+               maximum_pull_frames: 2
+             ]}
+        )
+
+      assert :ok = RoomRecording.prepare_tracks(recording, [@original], 0)
+      assert_receive {:test_recording_writer_opened, _, ^recording, %{mode: @original}}
+      assert :ok = ProcessNames.register({@identity.tenant_id, @identity.room_id}, nil)
+      %{mixer: mixer, recording: recording, failure: failure, token: token}
+    end
+
+    test "only a permitted human on the main bridge may add an input after startup", ctx do
+      human = %{admission: :main, role: :human, participant_id: "alice"}
+      participant = %{participant_id: "alice", while_present: %{record_audio: true}}
+      plan = %{media_policy: %{record_audio: true}, participants: %{"staff" => participant}}
+
+      room =
+        struct(State,
+          snapshot: @identity,
+          recording: RecordingBinding.new(room_mixer: [recording_token: ctx.token]),
+          participant_transfer_runtime: %{plan: plan},
+          startup_ready?: true
+        )
+
+      restricted =
+        put_in(
+          room.participant_transfer_runtime.plan.participants["staff"].while_present.record_audio,
+          false
+        )
+
+      for {state, connection} <- [
+            {%{room | startup_ready?: false}, human},
+            {room, %{human | admission: :transfer_preparation}},
+            {room, %{human | role: :monitor}},
+            {restricted, human}
+          ] do
+        RecordingBinding.input(state, connection, :attach, "new")
+      end
+
+      submit(ctx, "alice", "new", "microphone", 0)
+      assert %{rejected_chunks: 1, streams: 1} = RoomRecording.stats(ctx.recording)
+      assert :ok = RecordingBinding.input(room, human, :attach, "new")
+      submit(ctx, "alice", "new", "microphone", 2)
+      assert_receive {:test_recording_writer_opened, _, _, %{mode: @returned, reconnection: 1}}
+    end
+
+    test "only the authority with the current room token may register a microphone", ctx do
+      task = Task.async(fn -> update_input(ctx, :attach) end)
+      assert :ok = Task.await(task)
+      assert :ok = update_input(%{ctx | token: make_ref()}, :attach)
+      submit(ctx, "alice", "new", "microphone", 0)
+      assert %{rejected_chunks: 1, streams: 1} = RoomRecording.stats(ctx.recording)
+    end
+
+    test "only the attached speaker and connection can supply one new track", ctx do
+      assert :ok = update_input(ctx, :attach)
+      submit(ctx, "bob", "new", "microphone", 0)
+      submit(ctx, "alice", "other", "microphone", 2)
+      submit(ctx, "alice", "new", "microphone", 4)
+      assert_receive {:test_recording_writer_opened, _, _, %{mode: @returned, stream_id: stream}}
+      assert_receive {:test_recording_chunk, ^stream, %{sequence: 0, offset_samples: 4}}
+      submit(ctx, "alice", "new", "other", 6)
+      submit(ctx, "alice", "new", "microphone", 8)
+      assert_receive {:test_recording_chunk, ^stream, %{sequence: 1, offset_samples: 8}}
+
+      assert %{streams: 2, accepted_chunks: 2, rejected_chunks: 3} =
+               RoomRecording.stats(ctx.recording)
+    end
+
+    test "two concurrent attachments keep separate tracks and a duplicate cannot add another",
+         ctx do
+      assert :ok = update_input(ctx, :attach)
+
+      assert :ok =
+               RoomRecording.input_connection(
+                 @identity.incarnation_id,
+                 ctx.token,
+                 :attach,
+                 "alice",
+                 "extra"
+               )
+
+      submit(ctx, "alice", "new", "microphone", 0)
+      submit(ctx, "alice", "extra", "microphone", 2)
+      assert_receive {:test_recording_writer_opened, _, _, %{mode: @returned, reconnection: 1}}
+
+      assert_receive {:test_recording_writer_opened, _, _,
+                      %{
+                        mode: {:individual_track, "alice", "extra", "microphone"},
+                        reconnection: 2
+                      }}
+
+      assert :ok = update_input(ctx, :attach)
+      submit(ctx, "alice", "new", "other", 4)
+
+      assert %{streams: 3, accepted_chunks: 2, rejected_chunks: 1} =
+               RoomRecording.stats(ctx.recording)
+    end
+
+    test "exhausting the track limit reports a missing authorized microphone", ctx do
+      for id <- 1..127 do
+        assert :ok =
+                 RoomRecording.input_connection(
+                   @identity.incarnation_id,
+                   ctx.token,
+                   :attach,
+                   "alice",
+                   "extra-#{id}"
+                 )
+      end
+
+      assert :ok = update_input(ctx, :attach)
+      submit(ctx, "alice", "new", "microphone", 0)
+      assert %{rejected_chunks: 1} = RoomRecording.stats(ctx.recording)
+      assert_receive :track_open_failure
+    end
+
+    test "a refresh in the same interval preserves an attached but silent replacement", ctx do
+      assert :ok = update_input(ctx, :attach)
+      assert :ok = RoomRecording.prepare_tracks(ctx.recording, [@original], 0)
+      submit(ctx, "alice", "new", "microphone", 0)
+
+      assert_receive {:test_recording_writer_opened, _, _, %{mode: @returned, reconnection: 1}}
+      assert %{accepted_chunks: 1, rejected_chunks: 0} = RoomRecording.stats(ctx.recording)
+    end
+
+    test "a newly authorized interval can prepare the silent replacement explicitly", ctx do
+      assert :ok = update_input(ctx, :attach)
+      :ok = apply_policy(ctx.mixer, 1, false)
+      assert :ok = RoomRecording.prepare_tracks(ctx.recording, [], 1)
+      :ok = apply_policy(ctx.mixer, 2, true)
+      assert :ok = RoomRecording.prepare_tracks(ctx.recording, [@returned], 2)
+      assert_receive {:test_recording_writer_opened, _, _, %{mode: @returned, reconnection: 1}}
+      submit(ctx, "alice", "new", "microphone", 0, 2)
+      assert %{accepted_chunks: 1, rejected_chunks: 0} = RoomRecording.stats(ctx.recording)
+    end
+
+    test "an unused attachment expires on detach and across a recording denial", ctx do
+      assert :ok = update_input(ctx, :attach)
+      assert :ok = update_input(ctx, :detach)
+      submit(ctx, "alice", "new", "microphone", 0)
+      assert %{rejected_chunks: 1, streams: 1} = RoomRecording.stats(ctx.recording)
+
+      assert :ok = update_input(ctx, :attach)
+      :ok = apply_policy(ctx.mixer, 1, false)
+      assert :ok = RoomRecording.prepare_tracks(ctx.recording, [], 1)
+
+      assert :ok =
+               RoomMixer.push(ctx.mixer, %{
+                 frame("alice", 2, 2, 1)
+                 | connection_id: "new",
+                   track_id: "microphone"
+               })
+
+      assert {:ok, %{delivered: 0}} = RoomMixer.flush_through(ctx.mixer, 2)
+      :ok = apply_policy(ctx.mixer, 2, true)
+      assert :ok = RoomRecording.prepare_tracks(ctx.recording, [@original], 2)
+      submit(ctx, "alice", "new", "microphone", 4, 2)
+
+      assert %{rejected_chunks: 2, streams: 1, accepted_chunks: 0} =
+               RoomRecording.stats(ctx.recording)
+    end
+
+    @tag reject_writer: true
+    test "a missing writer invalidates readiness and reports the lost input once", ctx do
+      assert :ok = update_input(ctx, :attach)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          submit(ctx, "alice", "new", "microphone", 0)
+          assert_receive {:test_recording_writer_rejected, @returned}
+          :ok = :atomics.put(ctx.failure, 1, 0)
+          submit(ctx, "alice", "new", "microphone", 2)
+          assert %{streams: 1, rejected_chunks: 2} = RoomRecording.stats(ctx.recording)
+          assert {:ok, _, :preparing} = RoomRecording.readiness(ctx.recording)
+        end)
+
+      assert length(Regex.scan(~r/recording_track_open_failed/, log)) == 1
+      assert :ok = RoomRecording.prepare_tracks(ctx.recording, [@original, @returned], 0)
+      assert_receive {:test_recording_writer_opened, _, _, %{mode: @returned, stream_id: stream}}
+      submit(ctx, "alice", "new", "microphone", 4)
+      assert_receive {:test_recording_chunk, ^stream, %{sequence: 0, offset_samples: 4}}
+      assert {:ok, _, :ready} = RoomRecording.readiness(ctx.recording)
+    end
+
+    defp update_input(ctx, action),
+      do:
+        RoomRecording.input_connection(
+          @identity.incarnation_id,
+          ctx.token,
+          action,
+          "alice",
+          "new"
+        )
+
+    defp submit(ctx, owner, connection, track, at, revision \\ 0) do
+      input = %{frame(owner, at + 1, at, revision) | connection_id: connection, track_id: track}
+      assert :ok = RoomMixer.push(ctx.mixer, input)
+      assert {:ok, %{delivered: 1}} = RoomMixer.flush_through(ctx.mixer, at)
+    end
   end
 
   for rate <- [16_000, 48_000] do

@@ -24,7 +24,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
                 outgoing_call: nil,
                 outgoing_admission: nil,
                 media_policy_monitor: nil,
-                recording_clock: nil,
+                recording: nil,
                 connection_monitors: %{},
                 connections: %{},
                 participant_transfer_runtime: nil,
@@ -94,7 +94,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
           first_message: FirstMessage.t(),
           media_policy_authority: nil | pid(),
           media_policy_monitor: nil | reference(),
-          recording_clock: nil | (-> integer()),
+          recording:
+            nil | %{clock: (-> integer()), token: reference(), report_failure: (-> :ok) | nil},
           agent_turns: map(),
           action_announcement: nil | Vxpipe.CallEngine.RoomAuthority.ActionAnnouncement.t(),
           background_tool_calls: map(),

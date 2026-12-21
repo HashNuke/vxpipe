@@ -12,7 +12,7 @@ defmodule Vxpipe.CallEngine.RoomRecording.Configuration do
     :writer_options,
     :targets
   ]
-  defstruct @enforce_keys ++ [participant_keys: %{}]
+  defstruct @enforce_keys ++ [participant_keys: %{}, on_track_open_failure: nil]
 
   @type t :: %__MODULE__{
           identity: %{
@@ -26,6 +26,7 @@ defmodule Vxpipe.CallEngine.RoomRecording.Configuration do
           maximum_pull_frames: pos_integer(),
           writer: module(),
           writer_options: keyword(),
+          on_track_open_failure: (-> :ok) | nil,
           targets: [target()],
           participant_keys: %{optional(String.t()) => String.t()}
         }
@@ -40,6 +41,8 @@ defmodule Vxpipe.CallEngine.RoomRecording.Configuration do
            Keyword.get(options, :recording_token),
          {:ok, maximum_pull_frames} <- positive(options, :maximum_pull_frames),
          {:ok, writer, writer_options} <- writer(options),
+         reporter when is_nil(reporter) or is_function(reporter, 0) <-
+           Keyword.get(options, :on_track_open_failure),
          {:ok, targets} <- targets(options),
          {:ok, participant_keys} <- participant_keys(options) do
       {:ok,
@@ -50,6 +53,7 @@ defmodule Vxpipe.CallEngine.RoomRecording.Configuration do
          maximum_pull_frames: maximum_pull_frames,
          writer: writer,
          writer_options: writer_options,
+         on_track_open_failure: reporter,
          targets: targets,
          participant_keys: participant_keys
        }}

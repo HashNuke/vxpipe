@@ -44,6 +44,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     InputTurns,
     Keypad,
     MediaBindings,
+    RecordingBinding,
     IdleWait,
     OutgoingAdmission,
     OutgoingCall,
@@ -137,7 +138,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       state = %{
         state
         | readiness_options: ReadinessBinding.options(options),
-          recording_clock: EndCall.recording_clock(options),
+          recording: RecordingBinding.new(options),
           media_policy_monitor: policy_monitor
       }
 

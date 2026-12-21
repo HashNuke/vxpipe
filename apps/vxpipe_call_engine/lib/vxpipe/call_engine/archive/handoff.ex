@@ -8,6 +8,7 @@ defmodule Vxpipe.CallEngine.Archive.Handoff do
   @discarded 5
   @retries 6
   @open 7
+  @recording_capture_failed 8
 
   @derive {Inspect, except: [:subscriber, :token, :counters]}
   @enforce_keys [:subscriber, :token, :counters, :capacity]
@@ -24,7 +25,7 @@ defmodule Vxpipe.CallEngine.Archive.Handoff do
   @spec new(pid(), pos_integer()) :: t()
   def new(subscriber, capacity)
       when is_pid(subscriber) and is_integer(capacity) and capacity > 0 do
-    counters = :atomics.new(@open, signed: false)
+    counters = :atomics.new(@recording_capture_failed, signed: false)
     :ok = :atomics.put(counters, @open, 1)
 
     %__MODULE__{
@@ -33,6 +34,17 @@ defmodule Vxpipe.CallEngine.Archive.Handoff do
       counters: counters,
       capacity: capacity
     }
+  end
+
+  # A missing writer or a timed-out cutoff leaves no failed artifact.
+  # The recorder can report that loss without enqueueing an out-of-order fact
+  # or having access to the archive subscriber.
+  @doc false
+  @spec recording_failure_reporter(t() | nil) :: (-> :ok) | nil
+  def recording_failure_reporter(nil), do: nil
+
+  def recording_failure_reporter(%__MODULE__{counters: counters}) do
+    fn -> :atomics.put(counters, @recording_capture_failed, 1) end
   end
 
   @spec offer(t(), term()) :: :ok | {:error, :full | :unavailable}
@@ -81,6 +93,7 @@ defmodule Vxpipe.CallEngine.Archive.Handoff do
       open?: open?,
       overflow: overflow,
       pending: pending,
+      recording_capture_failed?: counter(handoff, @recording_capture_failed) == 1,
       retries: counter(handoff, @retries),
       unavailable: unavailable
     }

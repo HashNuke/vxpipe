@@ -1,6 +1,7 @@
 defmodule Vxpipe.CallEngine.RoomIncarnationSupervisor.RecordingChildren do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.Archive.Handoff
   alias Vxpipe.CallEngine.{ResolvedCallPlan, RoomMixer, RoomRecording}
 
   @spec prepare(keyword()) :: {keyword(), [Supervisor.child_spec()]}
@@ -34,6 +35,10 @@ defmodule Vxpipe.CallEngine.RoomIncarnationSupervisor.RecordingChildren do
       settings
       |> Keyword.drop([:enabled, :maximum_egress_frames])
       |> Keyword.merge(recording_options(plan, incarnation_id, recording_token))
+      |> Keyword.put(
+        :on_track_open_failure,
+        Handoff.recording_failure_reporter(options[:archive_handoff])
+      )
 
     {options, [{RoomRecording, recording_options}]}
   end

@@ -261,6 +261,226 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
                     {:shutdown, :maximum_duration_reached}}
   end
 
+  for previous <- [:detached, :connected] do
+    @previous previous
+    test "records the receiver's next connection while the first is #{@previous}" do
+      {plan, room, receiver, first} = recorded_receiver()
+      mixer = RoomMixer.whereis(room.incarnation_id)
+      assert_receive {:test_recording_writer_opened, _, recording, original}
+      assert original.reconnection == 0
+      first_id = original.stream_id
+
+      audio = :binary.copy(<<100::little-signed-16>>, 320)
+      frame = normalized_frame(plan, room, receiver.participant_id, audio, "first")
+      assert :ok = CallEngine.push_room_audio(first, frame)
+      assert {:ok, _} = RoomMixer.flush_through(mixer, 0)
+      assert_receive {:test_recording_chunk, ^first_id, %{payload: ^audio, offset_samples: 0}}
+
+      if @previous == :detached do
+        command = attach_command(plan, room, receiver, "first")
+
+        assert :ok =
+                 TestTransferConnection.run(command, fn ->
+                   RoomAuthority.detach_connection(first.room_authority, command, self())
+                 end)
+
+        policy = Authority.whereis(room.incarnation_id)
+        present = Authority.snapshot(policy).present_participant_ids
+        assert {:ok, refresh} = Authority.preview_presence(policy, present)
+        participant = receiver.participant_id
+
+        assert {:error,
+                %{kind: :media_connection, scope: {:participant, ^participant}, reason: :missing}} =
+                 CallEngine.Readiness.Preparation.run(first.room_authority, refresh)
+      end
+
+      second = attach_replacement(plan, room, receiver)
+      answer = :binary.copy(<<200::little-signed-16>>, 320)
+      next = normalized_frame(plan, room, receiver.participant_id, answer, "second")
+      assert :ok = CallEngine.push_room_audio(second, %{next | timestamp: 640})
+
+      if @previous == :connected do
+        assert :ok =
+                 CallEngine.push_room_audio(first, %{frame | timestamp: 640, sequence_number: 2})
+      end
+
+      assert {:ok, _} = RoomMixer.flush_through(mixer, 640)
+      assert_receive {:test_recording_writer_opened, _, ^recording, replacement}
+      assert replacement.participant_key == "receiver"
+
+      assert replacement.mode ==
+               {:individual_track, receiver.participant_id, "second", "embedded"}
+
+      assert replacement.reconnection == 1
+      second_id = replacement.stream_id
+
+      assert_receive {:test_recording_chunk, ^second_id,
+                      %{payload: ^answer, offset_samples: 640, sequence: 0}}
+
+      if @previous == :connected do
+        assert_receive {:test_recording_chunk, ^first_id,
+                        %{payload: ^audio, offset_samples: 640, sequence: 1}}
+      end
+
+      assert %{streams: 2, rejected_chunks: 0} = CallEngine.RoomRecording.stats(recording)
+      refute Map.has_key?(recording_closure(plan, room), "recording_capture_failed")
+    end
+  end
+
+  test "a busy recorder cannot stall an already authorized replacement connection" do
+    {plan, room, receiver, _first} = recorded_receiver()
+    assert_receive {:test_recording_writer_opened, _, recording, %{reconnection: 0}}
+    command = attach_command(plan, room, receiver, "second")
+    sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :replacement)
+
+    connection =
+      start_supervised!(
+        {TestTransferConnection, command: command, output: sink, observer: self()},
+        id: :returning_staff
+      )
+
+    :ok = :sys.suspend(recording)
+
+    second =
+      try do
+        attachment = Task.async(fn -> GenServer.call(connection, :attach) end)
+        assert {:ok, {:ok, second}} = Task.yield(attachment, 400)
+        second
+      after
+        :ok = :sys.resume(recording)
+      end
+
+    audio = :binary.copy(<<100::little-signed-16>>, 320)
+    frame = normalized_frame(plan, room, receiver.participant_id, audio, "second")
+    assert :ok = CallEngine.push_room_audio(second, frame)
+    assert {:ok, _} = RoomMixer.flush_through(RoomMixer.whereis(room.incarnation_id), 0)
+    assert_receive {:test_recording_writer_opened, _, ^recording, %{reconnection: 1}}
+    assert %{streams: 2, rejected_chunks: 0} = CallEngine.RoomRecording.stats(recording)
+    refute Map.has_key?(recording_closure(plan, room), "recording_capture_failed")
+  end
+
+  test "an unresponsive recorder at the cutoff cannot report a complete recording" do
+    {plan, room, receiver, _first} = recorded_receiver()
+    assert_receive {:test_recording_writer_opened, _, recording, %{reconnection: 0}}
+    second = attach_replacement(plan, room, receiver)
+
+    frame =
+      normalized_frame(
+        plan,
+        room,
+        receiver.participant_id,
+        :binary.copy(<<100::little-signed-16>>, 320),
+        "second"
+      )
+
+    monitor = Process.monitor(recording)
+    :ok = :sys.suspend(recording)
+
+    try do
+      assert :ok = CallEngine.push_room_audio(second, frame)
+      assert {:ok, _} = RoomMixer.flush_through(RoomMixer.whereis(room.incarnation_id), 0)
+      closure = recording_closure(plan, room)
+      assert closure["recording_capture_failed"] == true
+    after
+      try do
+        :sys.resume(recording)
+      catch
+        :exit, _ -> :ok
+      end
+
+      assert_receive {:DOWN, ^monitor, :process, ^recording, _}, 1_000
+    end
+  end
+
+  test "a replacement writer first needed during shutdown reports failure before closure" do
+    clock = :atomics.new(1, [])
+    app = CallEngine.Application
+    settings = Application.fetch_env!(:vxpipe_call_engine, app)
+
+    Application.put_env(
+      :vxpipe_call_engine,
+      app,
+      Keyword.update!(settings, :room_mixer, fn mixer ->
+        Keyword.merge(mixer,
+          clock: fn -> :atomics.get(clock, 1) end,
+          schedule: fn _, _, _ -> make_ref() end
+        )
+      end)
+    )
+
+    {plan, room, receiver, _first} = recorded_receiver(fail_replacement: true)
+    assert_receive {:test_recording_writer_opened, _, recording, %{reconnection: 0}}
+    second = attach_replacement(plan, room, receiver)
+    audio = :binary.copy(<<100::little-signed-16>>, 320)
+    frame = normalized_frame(plan, room, receiver.participant_id, audio, "second")
+    assert :ok = CallEngine.push_room_audio(second, frame)
+    assert %{streams: 1, rejected_chunks: 0} = CallEngine.RoomRecording.stats(recording)
+
+    :ok = :atomics.put(clock, 1, 20)
+    closure = recording_closure(plan, room)
+    assert_receive {:test_recording_writer_rejected, {:individual_track, _, "second", "embedded"}}
+    assert closure["recording_capture_failed"] == true
+  end
+
+  test "a replacement writer failure survives in the archive even when history is complete" do
+    {plan, room, receiver, _first} = recorded_receiver(fail_replacement: true)
+    mode = {:individual_track, receiver.participant_id, "second", "embedded"}
+    assert_receive {:test_recording_writer_opened, _, recording, %{reconnection: 0}}
+    second = attach_replacement(plan, room, receiver)
+    audio = :binary.copy(<<100::little-signed-16>>, 320)
+    frame = normalized_frame(plan, room, receiver.participant_id, audio, "second")
+    assert :ok = CallEngine.push_room_audio(second, frame)
+    assert {:ok, _} = RoomMixer.flush_through(RoomMixer.whereis(room.incarnation_id), 0)
+    assert_receive {:test_recording_writer_rejected, ^mode}
+    assert %{streams: 1, rejected_chunks: 1} = CallEngine.RoomRecording.stats(recording)
+    assert recording_closure(plan, room)["recording_capture_failed"] == true
+  end
+
+  defp recorded_receiver(options \\ []) do
+    plan = compile_plan(%{media_policy: %{record_audio: true}})
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+    receiver = Map.fetch!(plan.participants, plan.entry_receiver)
+    failure = :atomics.new(1, [])
+    if options[:fail_replacement], do: :atomics.put(failure, 1, 1)
+    mode = {:individual_track, receiver.participant_id, "second", "embedded"}
+    writer = {TestRecordingWriter, [observer: self(), failure: failure, fail_mode: mode]}
+
+    assert {:ok, room} =
+             Vxpipe.CallEngine.TestCallStartup.start_call(plan,
+               archive: [
+                 enabled: true,
+                 writer: {CallEngine.TestCollectingArchiveWriter, self()},
+                 maximum_pending_facts: 64,
+                 retry_delay_ms: 5,
+                 drain_timeout_ms: 1_000
+               ],
+               recording: [
+                 enabled: true,
+                 targets: [{:individual_participants, ["receiver"]}],
+                 writer: writer,
+                 maximum_pull_frames: 4
+               ]
+             )
+
+    attach(plan, room, caller, "caller")
+    sink = start_supervised!({TestAudioOutputSink, observer: self()})
+    first = attach(plan, room, receiver, "first", sink)
+    Vxpipe.CallEngine.TestCallStartup.await_ready(plan.room_id)
+    {plan, room, receiver, first}
+  end
+
+  defp attach_replacement(plan, room, receiver) do
+    sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :replacement)
+    attach(plan, room, receiver, "second", sink)
+  end
+
+  defp recording_closure(plan, room) do
+    assert :ok = CallEngine.end_call(plan.tenant_id, plan.room_id, room.incarnation_id)
+    assert_receive {:test_archive_fact, %{kind: :archive_stream_closed, payload: payload}}, 1_000
+    assert payload["incomplete"] == false
+    payload
+  end
+
   defp compile_plan(overrides \\ %{}) do
     room_id = unique_id("room-human-only")
 
@@ -306,6 +526,12 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
   end
 
   defp attach(plan, room, participant, connection_id, output_sink \\ nil) do
+    command = attach_command(plan, room, participant, connection_id)
+    assert {:ok, attachment} = TestTransferConnection.attach(command, output_sink)
+    attachment
+  end
+
+  defp attach_command(plan, room, participant, connection_id) do
     assert {:ok, command} =
              AttachConnection.new(
                tenant_id: plan.tenant_id,
@@ -317,8 +543,7 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
                deadline: DateTime.add(DateTime.utc_now(), 5, :second)
              )
 
-    assert {:ok, attachment} = TestTransferConnection.attach(command, output_sink)
-    attachment
+    command
   end
 
   defp subscribe(attachment, plan, room, participant_id, id) do
