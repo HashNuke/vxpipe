@@ -355,10 +355,20 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
       occurred_at: DateTime.utc_now(:millisecond)
     }
 
-    {state, _source_policy, recipients} =
+    {state, source_policy, recipients} =
       EventPublisher.publish_transcript_with_recipients(state, connection.pid, event,
         media_policy_revision: turn.policy_revision,
-        virtual_recipient_participant_id: CallerMessages.recipient(state, event)
+        virtual_recipient_participant_id:
+          CallerMessages.recipient(state, event) ||
+            Vxpipe.CallEngine.RoomAuthority.NativeTrigger.recipient(state, event)
+      )
+
+    state =
+      Vxpipe.CallEngine.RoomAuthority.NativeTrigger.capture(
+        state,
+        event,
+        source_policy,
+        recipients
       )
 
     state = CallerMessages.transcript(state, event, recipients)

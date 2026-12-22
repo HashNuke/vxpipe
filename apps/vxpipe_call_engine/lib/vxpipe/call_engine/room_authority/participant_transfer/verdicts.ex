@@ -78,7 +78,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Verdicts do
             {:error, :unchecked}
 
           stored ->
-            if open?(stored) and entry_fresh?(stored, request, policy),
+            if open?(stored) and entry_fresh?(state, stored, request, policy),
               do: {:ok, stored},
               else: {:error, :stale}
         end
@@ -125,7 +125,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Verdicts do
       entry ->
         state = delete_entry(state, key)
 
-        if open?(entry) and entry_fresh?(entry, request, policy),
+        if open?(entry) and entry_fresh?(state, entry, request, policy),
           do: {:ok, stamp_request(request, Map.delete(entry, :expiry_timer)), state},
           else: {:error, :stale, state}
     end
@@ -145,8 +145,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Verdicts do
     end
   end
 
-  defp entry_fresh?(%{verdict: :passed} = entry, request, {revision, digest}) do
-    entry.command_id == request.command_id and
+  defp entry_fresh?(state, %{verdict: :passed} = entry, request, {revision, digest}) do
+    Map.get(entry, :native_turn) == Map.get(request, :native_turn) and
+      Vxpipe.CallEngine.RoomAuthority.NativeTrigger.valid?(state, request) and
+      entry.command_id == request.command_id and
       entry.incarnation_id == request.incarnation_id and
       entry.source_activation_id == request.source_activation_id and
       entry.source_participant_id == request.source_participant_id and
@@ -154,7 +156,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Verdicts do
       entry.policy_digest == digest and entry.policy_revision == revision
   end
 
-  defp entry_fresh?(_entry, _request, _digest), do: false
+  defp entry_fresh?(_state, _entry, _request, _digest), do: false
 
   defp stamp_request(request, entry), do: %{request | transfer_admission: entry}
 
@@ -167,7 +169,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Verdicts do
       policy ->
         case request.transfer_admission do
           %{invocation_id: invocation} = entry when invocation == request.tool_call_id ->
-            entry_fresh?(entry, request, policy)
+            entry_fresh?(state, entry, request, policy)
 
           _ ->
             false

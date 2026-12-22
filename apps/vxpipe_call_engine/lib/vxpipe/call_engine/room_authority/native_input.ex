@@ -20,7 +20,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.NativeInput do
   def external_start(state, connection_id, turn) do
     case state.speech_to_speech_capability do
       %{connection_id: ^connection_id} ->
-        %{state | sts_last_input: {:recognizing, turn.command_id}}
+        %{state | sts_trigger: nil, sts_last_input: {:recognizing, turn.command_id}}
 
       _ ->
         state

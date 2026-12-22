@@ -28,6 +28,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
                 trigger: :model,
                 announcement: nil,
                 attachment: nil,
+                native_turn: nil,
                 request_origin: nil,
                 transfer_admission: nil,
                 destination_generation: nil
@@ -52,6 +53,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
           destination_participant_id: String.t(),
           announcement: nil | String.t(),
           attachment: reference() | nil,
+          native_turn: String.t() | atom() | nil,
           request_origin: nil | :caller | :engine | :sts | :entry,
           reason: nil | String.t(),
           transfer_admission: nil | map(),
@@ -83,6 +85,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.Request do
          destination_flow_key: target.flow_key,
          destination_participant_id: target.participant_id,
          announcement: announcement,
+         native_turn: context.native_turn,
          request_origin: Map.get(context, :request_origin),
          reason: reason
        }}
