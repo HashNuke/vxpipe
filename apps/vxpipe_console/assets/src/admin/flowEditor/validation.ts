@@ -85,7 +85,11 @@ function direction(fields: Fields, source: ObjectValue, participants: ObjectValu
   const entryPath = [block, callerField];
   const handlerPath = [block, "handled_by"];
   for (const [key, path] of [[entry, entryPath], [handler, handlerPath]] as const) {
-    if (fields.identifier(key, path) && !Object.hasOwn(participants, key)) fields.issue(path, "must reference a caller, callee or agent");
+    if (path === handlerPath && (key === "" || key === undefined)) {
+      fields.issue(path, "Choose who will answer this call.");
+    } else if (fields.identifier(key, path) && !Object.hasOwn(participants, key)) {
+      fields.issue(path, path === handlerPath ? "Choose who will answer this call." : "must reference a caller, callee or agent");
+    }
   }
   if (entry === handler) fields.issue(handlerPath, "must differ from the caller or callee");
   const caller = typeof entry === "string" && Object.hasOwn(participants, entry) ? participants[entry] : undefined;

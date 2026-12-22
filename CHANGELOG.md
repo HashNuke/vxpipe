@@ -30,9 +30,12 @@
 
 ### Fixed
 
+- Distinguish turn checks in the flow editor, explain how to replace an invalid
+  call handler and flag unsupported speech recovery on Asterisk.
 - [Call recordings](docs/en/usage/call-details.md#recording-and-published-details)
   now include the last moments of speech buffered when a call ends. A goodbye
-  could previously be cut off mid-word.
+  could previously be cut off mid-word. Call Details distinguishes known
+  recording exclusions from incomplete audio when coverage is available.
 - Asterisk and SIP calls now start with the configured recording service.
   Saving or publishing a flow warns when new calls cannot be recorded,
   even if older recordings are still available.

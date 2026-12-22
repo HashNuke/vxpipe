@@ -24,6 +24,8 @@ export type CallDetailsFixtureScenario =
   | "ongoing"
   | "ended"
   | "recorded"
+  | "recorded-exclusions"
+  | "recorded-incomplete"
   | "recording-unavailable"
   | "partial-archive"
   | "long-content"
@@ -373,9 +375,11 @@ export function callDetailsFixture(
   if (scenario === "keypad-actions") return readyState(calls[1], "complete", { ...demoFlow, name: "Reception" }, demoTenant, "keypad-actions");
   if (scenario === "ongoing") return readyState(calls[0], "unconfirmed");
   if (scenario === "ended") return readyState(calls[1], "complete");
-  if (scenario === "recorded")
+  if (scenario === "recorded" || scenario === "recorded-exclusions" || scenario === "recorded-incomplete")
     return readyState({ ...calls[1], endedAt: "2026-09-16T08:00:12.000Z" }, "complete", demoFlow, demoTenant, "default", {
       status: "recorded",
+      ...(scenario === "recorded-exclusions" && { coverage: "exclusions" as const }),
+      ...(scenario === "recorded-incomplete" && { coverage: "incomplete" as const }),
     });
   if (scenario === "recording-unavailable")
     return readyState(calls[1], "complete", demoFlow, demoTenant, "default", {

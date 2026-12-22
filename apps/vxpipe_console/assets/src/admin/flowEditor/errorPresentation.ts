@@ -1,3 +1,4 @@
+import { guardrailEvents, guardrailEventTitles } from "./guardrails";
 import type { FlowPublication } from "../flowPublication";
 import { catalogCapabilities } from "../modelCatalog";
 import { effectiveParticipantName } from "./participant-names";
@@ -65,6 +66,10 @@ export function locateIssue(source: FlowSource, path: string[]): IssueLocation |
     if (!field) return location(key, participant.type === "agent" ? "prompt" : "connection", `${title} › Key`);
     if (field === "name") return location(key, participant.type === "agent" ? "prompt" : "connection", `${title} › Name`);
     if (field === "keypad_actions") return location(key, participant.type === "human" ? "data" : "variables", `${title} › Keypad`);
+    if (field === "guardrails") {
+      const event = guardrailEvents.find(key => key === path[3]);
+      if (event) return location(key, "guardrails", `${title} › ${guardrailEventTitles[event]}`);
+    }
     if (!Object.hasOwn(participantFields, field)) return null;
     const [tab, label] = participantFields[field]!;
     if (field === "capabilities" && path[3] && !catalogCapabilities.some((kind) => kind === path[3])) return null;
