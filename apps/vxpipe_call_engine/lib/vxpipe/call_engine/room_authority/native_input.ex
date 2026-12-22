@@ -173,10 +173,16 @@ defmodule Vxpipe.CallEngine.RoomAuthority.NativeInput do
 
     state = %{state | sts_caller_turns: remaining, sts_last_input: input}
 
-    resume(state, turn)
+    resume_caller(state, turn)
   end
 
-  def resume(state, turn) do
+  def resume_caller(state, turn) do
+    state
+    |> Vxpipe.CallEngine.RoomAuthority.NativeTrigger.resume(turn.command_id)
+    |> resume(turn)
+  end
+
+  defp resume(state, turn) do
     case turn.lookup do
       nil ->
         state

@@ -62,16 +62,53 @@ defmodule Vxpipe.CallEngine.RoomAuthority.NativeTrigger do
 
   def fetch(_), do: {:ok, nil}
 
-  def resolve(state, request) do
-    active? =
-      Enum.any?(state.sts_tool_calls, fn {_, pending} ->
-        pending.tool_call_id == request.tool_call_id and
-          pending.context.native_turn == request.native_turn and
-          pending.agent_id == request.source_participant_id and
-          pending.source.pid == request.source_capability
-      end)
+  # Only the existing tool invocation owns this bounded wait. Retirement
+  # drops its waiter, leaving the caller turn free for independent tools.
+  def admit(state, request, from) do
+    case active(state, request) do
+      {ref, pending} ->
+        if waiting?(state, request.native_turn) and not Map.has_key?(pending, :trigger_waiter) do
+          updated = Map.put(pending, :trigger_waiter, {request, from})
+          {:noreply, put_in(state.sts_tool_calls[ref], updated)}
+        else
+          {:reply, evidence(state, request), state}
+        end
 
-    if active?, do: evidence(state, request), else: {:error, :transfer_unavailable}
+      nil ->
+        {:reply, {:error, :transfer_unavailable}, state}
+    end
+  end
+
+  defp waiting?(state, id) when is_binary(id) do
+    state.sts_last_input == {:recognizing, id} or
+      (state.sts_last_input == id and
+         match?([%{command_id: ^id}], Map.values(state.sts_caller_turns)))
+  end
+
+  defp waiting?(_, _), do: false
+
+  def resume(state, id) do
+    Enum.reduce(state.sts_tool_calls, state, fn
+      {ref, %{trigger_waiter: {%{native_turn: ^id} = request, from}} = pending}, acc ->
+        GenServer.reply(from, resolve(acc, request))
+        put_in(acc.sts_tool_calls[ref], Map.delete(pending, :trigger_waiter))
+
+      _, acc ->
+        acc
+    end)
+  end
+
+  def resolve(state, request) do
+    if active(state, request), do: evidence(state, request), else: {:error, :transfer_unavailable}
+  end
+
+  defp active(state, request) do
+    Enum.find(state.sts_tool_calls, fn {_, pending} ->
+      pending.tool_call_id == request.tool_call_id and
+        pending.context.native_turn == request.native_turn and
+        pending.agent_id == request.source_participant_id and
+        pending.source.pid == request.source_capability
+    end)
   end
 
   # A guard about destination policy can run without speech. It cannot authorize
