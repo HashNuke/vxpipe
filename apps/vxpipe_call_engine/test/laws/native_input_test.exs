@@ -11,6 +11,14 @@ defmodule Vxpipe.CallEngine.NativeInputTest do
     law(blank(), expects: not NativeInput.eligible?("a", "a", false, true))
   end
 
+  laws "only uninterrupted preamble completion may release a current proposal" do
+    law(done(), expects: NativeInput.release?(true, false, 0, "a", "a"))
+    law(cut(), expects: not NativeInput.release?(false, false, 0, "a", "a"))
+    law(overlap(), expects: not NativeInput.release?(true, true, 0, "a", "a"))
+    law(other(), expects: not NativeInput.release?(true, false, 1, "a", "a"))
+    law(superseded(), expects: not NativeInput.release?(true, false, 0, "a", "b"))
+  end
+
   # The room supplies the final's route permission and completed command identity.
   laws "only the latest completed caller turn can release its proposal" do
     law(current(), expects: NativeInput.ready?(true, 0, "a", "a"))
