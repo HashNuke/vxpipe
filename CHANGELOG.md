@@ -36,7 +36,8 @@
 - A completed transfer no longer prompts the departing desk to reply.
 - When a caller presses a transfer key during a greeting, the desk
   can now explain a refusal and answer the next question.
-- Native transfer checks can now see the caller’s permitted final words.
+- Native transfer checks wait briefly for the current caller’s permitted
+  final words when the request arrives before transcription finishes.
   A newer turn invalidates approval for the earlier request.
 - After asking a caller to wait for a single blocking lookup, an LLM desk
   without guardrails can answer when the result arrives. The follow-up

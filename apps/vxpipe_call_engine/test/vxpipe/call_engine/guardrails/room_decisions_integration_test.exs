@@ -906,7 +906,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
                    2000
   end
 
-  for outcome <- [:denied, :replaced, :first_onset, :missing, :approved] do
+  for outcome <- [:denied, :replaced, :first_onset, :missing, :approved, :early] do
     @tag trigger: outcome
     test "a native transfer checks only the permitted caller final (#{outcome})", %{
       trigger: outcome
@@ -957,6 +957,22 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
       unless outcome == :first_onset do
         send(authority, {:vxpipe_stt_signal, stt, identity, signal})
 
+        if outcome == :early do
+          _ = :sys.get_state(authority)
+
+          assert :ok =
+                   SpeechToSpeech.push_text(
+                     capability,
+                     ~s(TOOL transfer {"destination":"billing"})
+                   )
+
+          assert_receive {:vxpipe_event, %CallEngine.Event.ToolCallStarted{name: "transfer"}},
+                         2_000
+
+          await_native_trigger(authority, System.monotonic_time(:millisecond) + 1_000)
+          refute_received {:gate, _, _, _}
+        end
+
         send(
           authority,
           {:vxpipe_stt_signal, stt, identity,
@@ -976,11 +992,31 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
         _ = :sys.get_state(authority)
       end
 
-      assert :ok =
-               SpeechToSpeech.push_text(capability, ~s(TOOL transfer {"destination":"billing"}))
+      unless outcome == :early do
+        assert :ok =
+                 SpeechToSpeech.push_text(capability, ~s(TOOL transfer {"destination":"billing"}))
+      end
 
       if outcome == :missing do
         assert_receive {:vxpipe_event, %CallEngine.Event.ToolCallFailed{}}, 2_000
+        state = :sys.get_state(authority)
+        assert state.sts_tool_calls == %{}
+        assert state.connections["guarded-web"].speech_to_text.turn.lookup == nil
+
+        send(
+          authority,
+          {:vxpipe_stt_signal, stt, identity,
+           %{
+             signal
+             | kind: :turn_ended,
+               provider_sequence: 4,
+               provider_turn_index: 1,
+               turn_ref: state.connections["guarded-web"].speech_to_text.turn.turn_ref,
+               text: text
+           }}
+        )
+
+        _ = :sys.get_state(authority)
         refute_received {:gate, _, _, _}
       else
         assert_receive {:gate, http, ^agent, ""}, 2_000
@@ -1012,7 +1048,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
 
         assert packet["current"]["destination"] == "billing"
 
-        if outcome == :approved do
+        if outcome in [:approved, :early] do
           assert_receive {:test_archive_fact,
                           %{
                             kind: :participant_transfer_completed,
@@ -1029,6 +1065,15 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
                            }}
         end
       end
+    end
+  end
+
+  defp await_native_trigger(authority, deadline) do
+    unless Enum.any?(:sys.get_state(authority).sts_tool_calls, fn {_, call} ->
+             Map.has_key?(call, :trigger_waiter)
+           end) do
+      assert System.monotonic_time(:millisecond) < deadline
+      await_native_trigger(authority, deadline)
     end
   end
 

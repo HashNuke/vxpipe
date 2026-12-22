@@ -303,7 +303,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
         |> emit_participant_audio_turn_completed(connection_id, turn)
         |> put_connection_turn(connection_id, nil)
         |> ActivityControl.finish(connection_id, signal)
-        |> NativeInput.resume(turn)
+        |> NativeInput.resume_caller(turn)
 
       dispatch_committed_audio_turn(
         connection_id,

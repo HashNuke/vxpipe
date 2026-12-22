@@ -11,5 +11,6 @@ defmodule Vxpipe.CallEngine.NativeTriggerTest do
     law(other(), expects: not NativeTrigger.matches?("a", "b", "a", 0))
     law(old(), expects: not NativeTrigger.matches?("a", "a", "b", 0))
     law(pending(), expects: not NativeTrigger.matches?("a", "a", "a", 1))
+    law(recognizing(), expects: not NativeTrigger.matches?({:recognizing, "a"}, "a", "a", 0))
   end
 end

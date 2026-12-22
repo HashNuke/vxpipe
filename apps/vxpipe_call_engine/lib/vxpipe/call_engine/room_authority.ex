@@ -324,8 +324,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     end
   end
 
-  def handle_call({:native_trigger, %TransferRequest{} = request}, _from, state),
-    do: {:reply, __MODULE__.NativeTrigger.resolve(state, request), state}
+  def handle_call({:native_trigger, %TransferRequest{} = request}, from, state),
+    do: __MODULE__.NativeTrigger.admit(state, request, from)
 
   def handle_call({:take_transfer_verdict, key}, _from, %State{} = state) do
     {:reply, TransferVerdicts.peek(state, key), state}
