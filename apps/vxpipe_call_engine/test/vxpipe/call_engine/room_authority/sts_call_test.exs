@@ -385,8 +385,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
     :ok = GenServer.call(connection, :defer_readiness)
     assert {:ok, attachment} = GenServer.call(connection, :attach)
     assert_receive {:test_transfer_readiness_waiting, ^connection}, 2_000
+    # A second readiness check can arrive while the entry handoff is waiting.
+    check = :gen_server.send_request(connection, :readiness)
+    assert_receive {:test_transfer_readiness_waiting, ^connection}, 2_000
     refute_received {:test_call_ready, _}
     :ok = GenServer.call(connection, :complete_readiness)
+    assert {:reply, {:ok, _, :ready}} = :gen_server.receive_response(check, 2_000)
     TestCallStartup.await_ready(plan.room_id)
 
     installed = :sys.get_state(attachment.room_authority)
