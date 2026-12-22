@@ -687,6 +687,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingPolicyPreparationTest do
         {RoomMixer,
          Map.to_list(identity) ++
            [
+             recording_caller: :standalone,
              recording_token: recording_token,
              sample_rate: 8_000,
              channels: 1,

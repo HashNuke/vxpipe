@@ -27,6 +27,7 @@ defmodule Vxpipe.CallEngine.ConnectionLifecycleRecordingBoundaryTest do
       clock: fn -> System.monotonic_time(:millisecond) end,
       clock_origin_ms: clock_origin,
       frame_samples: 480,
+      caller: :standalone,
       gate: counters,
       sample_rate: 48_000
     }

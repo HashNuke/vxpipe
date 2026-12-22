@@ -110,6 +110,7 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingRevocationTest do
       clock: fn -> 0 end,
       clock_origin_ms: 0,
       frame_samples: 960,
+      caller: :standalone,
       gate: counters,
       sample_rate: 48_000
     }
@@ -169,6 +170,7 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingRevocationTest do
            tenant_id: tenant,
            room_id: room,
            incarnation_id: incarnation,
+           recording_caller: :standalone,
            recording_token: token,
            sample_rate: 8_000,
            channels: 1,
@@ -336,6 +338,7 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingRevocationTest do
       {RoomMixer,
        Map.to_list(identity) ++
          [
+           recording_caller: :standalone,
            recording_token: recording_token,
            sample_rate: 8_000,
            channels: 1,

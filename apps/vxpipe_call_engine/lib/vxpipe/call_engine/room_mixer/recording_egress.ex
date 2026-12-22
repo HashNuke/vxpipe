@@ -62,6 +62,7 @@ defmodule Vxpipe.CallEngine.RoomMixer.RecordingEgress do
              identity: identity,
              configuration: %{
                on_exclusion: Keyword.get(options, :on_recording_exclusion),
+               caller: Keyword.get(options, :recording_caller),
                channels: format.channels,
                clock: Keyword.get(options, :clock, fn -> System.monotonic_time(:millisecond) end),
                clock_origin_ms: clock_origin_ms,
@@ -103,7 +104,7 @@ defmodule Vxpipe.CallEngine.RoomMixer.RecordingEgress do
             receiver,
             state.token,
             state.identity,
-            state.configuration,
+            Map.put(state.configuration, :listener, listener),
             connection_id,
             state.capacity,
             state.counters

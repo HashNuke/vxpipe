@@ -33,6 +33,8 @@
 
 ### Fixed
 
+- The room recording follows the caller across reconnects and leaves out
+  joining music played only to staff.
 - Call Details shows “Recorded with exclusions” when recording policy
   suppressed audio. Confirmed capture failures take priority and remaining
   audio stays playable.
