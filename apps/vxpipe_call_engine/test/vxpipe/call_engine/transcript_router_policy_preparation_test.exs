@@ -160,6 +160,7 @@ defmodule Vxpipe.CallEngine.TranscriptRouterPolicyPreparationTest do
 
     participants = Map.new(["caller", "receiver", "joining", "observer"], &{&1, human})
     participants = put_in(participants, ["caller", :connection, :admission], "start_call")
+    participants = put_in(participants, ["receiver", :connection, :admission], "start_call")
 
     participants =
       put_in(participants["joining"][:while_present], %{
