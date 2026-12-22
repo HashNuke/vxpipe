@@ -58,6 +58,49 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
     end
   end
 
+  # A transport detaching may reconnect. Only a terminal event from the
+  # accepted phone leg can end a staff conversation.
+  def staff_hangup(
+        owner,
+        id,
+        %State{
+          accepted_staff: %{participant_id: id, outbound_leg: %{owner: owner}},
+          participant_transfer_runtime: %{plan: plan}
+        } = state
+      )
+      when is_pid(owner) do
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
+
+    others =
+      state.participant_ids
+      |> MapSet.difference(state.committed_departures)
+      |> MapSet.delete(caller.participant_id)
+      |> MapSet.delete(id)
+
+    pending = not is_nil(state.pending_participant_transfer)
+
+    if last_staff?(pending, MapSet.size(others)),
+      do: {:stop, {:shutdown, :remote_hangup}, complete(state)},
+      else: {:noreply, %{state | accepted_staff: Map.put(state.accepted_staff, :hung_up?, true)}}
+  end
+
+  def staff_hangup(_owner, _id, state), do: {:noreply, state}
+
+  # A failed transfer restores its source. Recheck a terminal departure
+  # after that transition, using the same leg identity as the original event.
+  def resume_staff(
+        %{accepted_staff: %{hung_up?: true, participant_id: id, outbound_leg: %{owner: owner}}} =
+          state
+      ) do
+    send(self(), {:vxpipe_staff_hangup, owner, id})
+    state
+  end
+
+  def resume_staff(state), do: state
+
+  @doc false
+  def last_staff?(pending, others), do: not pending and others == 0
+
   @spec remote_hangup(String.t(), State.t()) ::
           {:stop, {:shutdown, :remote_hangup}, :ok, State.t()}
           | {:reply, {:error, :room_unavailable}, State.t()}

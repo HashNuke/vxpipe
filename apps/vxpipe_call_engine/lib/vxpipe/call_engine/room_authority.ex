@@ -471,6 +471,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
   def handle_info({reference, {:outgoing_submitted, result}}, state),
     do: OutgoingCall.submitted(reference, result, state) |> Diagnostics.notify()
 
+  def handle_info({:vxpipe_staff_hangup, owner, participant_id}, state),
+    do: EndCall.staff_hangup(owner, participant_id, state)
+
   def handle_info({:vxpipe_outbound_leg, token, owner, event}, state),
     do: OutgoingCall.report(token, owner, event, state) |> Diagnostics.notify()
 

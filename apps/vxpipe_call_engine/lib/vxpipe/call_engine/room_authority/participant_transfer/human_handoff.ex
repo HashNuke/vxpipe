@@ -4,7 +4,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
   alias Vxpipe.CallEngine.Command.{AttachConnection, ParticipantTransferControl}
   alias Vxpipe.CallEngine.{Error, Telemetry, TextToSpeechRequest}
 
-  alias Vxpipe.CallEngine.RoomAuthority.{ConnectionLifecycle, SpeechToSpeech, Startup, State}
+  alias Vxpipe.CallEngine.RoomAuthority.{
+    ConnectionLifecycle,
+    EndCall,
+    SpeechToSpeech,
+    Startup,
+    State
+  }
 
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.{
     Authorizer,
@@ -422,11 +428,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
           Pending.reply(pending, {:error, :unavailable})
 
           {:noreply,
-           SpeechToSpeech.release(%{
-             state
-             | pending_participant_transfer: nil,
-               held_participant_ids: MapSet.new()
-           })}
+           %{state | pending_participant_transfer: nil, held_participant_ids: MapSet.new()}
+           |> SpeechToSpeech.release()
+           |> EndCall.resume_staff()}
         else
           _failure -> recovery_failed(pending, state)
         end
@@ -653,7 +657,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
         state = History.failed(state, pending.request, cause, :not_required)
         Progress.publish(pending, :recovered, [], state, cause)
         Pending.reply(pending, {:error, :unavailable})
-        %{state | pending_participant_transfer: nil}
+        EndCall.resume_staff(%{state | pending_participant_transfer: nil})
     end
   end
 

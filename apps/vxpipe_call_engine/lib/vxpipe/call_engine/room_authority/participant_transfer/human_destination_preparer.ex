@@ -153,7 +153,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
            OutboundLegRequestResolver.resolve(runtime.plan, participant, incarnation_id) do
       case OutboundLegConnector.connect(
              Keyword.get(runtime.startup_options, :outbound_leg_connector),
-             request,
+             %{request | room_owner: Keyword.fetch!(runtime.startup_options, :owner)},
              remaining_ms
            ) do
         {:ok, leg} -> {:ok, leg}
