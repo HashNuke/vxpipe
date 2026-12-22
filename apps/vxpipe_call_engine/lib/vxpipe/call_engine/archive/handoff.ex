@@ -10,6 +10,7 @@ defmodule Vxpipe.CallEngine.Archive.Handoff do
   @open 7
   @recording_capture_failed 8
   @terminal_reason 9
+  @recording_excluded 10
   @reasons [
     :agent_hangup,
     :remote_hangup,
@@ -33,7 +34,7 @@ defmodule Vxpipe.CallEngine.Archive.Handoff do
   @spec new(pid(), pos_integer()) :: t()
   def new(subscriber, capacity)
       when is_pid(subscriber) and is_integer(capacity) and capacity > 0 do
-    counters = :atomics.new(@terminal_reason, signed: false)
+    counters = :atomics.new(@recording_excluded, signed: false)
     :ok = :atomics.put(counters, @open, 1)
 
     %__MODULE__{
@@ -73,6 +74,12 @@ defmodule Vxpipe.CallEngine.Archive.Handoff do
   for {reason, code} <- Enum.with_index(@reasons, 1) do
     def resolve_reason(unquote(code), _), do: {:shutdown, unquote(reason)}
     defp reason_code(unquote(reason)), do: unquote(code)
+  end
+
+  def exclusion_reporter(nil), do: nil
+
+  def exclusion_reporter(%__MODULE__{counters: counters}) do
+    fn -> :atomics.put(counters, @recording_excluded, 1) end
   end
 
   @spec offer(t(), term()) :: :ok | {:error, :full | :unavailable}
@@ -121,6 +128,7 @@ defmodule Vxpipe.CallEngine.Archive.Handoff do
       open?: open?,
       overflow: overflow,
       pending: pending,
+      recording_excluded?: counter(handoff, @recording_excluded) == 1,
       recording_capture_failed?: counter(handoff, @recording_capture_failed) == 1,
       retries: counter(handoff, @retries),
       unavailable: unavailable

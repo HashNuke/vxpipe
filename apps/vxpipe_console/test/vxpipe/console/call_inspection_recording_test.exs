@@ -24,6 +24,39 @@ defmodule Vxpipe.Console.CallInspectionRecordingTest do
     assert response["call"]["recording"] == "recorded"
   end
 
+  test "proven exclusions remain playable and actual capture loss takes priority" do
+    [opened] = facts_requested(true, true)
+
+    closed = %{
+      opened
+      | id: "fact-2",
+        kind: :archive_stream_closed,
+        sequence: 2,
+        payload: %{"recording_excluded" => true}
+    }
+
+    track = %{
+      artifact("a1", 320, :incomplete)
+      | gaps: [%{"offset_samples" => 40, "sample_count" => 20}]
+    }
+
+    status = fn fact, audio ->
+      result = result_with([opened, fact], [audio], plan(true))
+      CallInspectionPresenter.present(result)["call"]["recording"]
+    end
+
+    assert status.(closed, track) == %{"status" => "recorded", "coverage" => "exclusions"}
+    assert status.(%{closed | payload: %{}}, track) == "recorded"
+
+    assert status.(closed, %{track | rejected_chunks: 1}) == %{
+             "status" => "recorded",
+             "coverage" => "incomplete"
+           }
+
+    failed = %{closed | payload: Map.put(closed.payload, "recording_capture_failed", true)}
+    assert status.(failed, track) == %{"status" => "recorded", "coverage" => "incomplete"}
+  end
+
   test "presents snapshotted opt-out as not_requested even when plan opts in" do
     result = result_with(facts_requested(false, true), [], plan(true))
 

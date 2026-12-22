@@ -26,7 +26,7 @@ defmodule Vxpipe.CallEngine.Recording.EgressHandoff do
     :token,
     :valid
   ]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [on_exclusion: nil]
 
   @opaque t :: %__MODULE__{}
 
@@ -42,6 +42,7 @@ defmodule Vxpipe.CallEngine.Recording.EgressHandoff do
     :ok = :atomics.put(valid, 1, 1)
 
     %__MODULE__{
+      on_exclusion: Map.get(configuration, :on_exclusion),
       capacity: capacity,
       clock: Map.fetch!(configuration, :clock),
       clock_origin_ms: Map.fetch!(configuration, :clock_origin_ms),
@@ -76,8 +77,12 @@ defmodule Vxpipe.CallEngine.Recording.EgressHandoff do
           stale
       end
     else
-      :ignore -> :ignored
-      {:error, _reason} = error -> error
+      :ignore ->
+        if is_function(handoff.on_exclusion, 0), do: handoff.on_exclusion.()
+        :ignored
+
+      {:error, _reason} = error ->
+        error
     end
   end
 

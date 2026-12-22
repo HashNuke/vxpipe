@@ -393,6 +393,15 @@ test("defaults a missing call recording to not requested", () => {
   expect(snapshot.call.recording).toEqual({ status: "not_requested" });
 });
 
+test("preserves evidence for playable recording coverage", () => {
+  for (const coverage of ["exclusions", "incomplete"]) {
+    const response = responseFixture("ended");
+    const recording = { status: "recorded", coverage };
+    Object.assign(response.call, { recording });
+    expect(parseCallInspectionResponse(response).call.recording).toEqual(recording);
+  }
+});
+
 test("parses recorded and unavailable call recordings", () => {
   const recorded = responseFixture("ended");
   Object.assign(recorded.call, { recording: "recorded" });

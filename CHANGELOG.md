@@ -33,6 +33,9 @@
 
 ### Fixed
 
+- Call Details shows “Recorded with exclusions” when recording policy
+  suppressed audio. Confirmed capture failures take priority and remaining
+  audio stays playable.
 - Call details retain whether the remote party, agent, API or duration limit ended
   the call when the room reports that outcome.
 - Speech-to-speech agents allow up to five seconds for audio already in

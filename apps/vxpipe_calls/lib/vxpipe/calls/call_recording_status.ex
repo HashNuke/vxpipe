@@ -107,7 +107,7 @@ defmodule Vxpipe.Calls.CallRecordingStatus do
         {:unconfigured, %{"reason" => "storage_unconfigured"}}
 
       availability when availability in ["unavailable:missing_recording", "recorded"] ->
-        recording_component(availability == "recorded", artifacts, capture_failed?(facts))
+        recording_component(availability == "recorded", artifacts, facts)
     end
   end
 
@@ -119,9 +119,44 @@ defmodule Vxpipe.Calls.CallRecordingStatus do
   def completion(false, 0, 0, false), do: :pending
   def completion(_, _, _, _), do: :failed
 
-  defp recording_component(playable?, artifacts, capture_failed?) do
+  # An offset gap alone can be an inactive speaker. Only the recorder can
+  # attest to a policy exclusion. Keep raw gaps intact for seeking.
+  def coverage(facts, artifacts) do
+    excluded? = excluded?(facts)
+    failed? = capture_failed?(facts) or Enum.any?(artifacts, &(quality(&1) == :loss))
+    coverage_label(failed?, excluded?)
+  end
+
+  @doc false
+  def coverage_label(true, _), do: "incomplete"
+  def coverage_label(false, true), do: "exclusions"
+  def coverage_label(false, false), do: nil
+
+  defp excluded?(facts) do
+    Enum.any?(
+      facts,
+      &match?(%{kind: :archive_stream_closed, payload: %{"recording_excluded" => true}}, &1)
+    )
+  end
+
+  defp quality(%{rejected_chunks: n}) when is_integer(n) and n > 0, do: :loss
+
+  defp quality(%{gaps: [_ | _], rejected_chunks: 0, terminal_reason: reason} = artifact)
+       when reason in ["normal", "shutdown"] do
+    cond do
+      not usable?(artifact) -> :loss
+      not incomplete?(artifact) -> :complete
+      artifact.kind == :participant_track -> :sparse
+      true -> :gap
+    end
+  end
+
+  defp quality(artifact), do: if(incomplete?(artifact), do: :loss, else: :complete)
+
+  defp recording_component(playable?, artifacts, facts) do
     count = length(artifacts)
-    incomplete = Enum.count(artifacts, &incomplete?/1)
+    capture_failed? = capture_failed?(facts)
+    incomplete = Enum.count(artifacts, &(quality(&1) in [:loss, :gap]))
 
     case completion(playable?, count, incomplete, capture_failed?) do
       :pending ->

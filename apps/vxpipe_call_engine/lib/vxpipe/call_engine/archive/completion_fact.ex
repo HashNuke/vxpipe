@@ -27,8 +27,14 @@ defmodule Vxpipe.CallEngine.Archive.CompletionFact do
           "unavailable" => stats.unavailable
         }
         |> put_recording_failure(stats)
+        |> put_exclusion(stats)
     )
   end
+
+  defp put_exclusion(payload, %{recording_excluded?: true}),
+    do: Map.put(payload, "recording_excluded", true)
+
+  defp put_exclusion(payload, _stats), do: payload
 
   defp put_recording_failure(payload, %{recording_capture_failed?: true}),
     do: Map.put(payload, "recording_capture_failed", true)
