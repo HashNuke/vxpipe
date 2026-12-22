@@ -33,6 +33,8 @@
 
 ### Fixed
 
+- Native transfer checks can now see the caller’s permitted final words.
+  A newer turn invalidates approval for the earlier request.
 - After asking a caller to wait for a single blocking lookup, an LLM desk
   without guardrails can answer when the result arrives. The follow-up
   cannot call another tool.

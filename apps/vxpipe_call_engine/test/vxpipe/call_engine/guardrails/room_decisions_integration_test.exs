@@ -897,6 +897,187 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
                    2000
   end
 
+  for outcome <- [:denied, :replaced, :first_onset, :missing, :approved] do
+    @tag trigger: outcome
+    test "a native transfer checks only the permitted caller final (#{outcome})", %{
+      trigger: outcome
+    } do
+      alias Vxpipe.CallEngine.{Capability.SpeechToSpeech, ParticipantCapabilitySupervisor}
+      plan = guarded_plan(true, :native_transfer)
+
+      {room, _} =
+        start_guarded_call(plan, controlled_decisions(self(), "native-trigger"),
+          speech_to_speech: [
+            providers: %{Vxpipe.Providers.MorseCode.STSSession => [enabled: true]}
+          ],
+          input_track: %{
+            track_id: "microphone",
+            codec: :linear16,
+            sample_rate: 16_000,
+            channels: 1
+          }
+        )
+
+      agent = plan.participants["agent"].participant_id
+      caller = plan.participants["caller"].participant_id
+
+      capability =
+        ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+          room.tenant_id,
+          room.room_id,
+          agent
+        )
+
+      text = "Connect me to billing please."
+      [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
+      stt = :sys.get_state(authority).connections["guarded-web"].speech_to_text.capability
+
+      assert {:ok, %{allocation_generation: generation, identity: identity}} =
+               CallEngine.Capability.SpeechToText.input_binding(stt)
+
+      signal = %CallEngine.Provider.SpeechToText.Signal{
+        kind: :turn_started,
+        provider_sequence: 1,
+        text: "",
+        provider_turn_index: 0,
+        policy_revision: :sys.get_state(stt).policy_revision,
+        allocation_generation: generation,
+        turn_ref: make_ref()
+      }
+
+      unless outcome == :first_onset do
+        send(authority, {:vxpipe_stt_signal, stt, identity, signal})
+
+        send(
+          authority,
+          {:vxpipe_stt_signal, stt, identity,
+           %{signal | kind: :turn_ended, provider_sequence: 2, text: text}}
+        )
+
+        assert_receive {:vxpipe_event, %CallEngine.Event.ParticipantTurnCompleted{}}, 2_000
+      end
+
+      if outcome == :missing do
+        send(
+          authority,
+          {:vxpipe_stt_signal, stt, identity,
+           %{signal | provider_sequence: 3, provider_turn_index: 1, turn_ref: make_ref()}}
+        )
+
+        _ = :sys.get_state(authority)
+      end
+
+      assert :ok =
+               SpeechToSpeech.push_text(capability, ~s(TOOL transfer {"destination":"billing"}))
+
+      if outcome == :missing do
+        assert_receive {:vxpipe_event, %CallEngine.Event.ToolCallFailed{}}, 2_000
+        refute_received {:gate, _, _, _}
+      else
+        assert_receive {:gate, http, ^agent, ""}, 2_000
+        assert_receive {:scoped_wire, "native-trigger", _, packet}
+
+        if outcome in [:replaced, :first_onset] do
+          newer = %{signal | provider_sequence: 3, provider_turn_index: 1, turn_ref: make_ref()}
+          send(authority, {:vxpipe_stt_signal, stt, identity, newer})
+
+          if outcome == :first_onset do
+            _ = :sys.get_state(authority)
+          else
+            send(
+              authority,
+              {:vxpipe_stt_signal, stt, identity,
+               %{newer | kind: :turn_ended, provider_sequence: 4, text: "Wait, no."}}
+            )
+
+            assert_receive {:vxpipe_event, %CallEngine.Event.ParticipantTurnCompleted{}}, 2_000
+          end
+        end
+
+        send(http, {:score, if(outcome == :denied, do: 0.1, else: 0.99)})
+
+        if outcome == :first_onset,
+          do: refute(packet["triggering_input"]),
+          else:
+            assert(packet["triggering_input"] == %{"participant_id" => caller, "text" => text})
+
+        assert packet["current"]["destination"] == "billing"
+
+        if outcome == :approved do
+          assert_receive {:test_archive_fact,
+                          %{
+                            kind: :participant_transfer_completed,
+                            payload: %{"destination_flow_key" => "billing"}
+                          }},
+                         3_000
+        else
+          assert_receive {:vxpipe_event, %CallEngine.Event.ToolCallFailed{}}, 2_000
+
+          refute_received {:test_archive_fact,
+                           %{
+                             kind: :participant_transfer_completed,
+                             payload: %{"destination_flow_key" => "billing"}
+                           }}
+        end
+      end
+    end
+  end
+
+  test "retiring a caller epoch cannot revive a no-input approval" do
+    alias Vxpipe.CallEngine.RoomAuthority.{SpeechToSpeech, State, NativeTrigger}
+    state = struct(State, speech_to_speech_capability: %{pid: self()}, sts_last_input: "new")
+    after_hold = SpeechToSpeech.hold(state)
+    refute NativeTrigger.valid?(after_hold, %{request_origin: :sts, native_turn: nil})
+  end
+
+  test "a retired native invocation cannot retrieve guardrail evidence" do
+    alias Vxpipe.CallEngine.RoomAuthority.NativeTrigger
+    state = %{sts_tool_calls: %{}, sts_last_input: nil, sts_caller_turns: %{}}
+
+    assert {:error, :transfer_unavailable} =
+             NativeTrigger.resolve(state, %{native_turn: nil, tool_call_id: "retired"})
+  end
+
+  @tag trigger: :unrelated
+  test "an unrelated final cannot replace a transfer trigger" do
+    alias Vxpipe.CallEngine.RoomAuthority.NativeTrigger
+    current = %NativeTrigger{command_id: "current"}
+
+    state = %{
+      sts_trigger: current,
+      sts_last_input: "current",
+      sts_caller_turns: %{},
+      connections: %{"other" => %{attachment: make_ref()}},
+      speech_to_speech_capability: %{
+        participant_id: "agent",
+        activation_id: "active",
+        connection_id: "caller"
+      },
+      participant_transfer_runtime: %{
+        plan: %{
+          participants: %{
+            "desk" => %{participant_id: "agent", guardrails: %{before_outgoing_transfer: [:rule]}}
+          }
+        }
+      }
+    }
+
+    event = %{
+      final: true,
+      connection_id: "other",
+      command_id: "other",
+      participant_id: "staff",
+      text: "Other speaker"
+    }
+
+    assert NativeTrigger.capture(
+             state,
+             event,
+             %{"media_policy_revision" => 1},
+             MapSet.new(["agent"])
+           ) == state
+  end
+
   test "the native provider receives only the private denial lines and archives one correlated dispatch" do
     alias Vxpipe.CallEngine.{Capability.SpeechToSpeech, ParticipantCapabilitySupervisor}
     plan = guarded_plan(true, :native_transfer)

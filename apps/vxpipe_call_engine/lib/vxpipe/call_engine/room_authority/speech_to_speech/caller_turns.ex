@@ -93,7 +93,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.CallerTurns do
           |> CallerIdle.activity()
           |> publish(ParticipantTurnStarted, turn, modality: :audio)
 
-        {:ok, put_turn(%{state | sts_last_input: turn.command_id}, key, turn)}
+        {:ok, put_turn(%{state | sts_trigger: nil, sts_last_input: turn.command_id}, key, turn)}
     end
   end
 
@@ -161,11 +161,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.CallerTurns do
 
     {_, connection} = Evidence.agent_connection(state)
 
-    {state, _policy, recipients} =
+    {state, policy, recipients} =
       EventPublisher.publish_transcript_with_recipients(state, connection.pid, event,
         media_policy_revision: turn.evidence.transcript_interval,
         virtual_recipient_participant_id: state.speech_to_speech_capability.participant_id
       )
+
+    state =
+      Vxpipe.CallEngine.RoomAuthority.NativeTrigger.capture(state, event, policy, recipients)
 
     state = CallerMessages.transcript(state, event, recipients)
     agent_id = state.speech_to_speech_capability.participant_id

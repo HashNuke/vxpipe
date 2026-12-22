@@ -44,6 +44,9 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.GuardrailsTest do
     end
 
     @impl true
+    def handle_call({:native_trigger, %{native_turn: nil}}, _from, state),
+      do: {:reply, {:ok, nil}, state}
+
     def handle_call({:take_transfer_verdict, {_command, invocation_id}}, _from, state) do
       send(state.owner, {:room_take, invocation_id})
 
@@ -232,6 +235,20 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.GuardrailsTest do
     assert_received {:room_take, "transfer-1"}
     assert_received {:room_transfer, _request}
     refute_received {:guardrail_check, _, _, _, _}
+  end
+
+  test "a native reason alone cannot support a guarded staff transfer" do
+    ids = ids()
+    start_room(ids)
+    start_guardrails(ids)
+    binding = put_in(transfer_binding(ids).targets["billing"].reason_required, true)
+    args = Map.put(arguments(), "reason", "Caller requested staff")
+
+    assert {:error, :transfer_unavailable} =
+             ParticipantTransfer.execute(binding, args, context_for(ids))
+
+    refute_received {:guardrail_check, _, _, _, _}
+    refute_received {:room_transfer, _}
   end
 
   test "without a bound verdict a fresh passed check binds the exact invocation in the room" do
