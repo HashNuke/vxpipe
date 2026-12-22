@@ -85,7 +85,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
             | %{
                 connection_id: String.t(),
                 participant_id: String.t(),
-                outbound_leg: nil | Vxpipe.CallEngine.Telephony.OutboundLegHandle.t()
+                outbound_leg: nil | Vxpipe.CallEngine.Telephony.OutboundLegHandle.t(),
+                hung_up?: boolean()
               },
           activated_agent_participant_ids: MapSet.t(String.t()),
           call_lifecycle: nil | pid(),

@@ -623,6 +623,14 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
         {:reply, result, state}
 
       {:stop, result} ->
+        if state.request.purpose == :transfer and is_pid(state.request.room_owner) and
+             event.end_reason == :hangup and is_nil(state.cancel_reason) do
+          send(
+            state.request.room_owner,
+            {:vxpipe_staff_hangup, self(), state.request.participant_id}
+          )
+        end
+
         if state.media_reserved?, do: MediaAdmission.revoke(state.media_admission, self())
         state = state |> observe_usage(event) |> InitialLegLifecycle.observe(event)
 

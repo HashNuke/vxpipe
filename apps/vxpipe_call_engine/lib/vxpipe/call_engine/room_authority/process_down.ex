@@ -5,6 +5,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ProcessDown do
     CallerIdle,
     IdleWait,
     ConnectionLifecycle,
+    EndCall,
     Entry,
     OutgoingAdmission,
     OutgoingCall,
@@ -123,7 +124,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ProcessDown do
               Map.has_key?(state.participant_monitors, monitor) ->
                 participant_id = Map.fetch!(state.participant_monitors, monitor)
                 state = ParticipantLifecycle.remove(monitor, reason, state)
-                ParticipantTransfer.promote_connection_after_source_exit(state, participant_id)
+
+                state
+                |> ParticipantTransfer.promote_connection_after_source_exit(participant_id)
+                |> EndCall.resume_staff()
 
               Map.has_key?(state.connection_monitors, monitor) ->
                 connection_id = Map.fetch!(state.connection_monitors, monitor)

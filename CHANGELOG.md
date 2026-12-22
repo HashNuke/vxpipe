@@ -33,6 +33,8 @@
 
 ### Fixed
 
+- A caller no longer waits alone after the last connected staff phone hangs up.
+  Active transfers continue, and ending the call cancels outstanding invitations.
 - SIP keypad presses now reach menu and in-call actions. Repeated packets for
   the same press trigger only one action.
 - Distinguish turn checks in the flow editor, explain how to replace an invalid
