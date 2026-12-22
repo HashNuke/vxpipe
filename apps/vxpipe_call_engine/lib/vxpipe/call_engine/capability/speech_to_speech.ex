@@ -257,9 +257,12 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   end
 
   @impl true
-  def handle_call({:data_input, activation, id}, {owner, _}, state)
-      when is_binary(id) or is_nil(id),
-      do: DataEvents.claim(state, owner, activation, id)
+  def handle_call({:data_input, activation, id, call}, {owner, _}, state)
+      when is_binary(id) or is_nil(id) do
+    if is_nil(call) or ToolEvents.current?(state, call),
+      do: DataEvents.claim(state, owner, activation, id),
+      else: {:reply, false, state}
+  end
 
   def handle_call(:input_format, _from, state), do: {:reply, Input.format(state), state}
 

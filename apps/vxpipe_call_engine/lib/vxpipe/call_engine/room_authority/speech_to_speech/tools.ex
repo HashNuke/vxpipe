@@ -93,7 +93,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
                  tool_call_id: tool_call_id,
                  name: name,
                  binding: binding,
-                 context: tool_context(state, turn, tool_call_id, capability, connection)
+                 context:
+                   tool_context(state, turn, tool_call_id, capability, connection, call_ref)
                },
                :ok <- submit_sts_tool(capability, call_ref, binding, arguments, pending) do
             state = %{state | sts_tool_calls: Map.put(state.sts_tool_calls, call_ref, pending)}
@@ -302,7 +303,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
     end
   end
 
-  defp tool_context(state, turn, tool_call_id, capability, connection) do
+  defp tool_context(state, turn, tool_call_id, capability, connection, call_ref) do
     %ToolContext{
       tenant_id: state.snapshot.tenant_id,
       room_id: state.snapshot.room_id,
@@ -316,6 +317,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
       correlation_id: turn.correlation_id,
       tool_call_id: tool_call_id,
       source_capability: capability,
+      native_turn: Vxpipe.CallEngine.RoomAuthority.NativeInput.token(state),
+      native_call: call_ref,
       request_origin: :sts,
       tenant_timezone: state.snapshot.tenant_timezone
     }
