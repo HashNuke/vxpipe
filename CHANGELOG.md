@@ -33,6 +33,8 @@
 
 ### Fixed
 
+- Keypad transfers wait for approval before playing hold audio. Blocked
+  transfers leave the original desk connected without a connection beep.
 - Call Details restores retained caller lines from completed native speech
   turns and links native replies to their first recorded frames.
 - The room recording follows the caller across reconnects and leaves out

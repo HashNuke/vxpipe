@@ -55,19 +55,20 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
       incarnation_id: incarnation_id,
       attempt_id: attempt_id,
       deadline_ms: deadline_ms,
-      audience_request: request
+      audience_request: request,
+      admission: fn ->
+        Vxpipe.CallEngine.Guardrails.TransferAdmission.check_keypad(
+          request,
+          runtime.plan,
+          deadline_ms
+        )
+      end
     }
 
     task =
       Task.Supervisor.async_nolink(via(incarnation_id), fn ->
         Phase.run(scope, fn ->
-          with :ok <-
-                 Vxpipe.CallEngine.Guardrails.TransferAdmission.check_keypad(
-                   request,
-                   runtime.plan,
-                   deadline_ms
-                 ),
-               :ok <- await_retirement(Map.get(attempt, :retiring_destination), deadline_ms) do
+          with :ok <- await_retirement(Map.get(attempt, :retiring_destination), deadline_ms) do
             ParticipantTransfer.DestinationPreparer.prepare(
               request,
               runtime,
@@ -145,7 +146,7 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
     :ok
   end
 
-  def recover(pending, %Runtime{} = runtime, restore_speech?, participant)
+  def recover(pending, cause, %Runtime{} = runtime, restore_speech?, participant)
       when is_boolean(restore_speech?) do
     deadline =
       System.monotonic_time(:millisecond) + @recovery_timeout_ms
@@ -170,7 +171,8 @@ defmodule Vxpipe.CallEngine.RoomTransferSupervisor do
                    scope.authority,
                    participant
                  ) do
-            {:handoff, :recover, %{request: pending.request, text_to_speech: capability}}
+            {:handoff, :recover,
+             %{request: pending.request, cause: cause, text_to_speech: capability}}
           end
         end)
       end)

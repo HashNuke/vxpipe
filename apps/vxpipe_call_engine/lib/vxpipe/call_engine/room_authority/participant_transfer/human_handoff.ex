@@ -667,6 +667,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
 
     case Vxpipe.CallEngine.RoomTransferSupervisor.recover(
            pending,
+           cause,
            state.participant_transfer_runtime,
            restore_speech?,
            Map.get(state.participant_supervisors, pending.request.source_participant_id)

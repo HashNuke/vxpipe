@@ -1081,6 +1081,18 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
         input_track: %{track_id: "microphone", codec: :linear16, sample_rate: 16_000, channels: 1}
       )
 
+    handler = make_ref()
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:vxpipe, :call_engine, :transfer, :phase, :stop],
+        fn _, _, %{phase: phase}, owner -> send(owner, {:transfer_phase, phase}) end,
+        self()
+      )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+
     for {id, score, outcome} <- [{"guard:1", 0.1, "failed"}, {"guard:2", 0.99, "applied"}] do
       assert {:ok, :started} =
                CallEngine.keypad_input(
@@ -1094,6 +1106,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
 
       assert_receive {:gate, http, _, ""}, 2_000
       refute_received {:test_archive_fact, %{kind: :participant_transfer_completed}}
+      refute_received {:transfer_phase, :audience}
       send(http, {:score, score})
 
       assert_receive {:test_archive_fact, %{kind: :decisions_evaluation, tool_call_id: nil}},
@@ -1105,6 +1118,23 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
                         payload: %{"event_id" => ^id, "outcome" => ^outcome}
                       }},
                      2_000
+
+      if outcome == "failed" do
+        assert_receive {:test_archive_fact,
+                        %{
+                          kind: :participant_transfer_failed,
+                          payload: %{
+                            "cause" => "transfer_guardrail_blocked",
+                            "restoration" => "completed"
+                          }
+                        }},
+                       2_000
+
+        refute_received {:transfer_phase, :audience}
+        assert_receive {:transfer_phase, :recover}, 2_000
+      else
+        assert_receive {:transfer_phase, :audience}, 2_000
+      end
     end
 
     refute_received {:vxpipe_event, %CallEngine.Event.ToolCallCompleted{}}
