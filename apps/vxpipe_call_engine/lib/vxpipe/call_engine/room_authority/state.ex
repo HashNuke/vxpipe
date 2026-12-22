@@ -140,7 +140,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
           sts_hangup: map() | nil,
           sts_output_sequence: non_neg_integer(),
           sts_caller_turns: map(),
-          sts_last_input: nil | atom() | String.t(),
+          sts_last_input: nil | atom() | String.t() | {:recognizing, String.t()},
           sts_caller_sequence: non_neg_integer(),
           sts_tool_calls: map(),
           sts_tool_sequence: non_neg_integer()

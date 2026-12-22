@@ -34,7 +34,8 @@
 ### Fixed
 
 - A speech-to-speech lookup proposed mid-sentence waits for the caller’s
-  final transcript and turn end before reserving a request.
+  final transcript and turn end before reserving a request, including
+  calls with a separate speech recognizer.
 - Keypad transfers wait for approval before playing hold audio. Blocked
   transfers skip the connection beep. The original desk can tell the
   caller it is still available without automatically retrying.

@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
 
   alias Vxpipe.CallEngine.Archive.Recorder, as: ArchiveRecorder
   alias Vxpipe.CallEngine.Command.SendText
-  alias Vxpipe.CallEngine.RoomAuthority.CallerMessages
+  alias Vxpipe.CallEngine.RoomAuthority.{CallerMessages, NativeInput}
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.Diagnostics.CaptureHandoff
 
@@ -197,6 +197,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
         command_id: Id.generate(:command),
         id: Id.generate(:turn),
         last_text: signal.text,
+        lookup: nil,
         agent_mode: TurnState.mode(state),
         policy_revision: signal.policy_revision,
         provider_turn_index: signal.provider_turn_index,
@@ -235,6 +236,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
           state =
             state
             |> put_connection_turn(connection_id, turn)
+            |> NativeInput.external_start(connection_id, turn)
             |> Map.update!(:next_sequence, &(&1 + 1))
             |> ActivityControl.start(connection_id, signal)
 
@@ -301,6 +303,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
         |> emit_participant_audio_turn_completed(connection_id, turn)
         |> put_connection_turn(connection_id, nil)
         |> ActivityControl.finish(connection_id, signal)
+        |> NativeInput.resume(turn)
 
       dispatch_committed_audio_turn(
         connection_id,
@@ -359,6 +362,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.InputTurns do
       )
 
     state = CallerMessages.transcript(state, event, recipients)
+    state = NativeInput.external_final(state, event, recipients)
     %{state | next_sequence: state.next_sequence + 1}
   end
 

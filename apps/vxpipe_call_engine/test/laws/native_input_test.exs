@@ -4,6 +4,13 @@ defmodule Vxpipe.CallEngine.NativeInputTest do
   @moduletag :laws
   alias Vxpipe.CallEngine.RoomAuthority.NativeInput
 
+  laws "external transcription must be visible to the active desk" do
+    law(visible(), expects: NativeInput.eligible?("a", "a", true, true))
+    law(denied(), expects: not NativeInput.eligible?("a", "a", true, false))
+    law(replaced(), expects: not NativeInput.eligible?("b", "a", true, true))
+    law(blank(), expects: not NativeInput.eligible?("a", "a", false, true))
+  end
+
   # The room supplies the final's route permission and completed command identity.
   laws "only the latest completed caller turn can release its proposal" do
     law(current(), expects: NativeInput.ready?(true, 0, "a", "a"))
