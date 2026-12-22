@@ -61,6 +61,7 @@ defmodule Vxpipe.CallEngine.RoomMixer.RecordingEgress do
              counters: counters,
              identity: identity,
              configuration: %{
+               on_exclusion: Keyword.get(options, :on_recording_exclusion),
                channels: format.channels,
                clock: Keyword.get(options, :clock, fn -> System.monotonic_time(:millisecond) end),
                clock_origin_ms: clock_origin_ms,
@@ -229,6 +230,11 @@ defmodule Vxpipe.CallEngine.RoomMixer.RecordingEgress do
   end
 
   def tap_readiness(_state, _handoff), do: {:error, :unavailable}
+
+  def excluded(%{configuration: %{on_exclusion: report}}) when is_function(report, 0),
+    do: report.()
+
+  def excluded(_), do: :ok
 
   @spec install_policy(nil | t(), Snapshot.t()) :: {non_neg_integer(), nil | t()}
   def install_policy(nil, _snapshot), do: {0, nil}

@@ -45,7 +45,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
 
     %{
       "schema_version" => 1,
-      "call" => call(result.call, result.prepared_call, status),
+      "call" => call(result.call, result.prepared_call, recording_details(result, status)),
       "incarnation" => incarnation(result.prepared_call),
       "participants" => participants,
       "timeline" =>
@@ -78,6 +78,15 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
 
     Map.put(response, "audio_quality", rows)
   end
+
+  defp recording_details(result, "recorded") do
+    case Vxpipe.Calls.CallRecordingStatus.coverage(result.history.facts, result.artifacts || []) do
+      nil -> "recorded"
+      coverage -> %{"status" => "recorded", "coverage" => coverage}
+    end
+  end
+
+  defp recording_details(_, status), do: status
 
   defp recording(%CallInspectionResult{} = result) do
     artifacts = Map.get(result, :artifacts, []) || []

@@ -44,6 +44,37 @@ defmodule Vxpipe.Calls.CallRecordingStatusTest do
              "unavailable:missing_recording"
   end
 
+  test "an offset gap alone is not evidence of loss or exclusion" do
+    track = %{gapped_artifact("a1", 320) | status: :incomplete, kind: :room_track}
+    assert CallRecordingStatus.coverage([], [track]) == nil
+
+    assert CallRecordingStatus.coverage([], [%{track | terminal_reason: "completion_failed"}]) ==
+             "incomplete"
+  end
+
+  test "a policy gap is playable and complete unless capture also failed" do
+    opened = room_opened(%{"requested" => true, "configured" => true})
+    closed = fact(2, :archive_stream_closed, %{"recording_excluded" => true})
+    track = %{gapped_artifact("a1", 320) | status: :incomplete}
+    room_gap = %{track | kind: :room_track}
+
+    assert {:failed, _} =
+             CallRecordingStatus.component_decision([opened, closed], [track, room_gap])
+
+    assert {:complete, _} = CallRecordingStatus.component_decision([opened], [track])
+    assert {:complete, _} = CallRecordingStatus.component_decision([opened, closed], [track])
+
+    assert {:failed, _} =
+             CallRecordingStatus.component_decision([opened, closed], [
+               %{track | rejected_chunks: 1}
+             ])
+
+    assert {:failed, _} =
+             CallRecordingStatus.component_decision([opened, closed], [
+               %{track | object_reference: nil}
+             ])
+  end
+
   test "snapshotted requested with incomplete artifacts stays playable with honest completeness" do
     facts = [room_opened(%{"requested" => true, "configured" => true})]
     artifacts = [artifact("a1", 320, :incomplete)]

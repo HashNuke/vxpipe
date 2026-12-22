@@ -26,6 +26,10 @@ defmodule Vxpipe.CallEngine.RoomIncarnationSupervisor.RecordingChildren do
         mixer_options
         |> Keyword.put(:recording_token, recording_token)
         |> Keyword.put(
+          :on_recording_exclusion,
+          Handoff.exclusion_reporter(options[:archive_handoff])
+        )
+        |> Keyword.put(
           :maximum_recording_egress_frames,
           Keyword.get(settings, :maximum_egress_frames, 100)
         )
