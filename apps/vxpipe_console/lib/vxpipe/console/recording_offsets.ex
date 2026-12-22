@@ -3,19 +3,19 @@ defmodule Vxpipe.Console.RecordingOffsets do
 
   alias Vxpipe.Console.RecordingTracks
 
-  def for_call(result, "recorded") do
+  def for_call(result, "recorded", finals) do
     facts = result.history.facts
 
     with %{occurred_at: opened} <- Enum.find(facts, &(&1.kind == :room_opened)),
          {:ok, [_ | _] = tracks} <- RecordingTracks.eligible(result.artifacts) do
       zero = Enum.min_by(tracks, & &1.started_offset_samples).started_offset_samples
       by_speaker = Enum.group_by(tracks, & &1.participant_id)
-      times = Enum.reduce(facts, %{}, &index_time/2)
+      times = Enum.reduce(facts, native_times(facts, by_speaker), &index_time/2)
 
       for entry <- result.history.timeline,
-          entry.kind in [:accepted_input, :agent_output_generated],
+          entry.kind in [:accepted_input, :agent_output_generated] or is_map_key(finals, entry.id),
           is_binary(entry.participant_id),
-          at = speech_start(times, entry),
+          at = Map.get_lazy(finals, entry.id, fn -> speech_start(times, entry) end),
           at != nil,
           track <- Map.get(by_speaker, entry.participant_id, []),
           track.kind == :participant_track,
@@ -29,7 +29,7 @@ defmodule Vxpipe.Console.RecordingOffsets do
     end
   end
 
-  def for_call(_, _), do: %{}
+  def for_call(_, _, _), do: %{}
 
   # Synthesized sentences can share a turn. Native speech is archived by turn.
   defp index_time(
@@ -76,6 +76,44 @@ defmodule Vxpipe.Console.RecordingOffsets do
 
   defp index_time(_, acc), do: acc
 
+  defp native_times(facts, by_speaker) do
+    facts
+    |> Enum.filter(
+      &(&1.kind in [
+          :agent_output_delivery_started,
+          :agent_output_generated,
+          :agent_turn_completed
+        ])
+    )
+    |> Enum.filter(&match?([%{reconnection: 0}], Map.get(by_speaker, &1.participant_id)))
+    |> Enum.group_by(
+      &{&1.participant_id, &1.activation_id, &1.connection_id, &1.command_id, &1.correlation_id}
+    )
+    |> Enum.reduce(%{}, &native_turn/2)
+  end
+
+  defp native_turn(
+         {scope,
+          [
+            %{kind: :agent_output_delivery_started} = start,
+            %{kind: :agent_output_generated, payload: %{"will_be_spoken" => true}} = output,
+            %{kind: :agent_turn_completed, payload: %{"outcome" => "completed"}} = finish
+          ]},
+         acc
+       ) do
+    if Vxpipe.Console.CompletedSpeech.consistent_policy?([start, output, finish]) and
+         not Map.has_key?(start.payload, "output_id") and
+         Enum.all?(Tuple.to_list(scope), &is_binary/1) do
+      acc
+      |> Map.put({:native_start, output.id}, start.occurred_at)
+      |> Map.put({:native_finish, output.id}, finish.occurred_at)
+    else
+      acc
+    end
+  end
+
+  defp native_turn(_, acc), do: acc
+
   defp turn_scope(fact) do
     revision = Map.get(fact.source_policy, "media_policy_revision")
 
@@ -101,7 +139,12 @@ defmodule Vxpipe.Console.RecordingOffsets do
     by_turn = Map.get(starts, {entry.kind, entry.participant_id, entry.correlation_id})
 
     if entry.kind == :agent_output_generated,
-      do: Map.get(starts, {:output, entry.participant_id, entry.id}, by_turn),
+      do:
+        Map.get(
+          starts,
+          {:output, entry.participant_id, entry.id},
+          Map.get(starts, {:native_start, entry.id}, by_turn)
+        ),
       else: by_turn
   end
 
@@ -110,6 +153,33 @@ defmodule Vxpipe.Console.RecordingOffsets do
   defp seek_sample(track, entry, times, opened, at) do
     sample = room_sample(at, opened, track.sample_rate)
 
+    case Map.get(times, {:native_finish, entry.id}) do
+      nil -> sentence_sample(track, entry, times, opened, at, sample)
+      finish -> native_sample(track, sample, room_sample(finish, opened, track.sample_rate))
+    end
+  end
+
+  # Native delivery can precede capture by three mixer frames. Never cross
+  # completion or use the next turn to bridge a longer gap.
+  defp native_sample(track, sample, finish) do
+    first =
+      Enum.find_value(track.gaps, max(sample, track.started_offset_samples), fn
+        %{"offset_samples" => start, "sample_count" => count}
+        when start <= sample and sample < start + count ->
+          start + count
+
+        _ ->
+          nil
+      end)
+
+    if seekable?(sample, first, finish, track.sample_rate), do: first, else: sample
+  end
+
+  @doc false
+  def seekable?(sample, first, finish, rate),
+    do: sample >= 0 and first > sample and first - sample <= div(rate * 3, 50) and first < finish
+
+  defp sentence_sample(track, entry, times, opened, at, sample) do
     with :agent_output_generated <- entry.kind,
          0 <- track.reconnection,
          ^at <- Map.get(times, {:output, entry.participant_id, entry.id}),

@@ -33,6 +33,8 @@
 
 ### Fixed
 
+- Call Details restores retained caller lines from completed native speech
+  turns and links native replies to their first recorded frames.
 - The room recording follows the caller across reconnects and leaves out
   joining music played only to staff.
 - Call Details shows “Recorded with exclusions” when recording policy
