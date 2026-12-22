@@ -5,6 +5,15 @@ defmodule Vxpipe.CallEngine.TransferFeedbackTest do
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.ToolEvents
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools
 
+  alias Vxpipe.CallEngine.RoomAuthority.AgentOutput
+
+  # Recovery clears media for the old output, not unrelated work.
+  laws "only the interrupted caller's outstanding speech needs settlement" do
+    law(cut(), expects: AgentOutput.cleared_speech?("caller", "caller", 1))
+    law(quiet(), expects: not AgentOutput.cleared_speech?("caller", "caller", 0))
+    law(other(), expects: not AgentOutput.cleared_speech?("other", "caller", 1))
+  end
+
   # A keypad refusal authorizes only an explanation until a fresh caller onset.
   laws "a transfer explanation cannot trigger a tool" do
     law(keep_retry(), expects: ToolEvents.reply_notice(true, "notice") == "notice")

@@ -5,6 +5,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
   alias Vxpipe.CallEngine.{Error, Telemetry, TextToSpeechRequest}
 
   alias Vxpipe.CallEngine.RoomAuthority.{
+    AgentOutput,
     ConnectionLifecycle,
     EndCall,
     SpeechToSpeech,
@@ -431,6 +432,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
           {:noreply,
            %{state | pending_participant_transfer: nil, held_participant_ids: MapSet.new()}
            |> SpeechToSpeech.release()
+           |> AgentOutput.cleared_by_transfer(pending.request)
            |> Feedback.recovered(pending.request, cause)
            |> EndCall.resume_staff()}
         else
