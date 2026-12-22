@@ -61,7 +61,16 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
 
     source =
       case variant do
-        :keypad_text ->
+        key when key in [:keypad_text, :keypad_greeting, :keypad_queued] ->
+          source =
+            if key != :keypad_text,
+              do:
+                put_in(source, [:participants, "agent", :first_message], %{
+                  mode: "fixed",
+                  text: "WELCOME"
+                }),
+              else: source
+
           agent = source.participants["agent"]
 
           source
@@ -1293,6 +1302,8 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
 
   for {variant, words} <- [
         native_transfer: "STILL HERE",
+        keypad_queued: nil,
+        keypad_greeting: "The transfer didn't go through. I can still help you here.",
         keypad_text: "The transfer didn't go through. I can still help you here."
       ] do
     @variant variant
@@ -1300,7 +1311,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
     test "blocked keypad transfer explains once from the same #{@variant} desk" do
       plan = guarded_plan(true, @variant)
 
-      {room, _} =
+      {room, identity} =
         start_guarded_call(plan, controlled_decisions(self()),
           speech_to_speech: [
             providers: %{Vxpipe.Providers.MorseCode.STSSession => [enabled: true]}
@@ -1314,6 +1325,13 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
         )
 
       agent = plan.participants["agent"].participant_id
+
+      if @variant in [:keypad_greeting, :keypad_queued] do
+        assert_receive {:test_audio_output, _, _}, 2_000
+      end
+
+      if @variant == :keypad_queued,
+        do: send_turn(identity, "queued", "Is this still the library?")
 
       assert {:ok, :started} =
                CallEngine.keypad_input(
@@ -1342,12 +1360,36 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
         :ok = CallEngine.TestAudioOutputSink.playback_completed(sink)
       end
 
-      assert_receive {:vxpipe_event,
-                      %CallEngine.Event.TextOutput{participant_id: ^agent, text: @words}},
-                     3_000
+      if @variant == :keypad_queued do
+        assert_receive {:vxpipe_event, %CallEngine.Event.AgentTurnInterrupted{}}, 2_000
 
-      refute_received {:vxpipe_event, %CallEngine.Event.TextOutput{}}
-      refute_received {:test_archive_fact, %{kind: :accepted_input}}
+        assert_receive {:test_agent_runtime_stream, _,
+                        %{correlation: %{tool_context: %{correlation_id: "queued"}}}},
+                       2_000
+
+        [{authority, _}] =
+          Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
+
+        recovered = :sys.get_state(authority)
+        assert recovered.pending_participant_transfer == nil
+        assert [%{command: %{correlation_id: "queued"}}] = Map.values(recovered.agent_turns)
+
+        refute_received {:vxpipe_event,
+                         %CallEngine.Event.TextOutput{text: "The transfer didn't go through" <> _}}
+      else
+        assert_receive {:vxpipe_event,
+                        %CallEngine.Event.TextOutput{participant_id: ^agent, text: @words}},
+                       3_000
+
+        if @variant == :keypad_greeting do
+          assert_received {:vxpipe_event, %CallEngine.Event.AgentTurnInterrupted{}}
+          refute_received {:vxpipe_event, %CallEngine.Event.TextOutput{text: @words}}
+        else
+          refute_received {:vxpipe_event, %CallEngine.Event.TextOutput{}}
+        end
+
+        refute_received {:test_archive_fact, %{kind: :accepted_input}}
+      end
 
       if @variant == :native_transfer do
         # Simulate another proposal before any new caller audio onset.

@@ -305,6 +305,37 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
     end
   end
 
+  @doc false
+  def cleared_speech?(source, caller, pending), do: source == caller and pending > 0
+
+  # Media recovery has already cleared the old output, including any greeting.
+  # Waiting for its playback acknowledgement would block the source indefinitely.
+  def cleared_by_transfer(
+        %{text_capability: %{}} = state,
+        %{trigger: %Vxpipe.CallEngine.KeypadPress{}} = request
+      ) do
+    interrupter = %TurnInterrupter{
+      participant_id: request.caller_participant_id,
+      connection_id: request.connection_id,
+      command_id: request.command_id,
+      correlation_id: request.correlation_id
+    }
+
+    Enum.reduce(state.agent_turns, state, fn {_, turn}, acc ->
+      command = turn.command
+
+      if cleared_speech?(command.connection_id, request.connection_id, turn.pending_speech) do
+        _ = OutputHistory.settle(acc, command)
+        {acc, played} = retire_speech(acc, turn)
+        emit_turn_interrupted(command, interrupter, played, acc)
+      else
+        acc
+      end
+    end)
+  end
+
+  def cleared_by_transfer(state, _), do: state
+
   defp interrupt_active(interrupter, state, observation) do
     turns = state.agent_turns |> Map.values() |> Enum.sort_by(& &1.order, :desc)
     turn_ids = Enum.map(turns, &TurnState.key(&1.command))
@@ -428,14 +459,26 @@ defmodule Vxpipe.CallEngine.RoomAuthority.AgentOutput do
         state
 
       turn ->
-        _ = interrupt_selected_speech(state, TurnState.speech_targets(state, command))
-
+        {state, _played} = retire_speech(state, turn)
         state
-        |> Verdicts.drop_for_command(command.id)
-        |> ToolCalls.cancel_active(turn)
-        |> TurnState.delete(command)
-        |> FirstMessage.complete(command)
     end
+  end
+
+  defp retire_speech(state, %{command: command} = turn) do
+    played =
+      case interrupt_selected_speech(state, TurnState.speech_targets(state, command)) do
+        {:ok, segments} -> Map.get(played_by_turn(segments), TurnState.key(command), 0)
+        {:error, _} -> 0
+      end
+
+    state =
+      state
+      |> Verdicts.drop_for_command(command.id)
+      |> ToolCalls.cancel_active(turn)
+      |> TurnState.delete(command)
+      |> FirstMessage.complete(command)
+
+    {state, played}
   end
 
   defp interrupt_selected_speech(_state, []), do: {:ok, []}
