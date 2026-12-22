@@ -549,7 +549,7 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
         Vxpipe.Gateway.PhoneHandoffAssertions.conversation(proof)
 
         if context.transfer_wait_mode == :silent_all do
-          assert_destination_hangup_retains_caller(
+          assert_destination_hangup_ends_call(
             context.plan,
             caller_snapshot,
             outbound_transport
@@ -569,7 +569,7 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
     end
   end
 
-  defp assert_destination_hangup_retains_caller(plan, caller, transport) do
+  defp assert_destination_hangup_ends_call(plan, caller, transport) do
     assert {:ok, room_monitor} =
              Vxpipe.CallEngine.monitor_room(plan.tenant_id, plan.room_id, caller.incarnation_id)
 
@@ -577,6 +577,9 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
     leg_monitor = Process.monitor(leg)
     assert {:ok, media} = MediaSupervisor.snapshot(@outgoing_leg_id)
     media_monitor = Process.monitor(media.connection)
+
+    assert {:ok, incoming} = MediaSupervisor.snapshot(@incoming_leg_id)
+    incoming_monitor = Process.monitor(incoming.connection)
 
     stop = %{
       "event" => "stop",
@@ -590,18 +593,12 @@ defmodule Vxpipe.Gateway.Telephony.TwilioCallHarnessTest do
 
     assert_receive {:DOWN, ^leg_monitor, :process, ^leg, :normal}, 2_000
     assert_receive {:DOWN, ^media_monitor, :process, _, _reason}, 2_000
-    assert {:ok, %{attachment: %{admission: :main}}} = MediaSupervisor.snapshot(@incoming_leg_id)
-
-    assert {:ok, %{state: :joined}} =
-             Vxpipe.CallEngine.participant_snapshot(
-               plan.tenant_id,
-               plan.room_id,
-               caller.participant_id
-             )
-
-    refute_receive {:DOWN, ^room_monitor, :process, _, _}, 100
+    assert_receive {:DOWN, ^room_monitor, :process, _, _}, 2_000
+    assert_receive {:DOWN, ^incoming_monitor, :process, _, _}, 2_000
+    assert_receive {:test_twilio_end_leg, request}, 2_000
+    assert request.leg.leg_id == @incoming_leg_id
+    assert request.reason == :room_ended
     refute_received {:test_twilio_end_leg, _unrelated_or_redundant_hangup}
-    Process.demonitor(room_monitor, [:flush])
   end
 
   defp incoming_event(context, kind) do
