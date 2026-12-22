@@ -234,7 +234,13 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
               _ -> nil
             end
 
-          dispatch(state, :dtmf, digit: digit, briefing_receipt: receipt)
+          # RTP suppresses repeated end packets and extends the sequence across wrap.
+          dispatch(state, :dtmf,
+            digit: digit,
+            provider_event_id: "#{state.stream_id}:#{next.sequence}",
+            briefing_receipt: receipt
+          )
+
           %{state | rtp: next}
 
         {:drop, next} ->

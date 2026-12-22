@@ -33,6 +33,8 @@
 
 ### Fixed
 
+- SIP keypad presses now reach menu and in-call actions. Repeated packets for
+  the same press trigger only one action.
 - Distinguish turn checks in the flow editor, explain how to replace an invalid
   call handler and flag unsupported speech recovery on Asterisk.
 - [Call recordings](docs/en/usage/call-details.md#recording-and-published-details)
