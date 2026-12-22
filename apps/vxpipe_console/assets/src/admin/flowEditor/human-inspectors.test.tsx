@@ -188,6 +188,7 @@ test("participant forms omit descriptions and preserve saved values when editing
   view.unmount();
   const initial = structuredClone(editorFixture);
   initial.source.participants.caller!.description = "Saved caller context";
+  initial.source.participants.specialist = { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } };
   render(<Harness entry initial={initial} />);
   expect(screen.queryByRole("textbox", { name: "Description" })).not.toBeInTheDocument();
   await choose("Handled by", "specialist");
@@ -224,11 +225,17 @@ test("an inherited provider absent from the catalog stays visible without changi
 });
 
 test("entry owns incoming handler selection and excludes the caller", async () => {
-  render(<Harness entry />);
+  const initial = structuredClone(editorFixture);
+  initial.source.participants.reception = { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } };
+  initial.source.participants.phone = { type: "human", connection: { service: "phone", mode: "dial", number: "+15550001000" } };
+  render(<Harness entry initial={initial} />);
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Handled by" }), { key: "ArrowDown" });
   expect(screen.queryByRole("option", { name: "caller" })).not.toBeInTheDocument();
-  fireEvent.click(await screen.findByRole("option", { name: "specialist" }));
-  expect(saved().incoming_call.handled_by).toBe("specialist");
+  for (const name of ["specialist", "phone"]) {
+    expect(screen.getByRole("option", { name: `${name} (Transfers only)` })).toHaveAttribute("aria-disabled", "true");
+  }
+  fireEvent.click(await screen.findByRole("option", { name: "reception" }));
+  expect(saved().incoming_call.handled_by).toBe("reception");
 });
 
 test("outgoing entry can select only agent handlers", async () => {
