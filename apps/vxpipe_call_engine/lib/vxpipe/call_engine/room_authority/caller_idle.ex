@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.CallerIdle do
 
   alias Vxpipe.CallEngine.RoomAuthority.{
     Entry,
-    IdleNotification,
+    AgentNotification,
     IdleWait,
     State,
     TextCapability,
@@ -77,7 +77,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.CallerIdle do
 
   defp notification_command(state) do
     {connection_id, _connection} = waiting_connection(state)
-    IdleNotification.new(state, connection_id)
+    AgentNotification.new(state, connection_id)
   end
 
   defp waiting_connection(state) do

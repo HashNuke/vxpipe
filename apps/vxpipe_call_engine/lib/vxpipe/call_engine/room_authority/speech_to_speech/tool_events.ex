@@ -41,7 +41,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.ToolEvents do
           event.turn_ref,
           event.tool_name,
           event.arguments,
-          Map.get(evidence, :retry_notice)
+          Map.get(evidence, :reply_notice)
         )
 
       case Map.fetch(state.sts_tool_calls, event.call_ref) do

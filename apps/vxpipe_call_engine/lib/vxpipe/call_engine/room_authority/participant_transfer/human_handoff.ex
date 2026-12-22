@@ -16,6 +16,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     Authorizer,
     Cleanup,
     Committer,
+    Feedback,
     History,
     HumanBriefing,
     HumanCommitter,
@@ -430,6 +431,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
           {:noreply,
            %{state | pending_participant_transfer: nil, held_participant_ids: MapSet.new()}
            |> SpeechToSpeech.release()
+           |> Feedback.recovered(pending.request, cause)
            |> EndCall.resume_staff()}
         else
           _failure -> recovery_failed(pending, state)

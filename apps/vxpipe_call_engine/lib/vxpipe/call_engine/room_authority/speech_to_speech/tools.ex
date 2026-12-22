@@ -71,7 +71,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
         provider_turn,
         name,
         arguments,
-        retry_notice \\ nil
+        reply_notice \\ nil
       )
       when is_pid(capability) and is_binary(agent_id) and is_reference(call_ref) and
              (is_binary(provider_turn) or is_reference(provider_turn)) and is_binary(name) and
@@ -84,7 +84,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
           tool_call_id = native_tool_id(state.speech_to_speech_capability.activation_id, call_ref)
           check_new_id!(capability, tool_call_id)
 
-          with :ok <- authorize_reply(state.data_retry, retry_notice),
+          with :ok <- authorize_reply(state.data_retry, reply_notice),
                {:ok, binding} <- admit_binding(state, agent_id, name, arguments),
                pending = %{
                  agent_id: agent_id,
@@ -113,7 +113,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
           else
             {:error, reason} ->
               fail_sts_tool(
-                DataRetry.native_rejected(state, retry_notice),
+                DataRetry.native_rejected(state, reply_notice),
                 capability,
                 connection,
                 turn,

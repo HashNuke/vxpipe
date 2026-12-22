@@ -61,6 +61,19 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
 
     source =
       case variant do
+        :keypad_text ->
+          agent = source.participants["agent"]
+
+          source
+          |> put_in([:participants, "agent", :guardrails], %{
+            before_outgoing_transfer: agent.guardrails.before_turn
+          })
+          |> put_in([:participants, "agent", :transfers], ["billing"])
+          |> put_in([:participants, "agent", :keypad_actions], %{
+            "caller" => %{"6" => %{type: "transfer", participant: "billing"}}
+          })
+          |> put_in([:participants, "billing"], %{agent | description: "Billing", guardrails: %{}})
+
         :handoff ->
           agent = source.participants["agent"]
           [rule] = agent.guardrails.before_turn
@@ -1070,6 +1083,124 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
     _ = :sys.get_state(authority)
     refute_received {:test_archive_fact, %{kind: :participant_transfer_started}}
     refute_received {:test_archive_fact, %{kind: :participant_transfer_completed}}
+  end
+
+  test "a late denial cannot block tools for a fresh caller turn" do
+    state = %{
+      owner: self(),
+      held?: false,
+      opening_playing?: false,
+      readiness: :ready,
+      active_output: nil,
+      pending_turns: [],
+      tool_calls: %{},
+      data_wait_id: nil,
+      caller_turns: %{make_ref() => :speaking},
+      input_turns: MapSet.new(),
+      external_activity_origin: nil,
+      activity_admission: :idle,
+      reply_only?: false,
+      denial_window?: false
+    }
+
+    assert {:noreply, ^state} =
+             CallEngine.Capability.SpeechToSpeech.handle_info(
+               {:vxpipe_transfer_denied, self()},
+               %{state | denial_window?: true}
+             )
+  end
+
+  for {variant, words} <- [
+        native_transfer: "STILL HERE",
+        keypad_text: "The transfer didn't go through. I can still help you here."
+      ] do
+    @variant variant
+    @words words
+    test "blocked keypad transfer explains once from the same #{@variant} desk" do
+      plan = guarded_plan(true, @variant)
+
+      {room, _} =
+        start_guarded_call(plan, controlled_decisions(self()),
+          speech_to_speech: [
+            providers: %{Vxpipe.Providers.MorseCode.STSSession => [enabled: true]}
+          ],
+          input_track: %{
+            track_id: "microphone",
+            codec: :linear16,
+            sample_rate: 16_000,
+            channels: 1
+          }
+        )
+
+      agent = plan.participants["agent"].participant_id
+
+      assert {:ok, :started} =
+               CallEngine.keypad_input(
+                 plan.tenant_id,
+                 plan.room_id,
+                 room.incarnation_id,
+                 plan.participants["caller"].participant_id,
+                 "6",
+                 %{source: :media_stream, event_id: "refused"}
+               )
+
+      assert_receive {:gate, http, ^agent, ""}, 2_000
+      send(http, {:score, 0.1})
+
+      assert_receive {:test_archive_fact,
+                      %{
+                        kind: :keypad_pressed,
+                        payload: %{"reason" => "transfer_guardrail_blocked"}
+                      }},
+                     2_000
+
+      if @variant == :native_transfer do
+        assert_receive {:test_audio_output, sink, frame}, 3_000
+        played = played_duration(sink, div(byte_size(frame.payload), 32))
+        :ok = CallEngine.TestAudioOutputSink.playback_progress(sink, played, played)
+        :ok = CallEngine.TestAudioOutputSink.playback_completed(sink)
+      end
+
+      assert_receive {:vxpipe_event,
+                      %CallEngine.Event.TextOutput{participant_id: ^agent, text: @words}},
+                     3_000
+
+      refute_received {:vxpipe_event, %CallEngine.Event.TextOutput{}}
+      refute_received {:test_archive_fact, %{kind: :accepted_input}}
+
+      if @variant == :native_transfer do
+        # Simulate another proposal before any new caller audio onset.
+        capability =
+          CallEngine.ParticipantCapabilitySupervisor.whereis_speech_to_speech(
+            room.tenant_id,
+            room.room_id,
+            agent
+          )
+
+        assert :ok =
+                 CallEngine.Capability.SpeechToSpeech.push_text(
+                   capability,
+                   ~s(TOOL transfer {"destination":"billing"})
+                 )
+
+        assert_receive {:vxpipe_event, %CallEngine.Event.ToolCallFailed{reason: :unauthorized}},
+                       2_000
+      end
+
+      refute_received {:gate, _, _, _}
+    end
+  end
+
+  defp played_duration(sink, duration) do
+    receive do
+      {:test_audio_output, ^sink, frame} ->
+        played_duration(sink, duration + div(byte_size(frame.payload), 32))
+
+      {:test_audio_output_finish, ^sink, _} ->
+        duration
+    after
+      2_000 -> flunk("missing end of transfer feedback")
+    end
   end
 
   test "keypad transfers check the sending activation's outgoing guardrail before destination preparation" do
