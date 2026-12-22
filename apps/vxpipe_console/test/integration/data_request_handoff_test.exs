@@ -34,7 +34,12 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
         billing
       end
 
-    flow = dual_flow(billing.url)
+    flow =
+      dual_flow(billing.url)
+      |> Map.put("dtmf", %{"source" => "media_stream"})
+      |> put_in(["participants", "intake", "keypad_actions"], %{
+        "caller" => %{"9" => %{"type" => "transfer", "participant" => "billing"}}
+      })
 
     flow =
       if tags[:protected] do
@@ -85,8 +90,8 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
   for shared <- [true, false] do
     @tag shared: shared
     test "reverse callbacks across a handoff, shared destination #{shared}", c do
-      {first, intake} = begin_request(c, "intake", c.pin)
-      transfer(c, first, "billing")
+      {_speaker, intake} = begin_request(c, "intake", c.pin)
+      transfer_during_notice(c)
       {second, billing} = begin_request(c, "billing", c.billing)
       refute intake == billing
 
@@ -144,8 +149,8 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
   @tag lose_ack: true
   test "concurrent failures preserve the first missing-owner timestamp when the database acknowledgement is lost",
        c do
-    {first, id} = begin_request(c, "intake", c.pin)
-    transfer(c, first, "billing")
+    {_speaker, id} = begin_request(c, "intake", c.pin)
+    transfer_during_notice(c)
 
     outcomes =
       1..6
@@ -178,17 +183,20 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
 
   test "a returning participant keeps the pending window and receives the first response on the current activation",
        c do
-    {first, id} = begin_request(c, "intake", c.pin)
+    {_speaker, id} = begin_request(c, "intake", c.pin)
     {:ok, %{target: original}} = DataRequestStore.fetch(Repo, token_digest(c, id), id)
-    transfer(c, first, "billing")
+    transfer_during_notice(c)
     transfer(c, ask(c, "billing", "Back to intake"), "intake")
     invoke(ask(c, "intake", "Check this again"), "again", "data_request", %{})
-    assert_receive {:test_agent_runtime_stream, speaker, request}, 5_000
-    refute request.correlation.tool_context.activation_id == original.activation_id
-    assert List.last(request.messages).content =~ "pending"
+    report = wait_tool(c.peer, c.channel, "again", System.monotonic_time(:millisecond) + 6_000)
+    assert report == %{"status" => "pending"}
     refute_received {:delivery, _, _, _, _}
-    assert %{status: 202, body: pending} = callback(c, id)
-    provider = resume(c, speaker, "intake", id, pending, values())
+    refute_receive {:test_agent_runtime_stream, _, _}, 250
+    assert %{status: 202, body: receipt} = callback(c, id)
+    {provider, current} = await_callback(c, "intake", id, receipt, values())
+    refute current.activation_id == original.activation_id
+    assert current.agent_participant_id == original.participant_id
+
     reply(provider, original.participant_id, "listener", nil)
     assert %{status: 200, body: settled} = callback(c, id)
     assert is_binary(settled["queued_at"])
@@ -200,9 +208,9 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
   @tag protected: true
   test "a protected handoff after a commit supersedes the pending turn and retains setter links",
        c do
-    {speaker, id} = begin_request(c, "intake", c.pin)
+    {_speaker, id} = begin_request(c, "intake", c.pin)
     assert %{status: 202, body: pending} = callback(c, id)
-    transfer(c, speaker, "billing")
+    transfer_during_notice(c)
     assert_quiet(c, "billing")
     assert %{status: 200, body: withdrawn} = callback(c, id)
     assert is_binary(withdrawn["superseded_at"])
@@ -249,6 +257,7 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
     model = deny(c, provider, "fake")
     invoke(model, "check-real", "data_request", %{})
     assert_receive {:test_agent_runtime_stream, speaker, request}, 5_000
+    assert request.tools == []
     assert List.last(request.messages).content =~ "requested"
     assert_receive {:delivery, worker, "/crm", headers, _raw}, 3_000
     send(worker, :acknowledge)
@@ -330,6 +339,7 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
     provider = ask(c, key, "Please check with " <> key)
     invoke(provider, "lookup-" <> key, "data_request", %{})
     assert_receive {:test_agent_runtime_stream, speaker, request}, 5_000
+    assert request.tools == []
     assert List.last(request.messages).content =~ "requested"
     assert_receive {:delivery, worker, path, headers, raw}, 3_000
     assert path == URI.new!(pin.url).path
@@ -407,6 +417,11 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
 
   defp resume(c, speaker, key, id, receipt, values) do
     reply(speaker, participant(c, key), "speaker", "OK")
+    {model, _context} = await_callback(c, key, id, receipt, values)
+    model
+  end
+
+  defp await_callback(c, key, id, receipt, values) do
     assert_receive {:test_agent_runtime_stream, model, request}, 8_000
     message = List.last(request.messages)
     assert message.origin == :engine
@@ -425,7 +440,44 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
              }
            } = JSON.decode!(message.content)
 
-    model
+    {model, request.correlation.tool_context}
+  end
+
+  # This speaker is announcing the lookup and cannot initiate a transfer.
+  # Use a caller key while keeping the announcement open until retirement.
+  defp transfer_during_notice(c) do
+    call = c.active.call
+
+    assert {:ok, :started} =
+             CallEngine.keypad_input(
+               c.tenant,
+               call.room_id,
+               call.incarnation_id,
+               participant(c, "caller"),
+               "9",
+               %{event_id: "to-billing", source: :media_stream}
+             )
+
+    await_billing(c, System.monotonic_time(:millisecond) + 6_000)
+  end
+
+  defp await_billing(c, deadline) do
+    room = c.active.call.room_id
+
+    # Billing can join before Intake has finished retiring.
+    case {CallEngine.participant_snapshot(c.tenant, room, participant(c, "intake")),
+          CallEngine.participant_snapshot(c.tenant, room, participant(c, "billing"))} do
+      {{:error, %{code: :participant_not_found}}, {:ok, _}} ->
+        :ok
+
+      _ ->
+        assert System.monotonic_time(:millisecond) < deadline
+
+        receive do
+        after
+          20 -> await_billing(c, deadline)
+        end
+    end
   end
 
   defp transfer(c, provider, key) do
