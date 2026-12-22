@@ -5,7 +5,9 @@ import type { Visibility } from "./types";
 const levels = [{ value: "hidden", label: "Hidden" }, { value: "metadata", label: "Metadata" }, { value: "full", label: "Full" }];
 export function AdvancedPanel({ document, onChange, issues }: InspectorProps) {
   const { source, readOnly } = document;
-  return <AdvancedPanelView schema={source.schema_version} readOnly={readOnly} issues={issues}
+  const caller = source.incoming_call && source.participants[source.incoming_call.caller];
+  return <AdvancedPanelView
+    unsupportedRecovery={Boolean(source.transfer_policy?.recovery_destination && caller?.type === "human" && caller.connection?.connection_type === "sip")} schema={source.schema_version} readOnly={readOnly} issues={issues}
     visibility={source.tool_visibility ?? "hidden"} duration={source.limits?.max_duration_ms}
     timeout={source.transfer_policy?.attempt_timeout_ms}
     onVisibility={value => onChange(editSource(document, next => {
@@ -26,8 +28,9 @@ export function AdvancedPanel({ document, onChange, issues }: InspectorProps) {
 }
 
 export function AdvancedPanelView({
-  schema, readOnly, issues, visibility, duration, timeout, onVisibility, onDuration, onTimeout,
+  unsupportedRecovery, schema, readOnly, issues, visibility, duration, timeout, onVisibility, onDuration, onTimeout,
 }: Pick<InspectorProps, "issues"> & {
+  unsupportedRecovery?: boolean;
   schema: string;
   readOnly: boolean;
   visibility: Visibility;
@@ -45,5 +48,8 @@ export function AdvancedPanelView({
       onChange={onDuration} />
     <DurationField layout="responsive-inline" labelClassName="sm:w-60" label="Transfer attempt timeout (seconds)" path={["transfer_policy", "attempt_timeout_ms"]} issues={issues} disabled={readOnly} hint="1–120 seconds. Leave blank to use the runtime default." value={timeout}
       onChange={onTimeout} />
+    {unsupportedRecovery && <p role="status" className="rounded-md border p-3 text-sm">
+      This SIP connection cannot transfer the caller if speech recognition fails. Ordinary transfers still work.
+    </p>}
   </fieldset>;
 }

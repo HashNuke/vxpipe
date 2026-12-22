@@ -103,3 +103,32 @@ export const ZenMux: Story = {
           credential_name: "office", options: { voice: "Kore" } } } } } },
   },
 };
+
+const missingHandler = structuredClone(editorFixture);
+missingHandler.source.incoming_call!.handled_by = "";
+export const MissingHandler: Story = {
+  args: { initial: missingHandler, theme: "light" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("combobox", { name: "Handled by" })).toHaveTextContent("Choose a handler");
+  },
+};
+
+const transferHandler = structuredClone(editorFixture);
+transferHandler.source.incoming_call!.handled_by = "specialist";
+export const TransferOnlyHandler: Story = {
+  args: { initial: transferHandler, theme: "light" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/Choose another handler/)).toBeVisible();
+  },
+};
+
+const recovery = structuredClone(editorFixture);
+recovery.source.participants.caller = { type: "human", connection: { service: "asterisk_demo", connection_type: "sip", mode: "receive", admission: "start_call", number: "1001" } };
+recovery.source.participants.specialist = { type: "human", connection: { service: "asterisk_demo", connection_type: "sip", mode: "dial", number: "1002" } };
+recovery.source.transfer_policy = { recovery_destination: "specialist" };
+export const SpeechRecovery: Story = {
+  args: { initial: recovery, panel: "advanced", theme: "light" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/SIP connection cannot transfer/)).toBeVisible();
+  },
+};

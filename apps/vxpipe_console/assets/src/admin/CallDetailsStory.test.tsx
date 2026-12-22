@@ -84,3 +84,13 @@ test("only recorded speech timestamps seek, preserving pause and clearing on pla
   fireEvent.error(audio);
   expect(jumps()).toHaveLength(0);
 });
+
+test.each([
+  ["recorded-exclusions", "Recorded with exclusions"],
+  ["recorded-incomplete", "Incomplete recording"],
+] as const)("%s explains coverage without hiding the available audio", (scenario, label) => {
+  render(<CallDetailsStory scenario={scenario} theme="light" />);
+  expect(screen.getByText(label)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Play recording" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Download recording" })).toBeVisible();
+});

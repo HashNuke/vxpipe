@@ -242,3 +242,32 @@ test("historical wait sound choices cannot be edited", () => {
   render(<Harness panel="wait" initial={{ ...editorFixture, readOnly: true }} />);
   for (const control of screen.getAllByRole("combobox")) expect(control).toBeDisabled();
 });
+
+test.each([["", "Choose a handler"], ["specialist", "Transfers only"]] as const)("repair handler %s without rewriting other routes", async (handler, label) => {
+  const initial = structuredClone(editorFixture);
+  initial.source.incoming_call!.handled_by = handler;
+  render(<Harness panel="direction" initial={initial} />);
+  expect(screen.getByRole("combobox", { name: "Handled by" })).toHaveTextContent(label);
+  expect(screen.queryByText(/URL-safe identifier/)).not.toBeInTheDocument();
+  await choose("Handled by", "intake");
+  expect(saved().incoming_call.handled_by).toBe("intake");
+  expect(saved().participants).toEqual(initial.source.participants);
+});
+
+test("Asterisk recovery guidance distinguishes ordinary transfers", () => {
+  const initial = structuredClone(editorFixture);
+  initial.source.participants.caller = { type: "human", connection: { service: "asterisk_demo", connection_type: "sip", mode: "receive" } };
+  initial.source.transfer_policy = { recovery_destination: "specialist" };
+  render(<Harness panel="advanced" initial={initial} />);
+  expect(screen.getByText(/SIP connection.*speech recognition.*Ordinary transfers/)).toBeVisible();
+});
+
+test.each(["deleted", "caller"])("an invalid handler %s cannot be reselected and preserves diagnostics", async handler => {
+  const document = structuredClone(editorFixture);
+  document.source.incoming_call!.handled_by = handler;
+  const issues = [{ code: "invalid_flow", path: ["incoming_call", "handled_by"], reason: "A separate validation problem." }];
+  render(<EntryHandlerField document={document} onChange={() => {}} issues={issues} />);
+  expect(screen.getByText("A separate validation problem.")).toBeVisible();
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Handled by" }), { key: "ArrowDown" });
+  expect(await screen.findByRole("option", { name: "Choose a handler" })).toHaveAttribute("aria-disabled", "true");
+});

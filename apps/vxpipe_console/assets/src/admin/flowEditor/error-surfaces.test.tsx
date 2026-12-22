@@ -86,3 +86,14 @@ test("closing source inspection restores the JSON button", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   await waitFor(() => expect(opener).toHaveFocus());
 });
+
+test("guardrail actions distinguish the agent and event and open the selected issue", () => {
+  const show = vi.fn();
+  const issues = ["before_turn", "after_turn"].map(event => ({
+    ...issue, path: ["participants", "intake", "guardrails", event], reason: "Switch to an LLM agent.",
+  }));
+  render(<IssuesDrawer open onOpenChange={vi.fn()} source={editorFixture.source} issues={issues} onShow={show} />);
+  expect(screen.getByRole("button", { name: "Show Agent intake › Before turn" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Show Agent intake › After turn" }));
+  expect(show).toHaveBeenCalledWith(issues[1]);
+});
