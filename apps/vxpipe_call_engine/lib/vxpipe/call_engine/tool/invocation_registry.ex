@@ -60,6 +60,19 @@ defmodule Vxpipe.CallEngine.Tool.InvocationRegistry do
     safe_call(registry, {:update_source, participant_id, connection_id, operation}, @call_timeout)
   end
 
+  def take_hold(registry, lease) do
+    safe_call(registry, {:take_hold, lease.invocation_id, lease.lease_id}, @call_timeout)
+  end
+
+  def hold_source(registry, participant_id, connection_id, text, revision)
+      when is_binary(text) and is_integer(revision) do
+    safe_call(
+      registry,
+      {:update_source, participant_id, connection_id, {:held, text, revision}},
+      @call_timeout
+    )
+  end
+
   @spec running_execution(GenServer.server(), String.t()) ::
           {:ok, InvocationRecord.running_execution()} | {:error, :unavailable}
   def running_execution(registry, invocation_id)
@@ -215,7 +228,27 @@ defmodule Vxpipe.CallEngine.Tool.InvocationRegistry do
     {:reply, State.submission_outcome(state, submission), state}
   end
 
+  def handle_call({:take_hold, id, lease_id}, _from, state) do
+    case state.records[id] do
+      %{
+        status: :completion_admitted,
+        lease: %{lease_id: ^lease_id},
+        source_state: {:held, text, revision}
+      } ->
+        {:reply, {:ok, text, revision}, put_in(state.records[id].source_state, :consumed)}
+
+      _ ->
+        {:reply, {:error, :retired}, state}
+    end
+  end
+
   def handle_call({:update_source, participant_id, connection_id, operation}, _from, state) do
+    # A single hold message cannot safely promise multiple independent replies.
+    operation =
+      if match?({:held, _, _}, operation) and
+           Enum.count(state.records, fn {_, record} -> record.conversation_mode == :blocking end) !=
+             1, do: :skip, else: operation
+
     records =
       Map.new(state.records, fn {id, record} ->
         context = record.submission.context
