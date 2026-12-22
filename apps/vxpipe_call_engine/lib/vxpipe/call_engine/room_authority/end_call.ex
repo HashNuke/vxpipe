@@ -16,7 +16,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools, as: STSTools
   alias Vxpipe.CallEngine.Tool.Context
 
-  def complete(state), do: ParticipantTransfer.room_failed(:call_ended, finish_recording(state))
+  def complete(state, reason) do
+    Vxpipe.CallEngine.Archive.Recorder.ended(state.archive_recorder, reason)
+    ParticipantTransfer.room_failed(:call_ended, finish_recording(state))
+  end
 
   # Freeze the cutoff at the decision to stop, before waiting for either
   # media process. The room supervisor shuts both down when we exit.
@@ -37,7 +40,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
 
   def finish_recording(state), do: state
 
-  def no_key_pressed(state), do: {:stop, {:shutdown, :no_key_pressed}, complete(state)}
+  def no_key_pressed(state),
+    do: {:stop, {:shutdown, :no_key_pressed}, complete(state, :no_key_pressed)}
 
   # Native output retires only after both generation and local playback
   # complete, or after an interruption fences the sink.
@@ -113,7 +117,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
   def tool_hangup(capability, context, state) do
     case authorize(capability, context, state) do
       :ok ->
-        {:stop, {:shutdown, :agent_hangup}, complete(state)}
+        {:stop, {:shutdown, :agent_hangup}, complete(state, :agent_hangup)}
 
       {:error, %Error{}} ->
         {:noreply, state}
@@ -142,7 +146,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
     pending = not is_nil(state.pending_participant_transfer)
 
     if last_staff?(pending, MapSet.size(others)),
-      do: {:stop, {:shutdown, :remote_hangup}, complete(state)},
+      do: {:stop, {:shutdown, :remote_hangup}, complete(state, :remote_hangup)},
       else: {:noreply, %{state | accepted_staff: Map.put(state.accepted_staff, :hung_up?, true)}}
   end
 
@@ -168,7 +172,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
           | {:reply, {:error, :room_unavailable}, State.t()}
   def remote_hangup(incarnation_id, %State{} = state) do
     if incarnation_id == state.snapshot.incarnation_id do
-      {:stop, {:shutdown, :remote_hangup}, :ok, complete(state)}
+      {:stop, {:shutdown, :remote_hangup}, :ok, complete(state, :remote_hangup)}
     else
       {:reply, {:error, :room_unavailable}, state}
     end
@@ -179,7 +183,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
           | {:reply, {:error, :room_unavailable}, State.t()}
   def api_hangup(incarnation_id, %State{} = state) do
     if incarnation_id == state.snapshot.incarnation_id do
-      {:stop, {:shutdown, :api_hangup}, :ok, complete(state)}
+      {:stop, {:shutdown, :api_hangup}, :ok, complete(state, :api_hangup)}
     else
       {:reply, {:error, :room_unavailable}, state}
     end

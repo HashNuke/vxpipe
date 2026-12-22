@@ -103,6 +103,9 @@ defmodule Vxpipe.Calls.PreparedCall do
             | :session_start_failed
             | :startup_unknown
             | :api_hangup
+            | :agent_hangup
+            | :remote_hangup
+            | :maximum_duration_reached
             | :no_key_pressed
         }
 end
