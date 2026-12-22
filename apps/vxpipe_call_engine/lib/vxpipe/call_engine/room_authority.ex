@@ -599,6 +599,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     {:noreply, ToolCalls.failed(state, capability, command, call, reason)}
   end
 
+  def handle_info({:timeout, timer, :sts_hangup}, state),
+    do: EndCall.expire_sts_hangup(timer, state)
+
   def handle_info({:vxpipe_sts_platform_effect, capability, scope, :hangup}, state),
     do: EndCall.sts_tool_hangup(capability, scope, state)
 

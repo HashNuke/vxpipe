@@ -39,11 +39,73 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EndCall do
 
   def no_key_pressed(state), do: {:stop, {:shutdown, :no_key_pressed}, complete(state)}
 
+  # Native output retires only after both generation and local playback
+  # complete, or after an interruption fences the sink.
+  @playback_limit_ms 5_000
   def sts_tool_hangup(capability, scope, state) do
-    if STSTools.platform_effect_current?(state, capability, scope),
-      do: tool_hangup(capability, scope.context, state),
+    state = discard_retired_hangup(state)
+
+    cond do
+      not STSTools.platform_effect_current?(state, capability, scope) ->
+        {:noreply, state}
+
+      not is_nil(state.sts_hangup) ->
+        {:noreply, state}
+
+      map_size(state.sts_turns) == 0 ->
+        tool_hangup(capability, scope.context, state)
+
+      true ->
+        timer = :erlang.start_timer(@playback_limit_ms, self(), :sts_hangup)
+        turns = Map.new(state.sts_turns, fn {id, turn} -> {id, turn.source_sequence} end)
+        pending = %{timer: timer, capability: capability, scope: scope, turns: turns}
+        {:noreply, %{state | sts_hangup: pending}}
+    end
+  end
+
+  @doc false
+  def protected_turn?(%{source_sequence: sequence}, expected), do: sequence == expected
+  def protected_turn?(_, _), do: false
+
+  defp discard_retired_hangup(%{sts_hangup: nil} = state), do: state
+
+  defp discard_retired_hangup(%{sts_hangup: pending} = state) do
+    if STSTools.platform_effect_current?(state, pending.capability, pending.scope) do
+      state
+    else
+      Process.cancel_timer(pending.timer)
+      %{state | sts_hangup: nil}
+    end
+  end
+
+  def settle_sts_hangup(%{sts_hangup: nil} = state), do: {:noreply, state}
+
+  def settle_sts_hangup(state) do
+    playing? =
+      Enum.any?(state.sts_hangup.turns, fn {id, sequence} ->
+        protected_turn?(Map.get(state.sts_turns, id), sequence)
+      end)
+
+    unless playing? do
+      Process.cancel_timer(state.sts_hangup.timer)
+      expire_sts_hangup(state.sts_hangup.timer, state)
+    else
+      {:noreply, state}
+    end
+  end
+
+  def expire_sts_hangup(
+        timer,
+        %{sts_hangup: %{timer: timer, capability: pid, scope: scope}} = state
+      ) do
+    state = %{state | sts_hangup: nil}
+
+    if STSTools.platform_effect_current?(state, pid, scope),
+      do: tool_hangup(pid, scope.context, state),
       else: {:noreply, state}
   end
+
+  def expire_sts_hangup(_, state), do: {:noreply, state}
 
   def tool_hangup(_capability, _context, %{action_announcement: pending} = state)
       when not is_nil(pending), do: {:noreply, state}
