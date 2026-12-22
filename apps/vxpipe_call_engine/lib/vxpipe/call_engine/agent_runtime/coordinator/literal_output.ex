@@ -120,6 +120,27 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.LiteralOutput do
     end
   end
 
+  defp deliver(
+         %{history_mode: :host_settled, guardrails: nil} = state,
+         %{kind: :hold, command: command} = literal,
+         :remember
+       ) do
+    revision = Map.get(command.source_transcript_policy || %{}, "media_policy_revision")
+
+    if is_integer(revision) do
+      Vxpipe.CallEngine.Tool.InvocationRegistry.hold_source(
+        state.invocation_registry,
+        command.participant_id,
+        command.connection_id,
+        command.content,
+        revision
+      )
+    end
+
+    publish(state, literal)
+    {:ok, state}
+  end
+
   defp deliver(state, %{kind: kind} = literal, access)
        when kind in [:hold, :greeting] and access in [:remember, :speak_only] do
     publish(state, literal)

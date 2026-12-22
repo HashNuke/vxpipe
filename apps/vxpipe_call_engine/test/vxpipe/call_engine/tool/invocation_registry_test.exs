@@ -30,6 +30,62 @@ defmodule Vxpipe.CallEngine.Tool.InvocationRegistryTest do
     send(test, {:invocation_telemetry, event, measurements, metadata})
   end
 
+  for action <- [:rearm, :detach, :interrupt, :answer] do
+    @tag held_action: action
+    test "a held completion is claimed once unless retired by #{action}", %{held_action: action} do
+      {registry, _} = start_registry(maximum_invocations: 1)
+      ctx = context()
+
+      update = fn op ->
+        InvocationRegistry.update_source(
+          registry,
+          ctx.source_participant_id,
+          ctx.connection_id,
+          op
+        )
+      end
+
+      hold = fn ->
+        InvocationRegistry.hold_source(
+          registry,
+          ctx.source_participant_id,
+          ctx.connection_id,
+          "checking?",
+          1
+        )
+      end
+
+      assert {:accepted, :blocking} =
+               InvocationRegistry.submit(
+                 registry,
+                 host_binding(:blocking),
+                 %{"value" => "wait"},
+                 ctx,
+                 "held"
+               )
+
+      assert_receive {:submitted_host_tool_started, worker, "wait"}
+      assert :ok = update.(:interrupt)
+      assert :ok = hold.()
+
+      if action == :rearm do
+        assert :ok = update.(:interrupt)
+        assert :ok = hold.()
+      end
+
+      send(worker, :release_submitted_host_tool)
+      assert_receive {:vxpipe_tool_completion_available, ^registry, "held"}
+      assert {:ok, lease} = InvocationRegistry.lease_next(registry, "consumer")
+      if action == :rearm, do: assert(lease.source_retired?)
+      if action in [:detach, :interrupt], do: assert(:ok == update.(action))
+
+      if action == :answer,
+        do: assert({:ok, "checking?", 1} == InvocationRegistry.take_hold(registry, lease))
+
+      assert {:error, :retired} = InvocationRegistry.take_hold(registry, lease)
+    end
+  end
+
   test "retains one idempotent invocation through leased completion and explicit consumption" do
     {registry, _supervisor} = start_registry(maximum_invocations: 1)
     assert {:ok, readiness, :ready} = InvocationRegistry.readiness(registry)

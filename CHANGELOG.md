@@ -33,6 +33,9 @@
 
 ### Fixed
 
+- After asking a caller to wait for a single blocking lookup, an LLM desk
+  without guardrails can answer when the result arrives. The follow-up
+  cannot call another tool.
 - A speech-to-speech lookup proposed mid-sentence waits for the caller’s
   final transcript and turn end before reserving a request, including
   calls with a separate speech recognizer. If the agent has already
