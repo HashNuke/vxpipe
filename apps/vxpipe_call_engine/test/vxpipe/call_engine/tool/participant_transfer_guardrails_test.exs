@@ -165,6 +165,59 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer.GuardrailsTest do
     refute_received {:room_transfer, _}
   end
 
+  test "a committed transfer retains its receipt without waking the outgoing desk" do
+    alias Vxpipe.CallEngine.Tool.{
+      InvocationBinding,
+      InvocationCompletion,
+      InvocationRecord,
+      InvocationSubmission,
+      PlatformResult
+    }
+
+    ids = ids()
+
+    binding = %InvocationBinding{
+      name: "transfer",
+      conversation_mode: :blocking,
+      handler: {:participant_transfer, transfer_binding(ids)}
+    }
+
+    context = %{context_for(ids) | request_origin: :caller}
+    {:ok, submission} = InvocationSubmission.new(binding, arguments(), context, "transfer-1")
+
+    record =
+      InvocationRecord.new(
+        submission,
+        self(),
+        make_ref(),
+        System.monotonic_time(:millisecond) + 1_000
+      )
+
+    effect = %PlatformResult{
+      effect: :participant_transfer_committed,
+      result: %{"status" => "completed", "destination" => "billing"}
+    }
+
+    for {outcome, mode} <- [
+          {{:ok, effect}, :retain},
+          {{:error, :transfer_unavailable}, :standard}
+        ] do
+      receipt = %InvocationCompletion{
+        invocation_id: "transfer-1",
+        tool_name: "transfer",
+        conversation_mode: :blocking,
+        context: context,
+        outcome: outcome
+      }
+
+      assert {:ok, queued} = InvocationRecord.finish(record, receipt)
+      assert {:ok, _, lease} = InvocationRecord.lease(queued, "outgoing", make_ref())
+      assert lease.completion == receipt
+      refute lease.source_retired?
+      assert lease.reply_mode == mode
+    end
+  end
+
   test "a fresh native transfer check receives the earlier invocation timeout" do
     alias Vxpipe.CallEngine.Tool.{Invocation, InvocationBinding}
 
