@@ -52,7 +52,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
     end
   end
 
-  defp execute(:recover, phase, %{request: request, text_to_speech: text_to_speech}) do
+  defp execute(:recover, phase, %{request: request, cause: cause, text_to_speech: text_to_speech}) do
     scope =
       Map.merge(
         Map.take(phase, [:owner, :attempt_id, :deadline_ms]),
@@ -73,7 +73,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
          {:ok, collector} <- collect(graph.resources, binding, scope),
          :ok <- await_ready(collector, scope, [], {phase, :recovering, nil}),
          :ok <- clear(connections),
-         {:ok, cues} <- play(connections, binding, scope, request, :cue),
+         {:ok, cues} <- recovery_cues(cause, connections, binding, scope, request),
          :ok <- await_players(cues, :completed, scope, collector),
          :ok <- Collector.refresh(collector),
          :ok <- await_ready(collector, scope),
@@ -208,6 +208,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
          :ok <- clear(ready.connections) do
       cue_release(%{ready | waits: %{}}, collector, phase, request)
     end
+  end
+
+  @doc false
+  def recovery_cue?(cause),
+    do: cause not in [:transfer_guardrail_blocked, :transfer_guardrail_unavailable]
+
+  defp recovery_cues(cause, connections, binding, scope, request) do
+    if recovery_cue?(cause), do: play(connections, binding, scope, request, :cue), else: {:ok, []}
   end
 
   defp cue_release(ready, collector, phase, request) do

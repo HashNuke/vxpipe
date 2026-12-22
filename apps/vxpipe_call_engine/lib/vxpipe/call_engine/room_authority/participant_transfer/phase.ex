@@ -88,7 +88,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Phase do
        when not is_nil(request) do
     task =
       RoomTransferSupervisor.handoff(scope.incarnation_id, fn ->
-        with {:ok, audience} <-
+        with :ok <- scope.admission.(),
+             {:ok, audience} <-
                Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff.run(
                  :audience,
                  scope,
