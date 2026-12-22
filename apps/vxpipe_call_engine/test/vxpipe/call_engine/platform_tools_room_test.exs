@@ -93,7 +93,7 @@ defmodule Vxpipe.CallEngine.PlatformToolsRoomTest do
     assert monitor == attach.room_monitor
 
     assert_receive {:test_archive_fact, %Fact{kind: :archive_stream_closed} = closure}
-    assert closure.payload["source_reason"] == "shutdown"
+    assert closure.payload["source_reason"] == ["shutdown", "agent_hangup"]
   end
 
   defp compile_plan do

@@ -77,7 +77,7 @@ defmodule Vxpipe.Persistence.CallCleanupCompletionStore do
 
   defp project(_repo, %Call{state: :ended} = call, _tenant), do: {:ok, call}
 
-  defp project(repo, %Call{hangup_requested_at: %DateTime{}} = call, _tenant) do
+  defp project(repo, %Call{started_at: nil, hangup_requested_at: %DateTime{}} = call, _tenant) do
     call |> Call.cleanup_cancellation_changeset() |> repo.update()
   end
 
@@ -96,6 +96,9 @@ defmodule Vxpipe.Persistence.CallCleanupCompletionStore do
       )
 
     case close do
+      nil when not is_nil(call.hangup_requested_at) ->
+        call |> Call.cleanup_cancellation_changeset() |> repo.update()
+
       nil ->
         {:ok, call}
 

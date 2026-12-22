@@ -23,6 +23,14 @@ defmodule Vxpipe.CallEngine.Archive.Recorder do
           participant_activations: %{optional(String.t()) => String.t()}
         }
 
+  def ended(
+        %__MODULE__{port: %Port{handoff: %Vxpipe.CallEngine.Archive.Handoff{} = handoff}},
+        reason
+      ),
+      do: Vxpipe.CallEngine.Archive.Handoff.ended(handoff, reason)
+
+  def ended(_, _), do: :ok
+
   @spec new(CreateRoom.t() | ResolvedCallPlan.t(), String.t(), keyword()) :: t()
   def new(%CreateRoom{}, _incarnation_id, _options) do
     %__MODULE__{port: nil, participant_activations: %{}}

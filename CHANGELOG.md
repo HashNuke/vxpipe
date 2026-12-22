@@ -33,6 +33,8 @@
 
 ### Fixed
 
+- Call details retain whether the remote party, agent, API or duration limit ended
+  the call when the room reports that outcome.
 - Speech-to-speech agents allow up to five seconds for audio already in
   progress to finish before ending a call. Callers can still hang up immediately.
 - Approved greetings and hold lines can play even when the agent cannot

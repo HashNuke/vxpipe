@@ -648,7 +648,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       ) do
     ConnectionLifecycle.notify(state.connections, :maximum_duration_reached)
 
-    {:stop, {:shutdown, :maximum_duration_reached}, EndCall.complete(state)}
+    {:stop, {:shutdown, :maximum_duration_reached},
+     EndCall.complete(state, :maximum_duration_reached)}
   end
 
   def handle_info({:entry_key_wait_elapsed, activation}, state),
