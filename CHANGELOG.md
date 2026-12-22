@@ -21,6 +21,9 @@
 
 ### Changed
 
+- Incoming flows now reject dialed or transfer-only staff as the first handler
+  during validation. Select an agent or a human configured to receive new calls.
+  Transfers to dialed staff still work.
 - The [flow editor skill](skills/vxpipe-flow-editor/SKILL.md) now explains
   how to separate lookup consent from a transfer, verify a retry and confirm
   that a call has a playable recording.
