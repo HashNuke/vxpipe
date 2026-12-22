@@ -173,10 +173,20 @@ defmodule Vxpipe.CallEngine.Tool.InvocationRecord do
 
   def lease(%__MODULE__{}, _consumer_id, _lease_id), do: :error
 
+  @doc false
+  def transfer_reply_mode(:participant_transfer_committed), do: :retain
+  def transfer_reply_mode(_effect), do: :standard
+
   # Only a trusted platform reservation grants the one-shot wait announcement.
   # A host tool returning the same JSON retains its normal continuation.
   defp reply_mode(%InvocationBinding{handler: {:platform, DataRequest}}, {:ok, result}),
     do: DataRequest.reply_mode(result)
+
+  # The room already published the receipt. Retirement may race the lease.
+  defp reply_mode(
+         %InvocationBinding{handler: {:participant_transfer, _}},
+         {:ok, %Vxpipe.CallEngine.Tool.PlatformResult{effect: effect}}
+       ), do: transfer_reply_mode(effect)
 
   defp reply_mode(_binding, _outcome), do: :standard
 

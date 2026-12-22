@@ -7,6 +7,18 @@ defmodule Vxpipe.CallEngine.TransferFeedbackTest do
 
   alias Vxpipe.CallEngine.RoomAuthority.AgentOutput
 
+  alias Vxpipe.CallEngine.Tool.InvocationRecord
+
+  laws "only a committed handoff silences the transferring desk" do
+    law(committed(),
+      expects: InvocationRecord.transfer_reply_mode(:participant_transfer_committed) == :retain
+    )
+
+    law(failed(),
+      expects: InvocationRecord.transfer_reply_mode(:transfer_unavailable) == :standard
+    )
+  end
+
   # Recovery clears media for the old output, not unrelated work.
   laws "only the interrupted caller's outstanding speech needs settlement" do
     law(cut(), expects: AgentOutput.cleared_speech?("caller", "caller", 1))

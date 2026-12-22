@@ -139,7 +139,7 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
       assert [%{variable_revision: 1, request_id: ^billing}, %{variable_revision: 0}] =
                Enum.filter(live.timeline, &(&1.kind == :variable_snapshot))
 
-      assert_quiet(c, "intake")
+      refute_receive {:test_agent_runtime_stream, _, _}, 150
       finish(c, c.active)
       ended = details(c, c.active, c.principal, 1)
       assert [%{"request_id" => ^billing}] = variable_updates(ended)
@@ -176,7 +176,7 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
     assert {:ok, %{live_variable_revision: 0}} =
              Calls.inspect_live_call(c.principal, c.active.call.id, c.options)
 
-    assert_quiet(c, "intake")
+    refute_receive {:test_agent_runtime_stream, _, _}, 150
     finish(c, c.active)
     assert variable_updates(details(c, c.active, c.principal, 0)) == []
   end
@@ -211,7 +211,7 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
     {_speaker, id} = begin_request(c, "intake", c.pin)
     assert %{status: 202, body: pending} = callback(c, id)
     transfer_during_notice(c)
-    assert_quiet(c, "billing")
+    refute_receive {:test_agent_runtime_stream, _, _}, 150
     assert %{status: 200, body: withdrawn} = callback(c, id)
     assert is_binary(withdrawn["superseded_at"])
     assert Map.put(withdrawn, "superseded_at", nil) == pending
@@ -240,7 +240,7 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
     assert is_binary(accepted["queued_at"])
     transfer(c, provider, "billing")
     assert %{status: 200, body: ^accepted} = callback(c, id)
-    assert_quiet(c, "billing")
+    refute_receive {:test_agent_runtime_stream, _, _}, 150
     finish(c, c.active)
   end
 
@@ -365,48 +365,12 @@ defmodule Vxpipe.Console.Integration.DataRequestHandoffTest do
       options: %{run_immediately: true, audio_response: true}
     })
 
-    next_prompt(c, key, text, System.monotonic_time(:millisecond) + 5_000)
-  end
-
-  defp next_prompt(c, key, text, deadline) do
-    receive do
-      {:test_agent_runtime_stream, provider, request} ->
-        incoming = List.last(request.messages)
-
-        if incoming.origin == :caller do
-          assert %{"type" => "participant_message", "message" => ^text} =
-                   JSON.decode!(incoming.content)
-
-          assert request.correlation.tool_context.agent_participant_id == participant(c, key)
-          provider
-        else
-          assert_transfer_ack(c, request, key)
-          next_prompt(c, key, text, deadline)
-        end
-    after
-      max(0, deadline - System.monotonic_time(:millisecond)) -> flunk("missing caller turn")
-    end
-  end
-
-  defp assert_quiet(c, key) do
-    receive do
-      {:test_agent_runtime_stream, _, request} ->
-        assert_transfer_ack(c, request, key)
-        assert_quiet(c, key)
-    after
-      150 -> :ok
-    end
-  end
-
-  # The outgoing agent can begin acknowledging its own transfer just before retirement.
-  defp assert_transfer_ack(c, request, key) do
-    source = if key == "intake", do: "billing", else: "intake"
-    assert request.correlation.tool_context.agent_participant_id == participant(c, source)
-    message = List.last(request.messages)
-    assert message.origin == :engine
-    assert message.content =~ "tool_invocation_completion"
-    assert message.content =~ ~s("invocation_id":"transfer-#{key}")
-    assert message.content =~ ~s("status":"completed")
+    assert_receive {:test_agent_runtime_stream, provider, request}, 5_000
+    incoming = List.last(request.messages)
+    assert incoming.origin == :caller
+    assert %{"type" => "participant_message", "message" => ^text} = JSON.decode!(incoming.content)
+    assert request.correlation.tool_context.agent_participant_id == participant(c, key)
+    provider
   end
 
   defp invoke(provider, id, name, args) do
