@@ -166,11 +166,20 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
             transcript_routes: %{"caller" => []}
           })
 
-        mode when mode in [:generated, :fixed] ->
+        mode when mode in [:generated, :fixed, :routed_fixed] ->
+          source =
+            if mode == :routed_fixed,
+              do:
+                put_in(source, [:media_policy, :transcript_routes], %{
+                  "caller" => ["agent"],
+                  "agent" => ["caller"]
+                }),
+              else: source
+
           rules = source.participants["agent"].guardrails.before_turn
 
           greeting =
-            if mode == :fixed,
+            if mode in [:fixed, :routed_fixed],
               do: %{mode: "fixed", text: "Welcome to support."},
               else: %{mode: "generated"}
 
@@ -1629,6 +1638,34 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
                    700
 
     refute_received {:test_agent_runtime_stream, _, _}
+  end
+
+  test "a denied greeting records the failed check without speaking" do
+    start_guarded_call(guarded_plan(true, :routed_fixed), controlled_decisions(self()))
+    assert_receive {:gate, check, _, _}, 1_000
+    send(check, {:score, 0.1})
+
+    assert_receive {:test_archive_fact,
+                    %{
+                      kind: :decisions_evaluation,
+                      payload: %{"event" => "after_turn", "outcome" => "blocked"}
+                    }},
+                   2_000
+
+    assert_receive {:vxpipe_event, %CallEngine.Event.AgentTurnFailed{}}, 2_000
+    refute_received {:vxpipe_event, %CallEngine.Event.TextOutput{}}
+  end
+
+  test "a cleared greeting does not require the agent to read its own transcript" do
+    plan = guarded_plan(true, :routed_fixed)
+    {_room, _identity} = start_guarded_call(plan, controlled_decisions(self()))
+    assert_receive {:gate, check, _, _}, 1_000
+    send(check, {:score, 0.99})
+
+    assert_receive {:vxpipe_event, %CallEngine.Event.TextOutput{text: "Welcome to support."}},
+                   2_000
+
+    assert_receive {:test_audio_output, _, _}, 2_000
   end
 
   test "a fixed greeting check expires with the shorter whole-response budget" do

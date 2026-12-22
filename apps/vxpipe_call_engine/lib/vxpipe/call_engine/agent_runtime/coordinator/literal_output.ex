@@ -71,9 +71,12 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.LiteralOutput do
       :passed ->
         revision = literal.correlation.tool_context.agent_policy_revision
 
-        if Participant.input_permitted?(state.guardrails, state.agent_participant_id, revision) and
+        access =
+          Participant.literal_access(state.guardrails, state.agent_participant_id, revision)
+
+        if access != :deny and
              Deadline.open?(literal.correlation.deadline_ms) do
-          case deliver(state, literal) do
+          case deliver(state, literal, access) do
             {:ok, state} -> state
             {:error, _} -> fail(state, literal, :guardrail_unavailable)
           end
@@ -102,7 +105,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.LiteralOutput do
     fail(%{state | pending_literal: nil}, literal, :interrupted)
   end
 
-  defp deliver(state, %{kind: :greeting} = literal) do
+  defp deliver(state, literal, access \\ :remember)
+
+  defp deliver(state, %{kind: :greeting} = literal, :remember) do
     with :ok <- Session.record_assistant(state.session, literal.text, literal.correlation) do
       publish(state, literal)
       history = History.record(state.history, literal.command, literal.correlation)
@@ -115,7 +120,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.Coordinator.LiteralOutput do
     end
   end
 
-  defp deliver(state, %{kind: :hold} = literal) do
+  defp deliver(state, %{kind: kind} = literal, access)
+       when kind in [:hold, :greeting] and access in [:remember, :speak_only] do
     publish(state, literal)
     {:ok, state}
   end
