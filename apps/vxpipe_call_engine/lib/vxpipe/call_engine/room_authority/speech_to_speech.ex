@@ -80,6 +80,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
         sts_turns: %{},
         sts_hangup: nil,
         sts_output_sequence: 0,
+        sts_last_input: nil,
         sts_caller_turns: %{},
         sts_caller_sequence: 0,
         sts_tool_calls: %{},
@@ -365,6 +366,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
           sts_turns: %{},
           sts_hangup: nil,
           sts_output_sequence: 0,
+          sts_last_input: nil,
           sts_caller_turns: %{},
           sts_caller_sequence: 0,
           sts_tool_calls: %{},
@@ -512,6 +514,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
           state.speech_to_speech_capability
           |> Map.put(:input_epoch, nil)
           |> Map.put(:activity_turn, nil),
+        sts_last_input: nil,
         sts_caller_turns: %{}
     }
   end
@@ -540,6 +543,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
         sts_turns: %{},
         sts_hangup: nil,
         sts_output_sequence: 0,
+        sts_last_input: nil,
         sts_caller_turns: %{},
         sts_caller_sequence: 0,
         sts_tool_calls: %{},
@@ -556,6 +560,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
           sts_turns: %{},
           sts_hangup: nil,
           sts_output_sequence: 0,
+          sts_last_input: nil,
           sts_caller_turns: %{},
           sts_caller_sequence: 0,
           sts_tool_calls: %{},

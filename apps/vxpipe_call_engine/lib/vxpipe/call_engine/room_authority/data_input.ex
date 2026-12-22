@@ -10,13 +10,17 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataInput do
     not match?(%{speech_to_text: %{turn: turn}} when is_map(turn), connection) and
       map_size(state.sts_caller_turns) == 0 and
       not match?(%{activity_turn: %{intervals: _}}, binding) and
-      available_native?(binding, ctx.activation_id, id)
+      available_native?(binding, ctx, id)
   end
 
   defp available_native?(nil, _, _), do: true
 
-  defp available_native?(%{pid: pid, activation_id: activation}, activation, id) do
-    GenServer.call(pid, {:data_input, activation, id}, 160)
+  defp available_native?(
+         %{pid: pid, activation_id: activation},
+         %{activation_id: activation} = ctx,
+         id
+       ) do
+    GenServer.call(pid, {:data_input, activation, id, Map.get(ctx, :native_call)}, 160)
   catch
     :exit, _ ->
       if id, do: send(pid, {:vxpipe_data_wait_gate, self(), activation, id, :end})
