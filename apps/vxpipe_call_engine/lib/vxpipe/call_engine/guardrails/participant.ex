@@ -3,9 +3,8 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
   use GenServer
 
   alias Vxpipe.CallEngine.Flow.Guardrails
-  alias Vxpipe.CallEngine.Guardrails.{Attempts, Emission, Evidence}
+  alias Vxpipe.CallEngine.Guardrails.{Attempts, Emission, Evidence, TranscriptAccess}
   alias Vxpipe.CallEngine.TranscriptRouter
-  alias Vxpipe.CallEngine.TranscriptRouter.Projection
 
   @events [:before_turn, :after_turn, :before_outgoing_transfer]
   @derive {Inspect, only: [:timeout_ms]}
@@ -66,14 +65,6 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
     GenServer.call(server, {:literal_access, source, revision}, 500)
   catch
     :exit, _ -> :deny
-  end
-
-  def literal_access(open?, routed?) do
-    cond do
-      not open? -> :deny
-      routed? -> :remember
-      true -> :speak_only
-    end
   end
 
   def input_permitted?(server, source, revision) do
@@ -137,13 +128,20 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
 
   @impl true
   def handle_call({:literal_access, source, revision}, _from, state) do
-    current = literal_route(state, source, revision)
-    access = literal_access(admission_open?(state) and current != :expired, current == :readable)
+    current = TranscriptAccess.literal_route(state, source, revision)
+
+    access =
+      TranscriptAccess.literal_access(
+        admission_open?(state) and current != :expired,
+        current == :readable
+      )
+
     {:reply, access, state}
   end
 
   def handle_call({:input_permitted, source, revision}, _from, state) do
-    {:reply, admission_open?(state) and input_route?(state, source, revision), state}
+    {:reply, admission_open?(state) and TranscriptAccess.input_route?(state, source, revision),
+     state}
   end
 
   def handle_call({:check, event, proposal, evidence, deadline}, from, state) do
@@ -156,7 +154,7 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
       not admission_open?(state) ->
         {:reply, {:error, :cancelled}, state}
 
-      not permitted_for_check?(state, event, correlation) ->
+      not TranscriptAccess.permitted_for_check?(state, event, correlation) ->
         emit_cancelled_from_entry(
           state,
           evaluation_entry(event, proposal, correlation, questions),
@@ -245,7 +243,7 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
       {ref, entry} ->
         if admission_open?(state) and entry.deadline > now() and
              not Map.has_key?(entry.attempt_ids, ordinal) and
-             permitted_for_check?(state, entry.event, entry.correlation) do
+             TranscriptAccess.permitted_for_check?(state, entry.event, entry.correlation) do
           {:reply, :ok, store_event(state, ref, entry, event)}
         else
           {:reply, {:error, :cancelled}, state}
@@ -270,7 +268,7 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
     case Map.fetch(state.pending, ref) do
       {:ok, entry} ->
         reply =
-          if permitted_for_check?(state, entry.event, entry.correlation) do
+          if TranscriptAccess.permitted_for_check?(state, entry.event, entry.correlation) do
             late? = now() >= entry.deadline
             report = emit_terminal(state, entry, result, late?)
 
@@ -779,43 +777,6 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
   end
 
   defp pin_source_interval(correlation, _event, _state), do: correlation
-
-  defp permitted_for_check?(state, :before_turn, correlation),
-    do: input_route?(state, correlation.source_participant_id, correlation.source_policy_revision)
-
-  defp permitted_for_check?(_state, _event, _correlation), do: true
-
-  defp literal_route(%{enforce_input_route?: false}, _, _), do: :readable
-
-  defp literal_route(%{participant_id: agent, incarnation_id: incarnation}, agent, revision)
-       when is_binary(incarnation) and is_binary(agent) and is_integer(revision) do
-    with router when is_pid(router) <- TranscriptRouter.whereis(incarnation),
-         {:ok, %{source_policy: %{"media_policy_revision" => ^revision}} = decision} <-
-           TranscriptRouter.project_current(router, agent, MapSet.new([agent])) do
-      if MapSet.member?(decision.recipient_participant_ids, agent), do: :readable, else: :private
-    else
-      _ -> :expired
-    end
-  end
-
-  defp literal_route(_, _, _), do: :expired
-
-  defp input_route?(%{enforce_input_route?: false}, _source, _revision), do: true
-
-  defp input_route?(state, source, revision) when is_binary(source) and is_integer(revision) do
-    projection = %Projection{
-      tenant_id: state.tenant_id,
-      room_id: state.room_id,
-      incarnation_id: state.incarnation_id,
-      source_participant_id: source,
-      policy_revision: revision,
-      recipient_participant_ids: MapSet.new([state.participant_id])
-    }
-
-    TranscriptRouter.permitted?(projection, state.participant_id)
-  end
-
-  defp input_route?(_state, _source, _revision), do: false
 
   defp remove(state, ref, _entry) do
     entry = Map.get(state.pending, ref)
