@@ -18,6 +18,7 @@ defmodule Vxpipe.CallEngine.RoomIncarnationSupervisor.RecordingChildren do
   defp enable(options, settings) do
     plan = Keyword.fetch!(options, :plan)
     incarnation_id = Keyword.fetch!(options, :incarnation_id)
+    caller = Map.fetch!(plan.participants, plan.entry_caller)
     recording_token = make_ref()
     settings = Keyword.update(settings, :targets, [], &resolve_targets(&1, plan))
 
@@ -25,6 +26,7 @@ defmodule Vxpipe.CallEngine.RoomIncarnationSupervisor.RecordingChildren do
       Keyword.update!(options, :room_mixer, fn mixer_options ->
         mixer_options
         |> Keyword.put(:recording_token, recording_token)
+        |> Keyword.put(:recording_caller, caller.participant_id)
         |> Keyword.put(
           :on_recording_exclusion,
           Handoff.exclusion_reporter(options[:archive_handoff])

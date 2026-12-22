@@ -573,6 +573,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingTest do
     options =
       Map.to_list(@identity) ++
         [
+          recording_caller: :standalone,
           recording_token: recording_token,
           sample_rate: rate,
           channels: 1,

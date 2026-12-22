@@ -6,7 +6,72 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingPermittedListenerTest do
   alias Vxpipe.CallEngine.Recording.EgressHandoff
   alias Vxpipe.CallEngine.{RoomMixer, RoomRecording, TestRecordingWriter}
 
-  test "bound room cue is accepted while absent, other room source is rejected" do
+  test "only the caller hears recorded room assets across simultaneous staff audio and reconnects" do
+    {mixer, _, identity} = start_room("caller-only", ["alice", "support"], "alice")
+    assert {:ok, staff} = RoomMixer.open_recording_egress(mixer, "staff", "support")
+    assert {:ok, caller} = RoomMixer.open_recording_egress(mixer, "first", "alice")
+    Process.put(:egress_clock_ms, 0)
+
+    assert :ignored =
+             EgressHandoff.offer(
+               staff,
+               egress(identity, "support", "staff", :room, encode([9, 9]))
+             )
+
+    assert :ok =
+             EgressHandoff.offer(
+               caller,
+               egress(identity, "alice", "first", :room, encode([1, 1]))
+             )
+
+    assert {:ok, %{delivered: 1}} = RoomMixer.flush_through(mixer, 0)
+    assert_receive {:test_recording_chunk, "room-track", first}
+    assert first.payload == encode([1, 1])
+    Process.put(:egress_clock_ms, 20)
+
+    assert :ignored =
+             EgressHandoff.offer(
+               staff,
+               egress(identity, "support", "staff", :room, encode([8, 8]))
+             )
+
+    assert {:ok, %{delivered: 0}} = RoomMixer.flush_through(mixer, 160)
+    assert :ok = RoomMixer.revoke_recording_egress(mixer, "first")
+    assert :ok = RoomMixer.revoke_recording_egress(mixer, "staff")
+
+    for {tap, listener, conn} <- [{caller, "alice", "first"}, {staff, "support", "staff"}] do
+      assert {:error, :stale_handoff} =
+               EgressHandoff.offer(tap, egress(identity, listener, conn, :room, encode([7, 7])))
+    end
+
+    assert {:ok, next} = RoomMixer.open_recording_egress(mixer, "next", "alice")
+    Process.put(:egress_clock_ms, 40)
+
+    assert :ok =
+             EgressHandoff.offer(next, egress(identity, "alice", "next", :room, encode([2, 2])))
+
+    assert {:ok, %{delivered: 1}} = RoomMixer.flush_through(mixer, 320)
+    assert_receive {:test_recording_chunk, "room-track", second}
+    assert second.payload == encode([2, 2])
+  end
+
+  for owner <- ["alice", nil, :missing] do
+    test "staff joining music stays private with no caller connected and owner #{inspect(owner)}" do
+      {mixer, _, identity} = start_room("caller-absent", ["support"], unquote(owner))
+      assert {:ok, staff} = RoomMixer.open_recording_egress(mixer, "staff", "support")
+      Process.put(:egress_clock_ms, 0)
+
+      assert :ignored =
+               EgressHandoff.offer(
+                 staff,
+                 egress(identity, "support", "staff", :room, encode([8, 8]))
+               )
+
+      assert {:ok, %{delivered: 0}} = RoomMixer.flush_through(mixer, 0)
+    end
+  end
+
+  test "a standalone mixer accepts a bound room cue while absent, other room source is rejected" do
     {mixer, _recording, identity} = start_room("permitted-absent", ["alice"])
     assert {:ok, bound} = RoomMixer.open_recording_egress(mixer, "conn-transfer", "support")
     assert {:ok, ordinary} = RoomMixer.open_recording_egress(mixer, "conn-alice")
@@ -184,7 +249,7 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingPermittedListenerTest do
     refute_receive {:test_recording_chunk, "room-track", _}
   end
 
-  defp start_room(suffix, present) do
+  defp start_room(suffix, present, caller \\ :standalone) do
     identity = %{
       tenant_id: "tenant-permitted",
       call_id: "call-#{suffix}",
@@ -193,7 +258,7 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingPermittedListenerTest do
     }
 
     token = make_ref()
-    mixer = start_mixer(identity, token)
+    mixer = start_mixer(identity, token, caller)
     :ok = apply_policy(mixer, 0, true, present)
 
     recording =
@@ -215,10 +280,11 @@ defmodule Vxpipe.CallEngine.RoomMixerRecordingPermittedListenerTest do
     {mixer, recording, identity}
   end
 
-  defp start_mixer(identity, recording_token) do
+  defp start_mixer(identity, recording_token, caller \\ :standalone) do
     start_supervised!(
       {RoomMixer,
        Map.to_list(identity) ++
+         if(caller == :missing, do: [], else: [recording_caller: caller]) ++
          [
            recording_token: recording_token,
            sample_rate: 8_000,

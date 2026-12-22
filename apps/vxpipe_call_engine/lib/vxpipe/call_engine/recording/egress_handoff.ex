@@ -26,7 +26,7 @@ defmodule Vxpipe.CallEngine.Recording.EgressHandoff do
     :token,
     :valid
   ]
-  defstruct @enforce_keys ++ [on_exclusion: nil]
+  defstruct @enforce_keys ++ [on_exclusion: nil, room_audio?: true]
 
   @opaque t :: %__MODULE__{}
 
@@ -43,6 +43,11 @@ defmodule Vxpipe.CallEngine.Recording.EgressHandoff do
 
     %__MODULE__{
       on_exclusion: Map.get(configuration, :on_exclusion),
+      room_audio?:
+        room_audio?(
+          Map.get(configuration, :caller),
+          Map.get(configuration, :listener)
+        ),
       capacity: capacity,
       clock: Map.fetch!(configuration, :clock),
       clock_origin_ms: Map.fetch!(configuration, :clock_origin_ms),
@@ -59,10 +64,19 @@ defmodule Vxpipe.CallEngine.Recording.EgressHandoff do
     }
   end
 
+  # A plan pins room assets to its caller, including a reattached caller
+  # on a new connection. Standalone mixers have no call plan.
+  @doc false
+  def room_audio?(:standalone, _listener), do: true
+  def room_audio?(nil, _listener), do: false
+  def room_audio?(caller, listener), do: caller == listener
+
   @spec offer(t(), EgressAcceptedFrame.t()) :: :ok | :ignored | {:error, term()}
+
   def offer(%__MODULE__{} = handoff, %EgressAcceptedFrame{} = frame) do
     with :ok <- check_valid(handoff),
          :ok <- validate(frame, handoff),
+         true <- handoff.room_audio? or frame.origin != :room,
          {:record, revision} <- policy(handoff.gate),
          :ok <- reserve(handoff) do
       case check_valid(handoff) do
@@ -77,6 +91,9 @@ defmodule Vxpipe.CallEngine.Recording.EgressHandoff do
           stale
       end
     else
+      false ->
+        :ignored
+
       :ignore ->
         if is_function(handoff.on_exclusion, 0), do: handoff.on_exclusion.()
         :ignored
