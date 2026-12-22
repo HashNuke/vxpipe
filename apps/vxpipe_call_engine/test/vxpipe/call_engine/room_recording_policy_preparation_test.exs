@@ -611,6 +611,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingPolicyPreparationTest do
 
     participants = Map.new(["caller", "joining", "observer", "restricted"], &{&1, human})
     participants = put_in(participants, ["caller", :connection, :admission], "start_call")
+    participants = put_in(participants, ["joining", :connection, :admission], "start_call")
 
     participants =
       participants
