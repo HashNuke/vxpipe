@@ -39,6 +39,18 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
     )
   end
 
+  # Model the accepted sequence before string encoding. The UDP test checks
+  # the stream prefix and exact sequence on the emitted event.
+  def press_key(sequence, repeated) do
+    if RTP.permitted_digit?(true, repeated), do: sequence
+  end
+
+  laws "only distinct negotiated presses supply an event sequence" do
+    law(first(), expects: press_key(4, false) == 4)
+    law(repeated(), expects: press_key(5, true) == nil)
+    law(next(), expects: press_key(6, false) == 6)
+  end
+
   laws "SIP negotiated keypad" do
     law(restricted(), expects: not RTP.permitted_digit?(false, false))
     law(duplicate(), expects: not RTP.permitted_digit?(true, true))

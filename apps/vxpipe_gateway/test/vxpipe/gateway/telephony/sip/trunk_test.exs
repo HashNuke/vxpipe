@@ -401,7 +401,15 @@ defmodule Vxpipe.Gateway.Telephony.SIP.TrunkTest do
       )
 
     :ok = :gen_udp.send(c.media, @ip, local.port, ExRTP.Packet.encode(digit))
-    assert %{digit: "1", briefing_receipt: ^mark} = event(:dtmf)
+    assert %{digit: "1", briefing_receipt: ^mark, provider_event_id: first} = event(:dtmf)
+    assert first == "#{stream}:4"
+
+    repeat = %{digit | sequence_number: 5}
+    next = %{digit | sequence_number: 6, timestamp: 960}
+    :ok = :gen_udp.send(c.media, @ip, local.port, ExRTP.Packet.encode(repeat))
+    :ok = :gen_udp.send(c.media, @ip, local.port, ExRTP.Packet.encode(next))
+    assert %{digit: "1", provider_event_id: second} = event(:dtmf)
+    assert second == "#{stream}:6"
 
     reoffer =
       Message.request("INVITE", Sipper.Dialog.remote_target(invite))
