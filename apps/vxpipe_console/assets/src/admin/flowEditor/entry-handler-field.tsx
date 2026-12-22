@@ -1,3 +1,4 @@
+import { canReceiveEntry, transferOnlyMessage } from "./validation";
 import { ChoiceField } from "./editor-fields";
 import { editSource } from "./editSource";
 import { effectiveParticipantName } from "./participant-names";
@@ -15,8 +16,7 @@ export function EntryHandlerField({ document, onChange, issues = [] }: Inspector
       (participant.type === "agent" || (!outgoing && participant.type === "human")))
     .map(([value, participant]) => {
       const label = effectiveParticipantName(source, value);
-      const disabled = participant.type === "human" &&
-        (participant.connection?.mode !== "receive" || participant.connection.admission !== "start_call");
+      const disabled = participant.type === "human" && !canReceiveEntry(participant.connection);
       return { value, disabled, label: disabled ? `${label} (Transfers only)` : label };
     });
   const selected = choices.find(choice => choice.value === handler);
@@ -28,7 +28,7 @@ export function EntryHandlerField({ document, onChange, issues = [] }: Inspector
     }));
   }
   const repair = !selected ? "Choose who will answer this call." : selected.disabled
-    ? "This person can only receive transfers. Choose another handler." : undefined;
+    ? transferOnlyMessage : undefined;
   const path = [direction, "handled_by"];
   const fieldIssues = repair && !issues.some(issue => issue.reason === repair && issue.path[0] === direction && issue.path[1] === "handled_by")
     ? [{ code: "invalid_flow", path, reason: repair }, ...issues] : issues;

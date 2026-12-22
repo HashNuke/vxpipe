@@ -70,6 +70,12 @@ function validateRecoveryDestination(fields: Fields, source: ObjectValue, partic
   fields.issue(path, "must reference a permitted human agent with a distinct fixed number on the inbound telephone service");
 }
 
+export function canReceiveEntry(connection: unknown): boolean {
+  return record(connection) && connection.mode === "receive" && connection.admission === "start_call";
+}
+
+export const transferOnlyMessage = "This person can only receive transfers. Choose another handler.";
+
 function direction(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
   const outgoing = Object.hasOwn(source, "outgoing_call");
   const incoming = Object.hasOwn(source, "incoming_call");
@@ -98,12 +104,15 @@ function direction(fields: Fields, source: ObjectValue, participants: ObjectValu
     for (const field of ["capabilities", "while_present"]) if (Object.hasOwn(caller, field)) fields.issue(["participants", entry, field], "Entry uses the call defaults");
   }
   if (record(caller) && caller.type !== "human") fields.issue(entryPath, "must reference a human caller or callee");
+  if (incoming && record(receiver) && receiver.type === "human" && !canReceiveEntry(receiver.connection)) {
+    fields.issue(handlerPath, transferOnlyMessage);
+  }
   if (outgoing && record(receiver) && receiver.type !== "agent") fields.issue(handlerPath, "must reference an AI agent");
   if (record(caller) && record(caller.connection)) {
     const connection = caller.connection;
     const valid = outgoing
       ? connection.service !== "web" && connection.mode === "dial" && (connection.admission === undefined || connection.admission === "start_call")
-      : connection.mode === "receive" && connection.admission === "start_call";
+      : canReceiveEntry(connection);
     if (!valid) fields.issue(entryPath, "must have the direction's initial connection intent");
   }
   if (outgoing && Object.hasOwn(flow, "ring_timeout_ms")) fields.integer(flow.ring_timeout_ms, [block, "ring_timeout_ms"], 5000, 60000, "must be between 5 and 60 seconds");

@@ -116,7 +116,23 @@ defmodule Vxpipe.CallEngine.Flow.Direction do
   defp handler(%{kind: :outgoing} = direction, _participant),
     do: invalid(direction.handler_path, "must reference an agent participant")
 
-  defp handler(_incoming, _participant), do: :ok
+  defp handler(%{kind: :incoming}, %{kind: :agent}), do: :ok
+
+  defp handler(direction, %{kind: :human, connection: connection}) do
+    if direct?(connection.mode, connection.admission),
+      do: :ok,
+      else:
+        invalid(
+          direction.handler_path,
+          "This person can only receive transfers. Choose another handler."
+        )
+  end
+
+  defp handler(direction, _participant),
+    do: invalid(direction.handler_path, "Choose an agent or a person who can receive new calls.")
+
+  @doc false
+  def direct?(mode, admission), do: mode == :receive and admission == :start_call
 
   defp validate_connection(
          %{kind: :incoming},

@@ -131,6 +131,9 @@
     }
   },
   "cases": [
+    {"name": "transfer-only peer cannot answer entry", "base": "incoming", "changes": [{"path": ["incoming_call", "handled_by"], "value": "support"}], "expected_path": ["incoming_call", "handled_by"]},
+    {"name": "dialed staff cannot answer entry", "base": "incoming", "changes": [{"path": ["incoming_call", "handled_by"], "value": "support"}, {"path": ["participants", "support", "connection"], "value": {"service": "phone", "mode": "dial", "number": "+15550001000", "admission": "transfer"}}], "expected_path": ["incoming_call", "handled_by"]},
+    {"name": "direct human can answer entry", "base": "incoming", "changes": [{"path": ["incoming_call", "handled_by"], "value": "support"}, {"path": ["participants", "support", "connection", "admission"], "value": "start_call"}, {"path": ["participants", "assistant", "transfers"], "delete": true}], "expected_path": null},
     {
       "name": "silent Entry rejects an audio file URL",
       "base": "incoming",
