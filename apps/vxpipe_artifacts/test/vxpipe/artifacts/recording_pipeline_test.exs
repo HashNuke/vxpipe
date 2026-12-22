@@ -459,6 +459,7 @@ defmodule Vxpipe.Artifacts.RecordingPipelineTest do
        Map.to_list(@identity) ++
          [
            recording_token: recording_token,
+           recording_caller: "caller",
            sample_rate: 8_000,
            channels: 1,
            frame_samples: 2,
