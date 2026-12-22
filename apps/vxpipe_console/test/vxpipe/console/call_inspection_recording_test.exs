@@ -357,6 +357,176 @@ defmodule Vxpipe.Console.CallInspectionRecordingTest do
     message["recording_offset_ms"]
   end
 
+  test "native output seeks to the first recorded frame within its completed turn" do
+    assert native_offset(872, 1_500, "turn") == 900
+    assert native_offset(851, 1_500, "turn") == 900
+    assert native_offset(839, 1_500, "turn") == nil
+    assert native_offset(872, 1_500, "turn", reconnect: 1) == nil
+    assert native_offset(872, 1_500, "turn", changed: true) == nil
+    assert native_offset(950, 950, "turn") == 950
+    assert native_offset(1_190, 1_500, "turn") == 1_200
+    assert native_offset(1_190, 1_200, "turn") == nil
+    assert native_offset(1_190, 1_500, "other") == nil
+    assert native_offset(1_020, 1_500, "turn") == nil
+  end
+
+  defp native_offset(start, finish, end_turn, options \\ []) do
+    opened = room_opened(%{"requested" => true, "configured" => true})
+
+    facts =
+      [
+        {:agent_output_delivery_started, start, "turn", %{}},
+        {:agent_output_generated, finish, "turn",
+         %{"text" => "Welcome", "will_be_spoken" => true}},
+        {:agent_turn_completed, finish, end_turn, %{"outcome" => "completed"}}
+      ]
+      |> Enum.with_index(2)
+      |> Enum.map(fn {{kind, at, turn, payload}, i} ->
+        %{
+          opened
+          | id: "output-#{i}",
+            sequence: i,
+            kind: kind,
+            participant_id: "caller-runtime",
+            activation_id: "desk",
+            connection_id: "conn-1",
+            command_id: "audio",
+            source_policy: %{
+              "media_policy_revision" =>
+                if(i == 4 and Keyword.get(options, :changed, false), do: 2, else: 1)
+            },
+            correlation_id: turn,
+            occurred_at: DateTime.add(opened.occurred_at, at, :millisecond),
+            payload: payload
+        }
+      end)
+
+    room = %{artifact("room", 16_000, :complete) | kind: :room_track, participant_id: nil}
+
+    agent = %{
+      artifact("agent", 32_000, :incomplete)
+      | reconnection: Keyword.get(options, :reconnect, 0),
+        started_offset_samples: 14_400,
+        ended_offset_samples: 48_000,
+        gaps: [%{"offset_samples" => 16_000, "sample_count" => 3_200}]
+    }
+
+    result = result_with([opened | facts], [room, agent], plan(true))
+    [{"Welcome", offset}] = messages(CallInspectionPresenter.present(result)["timeline"])
+    offset
+  end
+
+  test "native caller finals become messages with authorized track offsets" do
+    {_, timeline} = presentation(List.duplicate(:final_only, 8))
+    assert messages(timeline) == for(i <- 1..8, do: {"Line #{i}", i * 2_000})
+  end
+
+  test "one message per audio turn prefers accepted text when both facts exist" do
+    pattern =
+      List.duplicate(:final_only, 3) ++ List.duplicate(:both, 4) ++ [:final_only, :final_only]
+
+    {_, timeline} = presentation(pattern)
+
+    expected =
+      for i <- 1..9 do
+        text = if i in 4..7, do: "Accepted #{i}", else: "Line #{i}"
+        {text, i * 2_000}
+      end
+
+    assert messages(timeline) == expected
+  end
+
+  test "stripped or unfinished finals do not create messages" do
+    for mode <- [:stripped, :denied, :unfinished] do
+      {_, timeline} = presentation([mode])
+      assert messages(timeline) == []
+    end
+  end
+
+  test "conflicting revisions on two finals cannot supply a message" do
+    {history, _} = presentation([:final_only])
+    [opened, start, first, finish] = history.facts
+
+    final = fn id, revision ->
+      %{
+        first
+        | id: id,
+          sequence: revision + 2,
+          source_policy: %{"save_transcripts" => true, "media_policy_revision" => revision}
+      }
+    end
+
+    facts = [opened, start, final.("first", 1), final.("second", 2), %{finish | sequence: 5}]
+    result = result_with(facts, [], plan(true))
+    assert messages(CallInspectionPresenter.present(result)["timeline"]) == []
+  end
+
+  defp messages(timeline) do
+    for %{"kind" => "message", "value" => v} <- timeline,
+        do: {v["text"], v["recording_offset_ms"]}
+  end
+
+  defp presentation(pattern) do
+    opened = room_opened(%{"requested" => true, "configured" => true})
+
+    facts =
+      pattern
+      |> Enum.with_index(1)
+      |> Enum.flat_map(fn {mode, i} ->
+        start = i * 2_000
+        words = %{"text" => "Line #{i}", "final" => true, "provider_turn_index" => i - 1}
+
+        signal =
+          case mode do
+            :accepted_only ->
+              {:accepted_input, %{"content" => words["text"], "modality" => "audio"}}
+
+            :stripped ->
+              {:participant_transcription_final, Map.delete(words, "text")}
+
+            _ ->
+              {:participant_transcription_final, words}
+          end
+
+        messages =
+          if mode == :both,
+            do: [{:accepted_input, %{"content" => "Accepted #{i}", "modality" => "audio"}}],
+            else: []
+
+        [
+          {:participant_turn_started, %{"modality" => "audio"}},
+          signal,
+          {:participant_turn_completed, %{}}
+        ]
+        |> Kernel.++(messages)
+        |> Enum.with_index()
+        |> Enum.map(fn {{kind, payload}, order} ->
+          %{
+            opened
+            | kind: kind,
+              participant_id: "caller-runtime",
+              connection_id: "conn-1",
+              command_id: "command-#{i}",
+              correlation_id: "turn-#{i}",
+              occurred_at: DateTime.add(opened.occurred_at, start + order * 100, :millisecond),
+              source_policy: %{"save_transcripts" => mode not in [:stripped, :denied]},
+              payload: payload
+          }
+        end)
+      end)
+      |> Enum.reject(&(&1.kind == :participant_turn_completed and :unfinished in pattern))
+      |> Enum.with_index(2)
+      |> Enum.map(fn {fact, i} -> %{fact | id: "fact-#{i}", sequence: i} end)
+
+    for %{kind: :accepted_input, payload: payload} <- facts do
+      assert %{"content" => text, "modality" => "audio"} = payload
+      assert is_binary(text)
+    end
+
+    result = result_with([opened | facts], [artifact("caller", 320_000, :complete)], plan(true))
+    {result.history, CallInspectionPresenter.present(result)["timeline"]}
+  end
+
   defp result_with(facts, artifacts, resolved_plan) do
     history = CallHistory.new(facts, %VariableSnapshotHistory{snapshots: [], latest: nil})
 
