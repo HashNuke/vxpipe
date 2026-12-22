@@ -15,7 +15,8 @@ export function EntryHandlerField({ document, onChange, issues = [] }: Inspector
       (participant.type === "agent" || (!outgoing && participant.type === "human")))
     .map(([value, participant]) => {
       const label = effectiveParticipantName(source, value);
-      const disabled = participant.type === "human" && participant.connection?.admission === "transfer";
+      const disabled = participant.type === "human" &&
+        (participant.connection?.mode !== "receive" || participant.connection.admission !== "start_call");
       return { value, disabled, label: disabled ? `${label} (Transfers only)` : label };
     });
   const selected = choices.find(choice => choice.value === handler);
