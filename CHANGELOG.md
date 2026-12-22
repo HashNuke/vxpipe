@@ -33,6 +33,8 @@
 
 ### Fixed
 
+- Speech-to-speech agents allow up to five seconds for audio already in
+  progress to finish before ending a call. Callers can still hang up immediately.
 - Approved greetings and hold lines can play even when the agent cannot
   read its own transcript. Blocked speech stays silent.
 - A caller no longer waits alone after the last connected staff phone hangs up.

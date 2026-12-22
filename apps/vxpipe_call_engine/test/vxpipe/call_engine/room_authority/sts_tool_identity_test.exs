@@ -481,6 +481,93 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSToolIdentityTest do
   end
 
   @tag :shared_effects
+  test "a fresh native hangup replaces a retired caller epoch", context do
+    alias Vxpipe.CallEngine.RoomAuthority
+    {state, effect} = settle_hangup(context)
+
+    speaking =
+      SpeechToSpeech.handle_turn_started(state, context.capability, @agent, make_ref(), 1)
+
+    assert {:noreply, first} = RoomAuthority.handle_info(effect, speaking)
+    retired = invalidate_effect(first, :retired_epoch, context.capability)
+    scope = elem(effect, 2)
+    fresh = put_in(scope.evidence.epoch, retired.speech_to_speech_capability.input_epoch)
+    assert {:noreply, second} = RoomAuthority.handle_info(put_elem(effect, 2, fresh), retired)
+    refute first.sts_hangup.timer == second.sts_hangup.timer
+
+    assert {:stop, {:shutdown, :agent_hangup}, _} =
+             RoomAuthority.handle_info({:timeout, second.sts_hangup.timer, :sts_hangup}, second)
+  end
+
+  @tag :shared_effects
+  test "an interruption retires fenced playback before native hangup", context do
+    alias Vxpipe.CallEngine.RoomAuthority
+    {state, effect} = settle_hangup(context)
+    turn = make_ref()
+    speaking = SpeechToSpeech.handle_turn_started(state, context.capability, @agent, turn, 1)
+    assert {:noreply, waiting} = RoomAuthority.handle_info(effect, speaking)
+    interrupted = {:vxpipe_sts_interrupted, context.capability, @agent, turn, 120, nil, 1}
+
+    assert {:stop, {:shutdown, :agent_hangup}, ended} =
+             RoomAuthority.handle_info(interrupted, waiting)
+
+    assert ended.sts_turns == %{}
+    assert ended.sts_hangup == nil
+  end
+
+  @tag :shared_effects
+  test "new output cannot extend a pending native hangup", context do
+    alias Vxpipe.CallEngine.RoomAuthority
+    {state, effect} = settle_hangup(context)
+    turn = make_ref()
+    speaking = SpeechToSpeech.handle_turn_started(state, context.capability, @agent, turn, 1)
+    assert {:noreply, waiting} = RoomAuthority.handle_info(effect, speaking)
+    later = SpeechToSpeech.handle_turn_started(waiting, context.capability, @agent, make_ref(), 2)
+    assert map_size(later.sts_turns) == 2
+    done = {:vxpipe_sts_turn_completed, context.capability, @agent, turn, 1}
+    assert {:stop, {:shutdown, :agent_hangup}, _} = RoomAuthority.handle_info(done, later)
+  end
+
+  @tag :shared_effects
+  test "native hangup waits for the current output to finish playback", context do
+    alias Vxpipe.CallEngine.RoomAuthority
+    {state, effect} = settle_hangup(context)
+    turn = make_ref()
+    speaking = SpeechToSpeech.handle_turn_started(state, context.capability, @agent, turn, 1)
+    assert map_size(speaking.sts_turns) == 1
+    assert {:noreply, waiting} = RoomAuthority.handle_info(effect, speaking)
+    assert {:noreply, ^waiting} = RoomAuthority.handle_info(effect, waiting)
+    done = {:vxpipe_sts_turn_completed, context.capability, @agent, turn, 1}
+    assert {:noreply, stale} = RoomAuthority.handle_info(put_elem(done, 4, 2), waiting)
+    assert {:stop, {:shutdown, :agent_hangup}, ended} = RoomAuthority.handle_info(done, stale)
+    assert ended.sts_turns == %{}
+  end
+
+  @tag :shared_effects
+  test "native hangup has a bounded wait and rechecks the caller at expiry", context do
+    alias Vxpipe.CallEngine.RoomAuthority
+    {state, effect} = settle_hangup(context)
+
+    speaking =
+      SpeechToSpeech.handle_turn_started(state, context.capability, @agent, make_ref(), 1)
+
+    assert {:noreply, waiting} = RoomAuthority.handle_info(effect, speaking)
+    timer = waiting.sts_hangup.timer
+    rebound = SpeechToSpeech.bind_capability(waiting, context.capability, @agent, @activation)
+    assert rebound.sts_hangup == nil
+    assert Process.read_timer(timer) in 1..5_000
+    timeout = {:timeout, timer, :sts_hangup}
+
+    assert {:noreply, ^waiting} =
+             RoomAuthority.handle_info(put_elem(timeout, 1, make_ref()), waiting)
+
+    assert {:stop, {:shutdown, :agent_hangup}, _} = RoomAuthority.handle_info(timeout, waiting)
+    retired = invalidate_effect(waiting, :retired_epoch, context.capability)
+    assert {:noreply, cleared} = RoomAuthority.handle_info(timeout, retired)
+    assert cleared.sts_hangup == nil
+  end
+
+  @tag :shared_effects
   test "an admitted hangup publishes only its public result before the room effect", context do
     {state, effect} = settle_hangup(context)
 
