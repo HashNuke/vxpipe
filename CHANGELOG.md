@@ -33,6 +33,8 @@
 
 ### Fixed
 
+- Approved greetings and hold lines can play even when the agent cannot
+  read its own transcript. Blocked speech stays silent.
 - A caller no longer waits alone after the last connected staff phone hangs up.
   Active transfers continue, and ending the call cancels outstanding invitations.
 - SIP keypad presses now reach menu and in-call actions. Repeated packets for

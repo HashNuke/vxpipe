@@ -61,6 +61,21 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
     :exit, _ -> {:error, :unavailable}
   end
 
+  # Fixed speech belongs to this activation. It has no incoming transcript.
+  def literal_access(server, source, revision) do
+    GenServer.call(server, {:literal_access, source, revision}, 500)
+  catch
+    :exit, _ -> :deny
+  end
+
+  def literal_access(open?, routed?) do
+    cond do
+      not open? -> :deny
+      routed? -> :remember
+      true -> :speak_only
+    end
+  end
+
   def input_permitted?(server, source, revision) do
     GenServer.call(server, {:input_permitted, source, revision}, 500)
   catch
@@ -121,6 +136,12 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
     do: {:reply, {:error, :cancelled}, state}
 
   @impl true
+  def handle_call({:literal_access, source, revision}, _from, state) do
+    current = literal_route(state, source, revision)
+    access = literal_access(admission_open?(state) and current != :expired, current == :readable)
+    {:reply, access, state}
+  end
+
   def handle_call({:input_permitted, source, revision}, _from, state) do
     {:reply, admission_open?(state) and input_route?(state, source, revision), state}
   end
@@ -763,6 +784,21 @@ defmodule Vxpipe.CallEngine.Guardrails.Participant do
     do: input_route?(state, correlation.source_participant_id, correlation.source_policy_revision)
 
   defp permitted_for_check?(_state, _event, _correlation), do: true
+
+  defp literal_route(%{enforce_input_route?: false}, _, _), do: :readable
+
+  defp literal_route(%{participant_id: agent, incarnation_id: incarnation}, agent, revision)
+       when is_binary(incarnation) and is_binary(agent) and is_integer(revision) do
+    with router when is_pid(router) <- TranscriptRouter.whereis(incarnation),
+         {:ok, %{source_policy: %{"media_policy_revision" => ^revision}} = decision} <-
+           TranscriptRouter.project_current(router, agent, MapSet.new([agent])) do
+      if MapSet.member?(decision.recipient_participant_ids, agent), do: :readable, else: :private
+    else
+      _ -> :expired
+    end
+  end
+
+  defp literal_route(_, _, _), do: :expired
 
   defp input_route?(%{enforce_input_route?: false}, _source, _revision), do: true
 
