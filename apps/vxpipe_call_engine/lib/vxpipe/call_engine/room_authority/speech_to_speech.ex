@@ -139,6 +139,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
             connection: connection.pid,
             command_id: Id.generate(:command),
             correlation_id: Id.generate(:turn),
+            lookup: nil,
+            caller_token: Vxpipe.CallEngine.RoomAuthority.NativeInput.latest(state),
             text_published?: false,
             overlapped?: false
           }
@@ -240,7 +242,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
               turn_key(provider_turn)
             )
 
-          retire_output(state, provider_turn, sequence)
+          state
+          |> retire_output(provider_turn, sequence)
+          |> Vxpipe.CallEngine.RoomAuthority.NativeInput.settled(turn, true)
 
         _unknown_or_stale ->
           state
@@ -299,6 +303,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
 
           state
           |> retire_output(provider_turn, sequence)
+          |> Vxpipe.CallEngine.RoomAuthority.NativeInput.settled(turn, false)
           |> Vxpipe.CallEngine.RoomAuthority.DataRetry.native_interrupted(capability, turn)
           |> NativeCue.completed(turn, 0)
 

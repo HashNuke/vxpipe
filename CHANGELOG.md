@@ -35,7 +35,9 @@
 
 - A speech-to-speech lookup proposed mid-sentence waits for the caller’s
   final transcript and turn end before reserving a request, including
-  calls with a separate speech recognizer.
+  calls with a separate speech recognizer. If the agent has already
+  started speaking, the lookup waits for that audio to finish. An
+  interruption cancels the pending proposal.
 - Keypad transfers wait for approval before playing hold audio. Blocked
   transfers skip the connection beep. The original desk can tell the
   caller it is still available without automatically retrying.

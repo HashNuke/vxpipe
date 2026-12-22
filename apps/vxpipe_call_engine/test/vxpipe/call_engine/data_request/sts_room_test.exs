@@ -92,6 +92,77 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     end
   end
 
+  for outcome <- [:played, :interrupted, :busy] do
+    @tag outcome: outcome,
+         bursts: outcome == :busy,
+         waiting: true,
+         deliver: true,
+         model: "morse-duplex"
+    test "a lookup proposed during a spoken preamble waits for playback (#{outcome})",
+         ctx do
+      alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+      cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+      provider = Session.provider(:sys.get_state(cap).session)
+      :sys.replace_state(provider, &%{&1 | clock: :manual})
+      turn = make_ref()
+      emit(provider, turn, :speech_started)
+      emit(provider, turn, :input_transcript, text: "Check now", final: true)
+      emit(provider, turn, :turn_ended, text: "")
+      assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ParticipantTurnCompleted{}}, 1_000
+      assert :ok = SpeechToSpeech.push_text(cap, "HI")
+      next_burst(ctx.sink, provider, 2000)
+      assert :ok = DuplexSTSSession.advance(provider, 500)
+
+      if ctx.outcome == :busy,
+        do: assert(:busy == DuplexSTSSession.data_output_boundary(provider)),
+        else: assert(:idle == DuplexSTSSession.data_output_boundary(provider))
+
+      assert :ok = SpeechToSpeech.push_text(cap, "TOOL data_request {}")
+      assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallStarted{}}, 1_000
+
+      expect_state(
+        ctx.authority,
+        fn state ->
+          Enum.any?(state.sts_turns, fn {_, turn} -> not is_nil(turn.lookup) end)
+        end,
+        System.monotonic_time(:millisecond) + 1_000
+      )
+
+      assert :sys.get_state(ctx.writer).requests.attempts == %{}
+
+      case ctx.outcome do
+        :interrupted ->
+          [output] = Map.values(:sys.get_state(ctx.authority).sts_turns)
+          assert {:ok, _} = SpeechToSpeech.interrupt(cap)
+          assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.AgentTurnInterrupted{}}, 1_000
+
+          send(
+            ctx.authority,
+            {:vxpipe_sts_turn_completed, cap, output.agent_id, output.provider_turn,
+             output.source_sequence}
+          )
+
+        :busy ->
+          play_burst(ctx.sink)
+
+        :played ->
+          finish(ctx.sink, "RECEIVED HI")
+      end
+
+      if ctx.outcome == :played do
+        assert_receive {:registered, worker, _}, 2_000
+        send(worker, :registered)
+        assert_receive {:sent, ^worker, _}
+        send(worker, {:ack, 202})
+      else
+        assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallFailed{}}, 1_000
+        assert :sys.get_state(ctx.writer).requests.attempts == %{}
+      end
+
+      refute_received {:registered, _, _}
+    end
+  end
+
   @tag waiting: true, deliver: true, model: "morse-duplex"
   test "one native proposal dispatches once after the matching caller final and end", ctx do
     cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
@@ -124,6 +195,10 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
   end
 
   for boundary <- [
+        :cut_short,
+        :prior_interruption,
+        :late_prior,
+        :multiple_prior,
         :before_both,
         :after_final,
         :after_end,
@@ -138,6 +213,33 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
       cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
       provider = Session.provider(:sys.get_state(cap).session)
       older = make_ref()
+
+      prior = make_ref()
+
+      if ctx.boundary in [:prior_interruption, :late_prior, :multiple_prior] do
+        earlier = if ctx.boundary == :multiple_prior, do: [make_ref(), make_ref()], else: []
+
+        for ref <- earlier do
+          emit(provider, ref, :speech_started)
+          emit(provider, ref, :turn_ended, text: "")
+        end
+
+        expect_state(
+          ctx.authority,
+          &(map_size(&1.sts_caller_turns) == length(earlier)),
+          System.monotonic_time(:millisecond) + 1_000
+        )
+
+        send(
+          ctx.authority,
+          {:vxpipe_sts_turn_started, cap, ctx.context.agent_participant_id, prior, 1}
+        )
+
+        _ = :sys.get_state(ctx.authority)
+
+        for ref <- earlier,
+            do: emit(provider, ref, :input_transcript, text: "Earlier", final: true)
+      end
 
       if ctx.boundary == :older_final do
         emit(provider, older, :speech_started)
@@ -180,12 +282,43 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
       ref = task.ref
       refute_receive {^ref, _}, 80
       assert :sys.get_state(ctx.writer).requests.attempts == %{}
+
+      if ctx.boundary in [:cut_short, :prior_interruption] do
+        expect_state(
+          ctx.authority,
+          &(not is_nil(&1.sts_caller_turns[turn].lookup)),
+          System.monotonic_time(:millisecond) + 500
+        )
+
+        output = prior
+        agent = ctx.context.agent_participant_id
+
+        if ctx.boundary == :cut_short,
+          do: send(ctx.authority, {:vxpipe_sts_turn_started, cap, agent, output, 1})
+
+        send(ctx.authority, {:vxpipe_sts_interrupted, cap, agent, output, 0, nil, 1})
+        send(ctx.authority, {:vxpipe_sts_turn_completed, cap, agent, output, 1})
+      end
+
       if ctx.boundary == :superseded, do: emit(provider, make_ref(), :speech_started)
       unless ctx.boundary in [:after_final, :missing], do: final.()
       if ctx.boundary == :after_final, do: final.()
       unless ctx.boundary == :after_end, do: close.()
 
-      if ctx.boundary in [:empty, :superseded, :missing] do
+      if ctx.boundary in [:late_prior, :multiple_prior] do
+        expect_state(
+          ctx.authority,
+          &(map_size(&1.sts_caller_turns) == 0),
+          System.monotonic_time(:millisecond) + 500
+        )
+
+        send(
+          ctx.authority,
+          {:vxpipe_sts_interrupted, cap, ctx.context.agent_participant_id, prior, 0, nil, 1}
+        )
+      end
+
+      if ctx.boundary in [:empty, :superseded, :missing, :cut_short] do
         assert {:error, _} = Task.await(task, 2_000)
 
         if ctx.boundary == :missing do
