@@ -186,7 +186,8 @@ defmodule Vxpipe.CallEngine.Tool.InvocationRecord do
   defp reply_mode(
          %InvocationBinding{handler: {:participant_transfer, _}},
          {:ok, %Vxpipe.CallEngine.Tool.PlatformResult{effect: effect}}
-       ), do: transfer_reply_mode(effect)
+       ),
+       do: transfer_reply_mode(effect)
 
   defp reply_mode(_binding, _outcome), do: :standard
 
