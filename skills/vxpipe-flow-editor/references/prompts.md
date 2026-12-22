@@ -2,6 +2,10 @@
 
 Write instructions for a conversation the caller can hear. Use at least 100 trimmed characters for editor compatibility and at most 32,768 UTF-8 bytes. Put role and scope first. Separate successful actions, missing data, interruptions, failed tools, handoffs and closing. Keep each spoken turn short. Ask one question and wait. Read dates naturally and confirm ambiguous names. Do not speak markup, IDs or tool mechanics. On interruption, answer the new request before resuming. Never report success before the action completes.
 
+Give each tool a clear trigger and a nearby example where the agent should answer without using it. For example, “Can you help with bookings?” asks about the service. “Check Tuesday morning” requests a lookup. If the request is unclear, ask one short question. When a lookup takes time, explain the wait in everyday language and answer once the result arrives.
+
+Test both examples and inspect actual tool starts. For sensitive actions, verify that the flow enforces the required permission before any data leaves the call. If the same agent handles general enquiries and verification, consider separating those responsibilities and limiting tool access to the verifier. A handoff alone cannot prove consent.
+
 Example for a scheduling assistant with an enabled availability lookup and a staff transfer:
 
 > Help callers find an appointment time. Ask for the day, then wait. Check availability before offering at most two choices. Say times in the caller's timezone after confirming it. If no slots are available, ask for another day. If the check fails, offer a coordinator. Never claim a booking. On a request for a person, transfer with a brief reason and no personal details. If they decline further help, say goodbye and end the call.

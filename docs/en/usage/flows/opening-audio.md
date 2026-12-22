@@ -55,5 +55,5 @@ call or a [transfer](transfers.md) is being prepared:
 Each slot offers the built-in sound, **Silence** or **Audio URL**. Use the play
 button to preview a sound; previewing does not modify the call's runtime state.
 In flow JSON, `wait_sounds` maps `call_setup`, `transfer_to_agent`,
-`transfer_to_human` and `transfer_joining` to an HTTPS URL, or to `null` for
-silence. Omit a slot to use its built-in sound.
+`transfer_to_human` and `transfer_joining` to an HTTP or HTTPS audio URL. Prefer HTTPS.
+Use `null` for silence. Omit a slot to use its built-in sound.
