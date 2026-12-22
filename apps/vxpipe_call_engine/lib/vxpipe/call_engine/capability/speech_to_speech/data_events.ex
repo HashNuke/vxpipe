@@ -72,7 +72,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.DataEvents do
 
   # Providers guard accepted input until the first response. The stricter
   # transfer cutover check rejects even trailing silence on some adapters.
-  defp idle?(state) do
+  def idle?(state) do
     not state.held? and not state.opening_playing? and state.readiness == :ready and
       is_nil(state.active_output) and state.pending_turns == [] and
       map_size(state.tool_calls) == 0 and is_nil(state.data_wait_id) and caller_idle?(state)

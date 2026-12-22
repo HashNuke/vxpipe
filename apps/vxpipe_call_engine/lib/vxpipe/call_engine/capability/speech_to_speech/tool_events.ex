@@ -7,6 +7,13 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ToolEvents do
 
   @maximum_pending 16
 
+  @doc false
+  def restrict_reply?(previous, accepted), do: previous or accepted
+
+  @doc false
+  def reply_notice(true, nil), do: :transfer_denied
+  def reply_notice(_, retry), do: retry
+
   def forward(state, %Event{kind: :tool_call, call_ref: call} = event) do
     cond do
       Map.has_key?(state.tool_calls, call) ->
@@ -36,7 +43,13 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.ToolEvents do
 
         # Preserve the originating notice until the room checks admission.
         # It is separate from route evidence for returning the tool result.
-        scope = Map.put(pending.evidence, :retry_notice, state.data_retry_id)
+        scope =
+          Map.put(
+            pending.evidence,
+            :reply_notice,
+            reply_notice(state.reply_only?, state.data_retry_id)
+          )
+
         send_event(state, scope, event)
 
         {:ok,
