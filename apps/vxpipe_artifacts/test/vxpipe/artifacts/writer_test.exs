@@ -184,6 +184,43 @@ defmodule Vxpipe.Artifacts.WriterTest do
     assert_receive {:vxpipe_artifact_metadata_published, _publisher, ^result, 2}
   end
 
+  test "only an unused participant with confirmed multipart cleanup is marked idle" do
+    for {abort, expected} <- [{:ok, :unused_track}, {{:error, :offline}, :completion_failed}] do
+      source = start_supervised!({Task, fn -> receive do: (:stop -> :ok) end}, id: make_ref())
+
+      spec =
+        Map.merge(specification("idle"), %{
+          kind: :participant_track,
+          participant_id: "caller",
+          connection_id: "phone",
+          track_id: "audio",
+          reconnection: 0
+        })
+
+      assert {:ok, writer} =
+               Writers.start_writer(
+                 source: source,
+                 spec: spec,
+                 object_store: Vxpipe.Artifacts.S3ObjectStore,
+                 object_store_options: [
+                   bucket: "recordings-test",
+                   client: Vxpipe.Artifacts.TestS3Client,
+                   client_options: [observer: self(), abort: abort]
+                 ],
+                 maximum_pending_chunks: 1,
+                 drain_timeout_ms: 1000,
+                 observer: self()
+               )
+
+      assert_receive {:test_s3_initiated, _, _}
+      send(source, :stop)
+      assert_receive {:test_s3_aborted, _, _, _}
+      assert_receive {:vxpipe_artifact_writer_finished, ^writer, result}
+      assert result.artifact == nil
+      assert result.manifest.terminal_reason == expected
+    end
+  end
+
   test "publishes an incomplete manifest when object completion fails" do
     source = start_supervised!({Task, fn -> receive do: (:stop -> :ok) end})
 

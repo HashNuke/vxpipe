@@ -30,6 +30,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaBinding do
   ]
   defstruct @enforce_keys ++
               [
+                entry_attempt: nil,
                 direct_profile: nil,
                 remote_attempt_id: nil,
                 connection_type: nil,
@@ -41,6 +42,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaBinding do
 
   @type t :: %__MODULE__{
           provider: atom(),
+          entry_attempt: reference() | nil,
           direct_profile: module() | nil,
           remote_attempt_id: String.t() | nil,
           connection_type: String.t() | nil,

@@ -1,3 +1,4 @@
+import { validateSource } from "./validation";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { CapabilityFields } from "./capability-fields";
@@ -185,4 +186,44 @@ test("only the call type switch fills an available recommendation", () => {
   const defaults = setDefaultAgentModelMode(speech, "speech_to_speech", modelCatalogFixture);
   expect(defaults.source.defaults?.capabilities?.speech_to_speech?.provider).toBeTruthy();
   expect(defaults.source.participants.p2).toEqual(speech.source.participants.p2);
+});
+
+test("the phone draft requires a destination and no model or speech service", async () => {
+  const id = "e9cbb112-6351-4212-987a-9710d872a801";
+  const service = "asterisk_" + id;
+  const providers = vi.fn(async () => []);
+  const client = { providers } as unknown as ModelCatalogClient;
+  const { source } = await loadIncomingDraft(client, new AbortController().signal, {
+    asteriskAccounts: [{ id, service, extension: "2125", name: "Library" }], telephonyServices: [],
+  });
+  expect(providers).toHaveBeenCalledTimes(1);
+  expect(source.incoming_call).toEqual({ caller: "p1", handled_by: "p2", phone_handler: {} });
+  expect(source.participants.p1).toMatchObject({ connection: { service: "web" } });
+  const staff = source.participants.p2;
+  if (staff?.type !== "human") throw new Error("Missing staff phone");
+  expect(staff.connection).toMatchObject({ mode: "dial", service, sip_credential_id: id, number: "" });
+  expect(validateSource(source).map(issue => issue.path)).toContainEqual(["participants", "p2", "connection", "number"]);
+  staff.connection.number = "1002";
+  expect(validateSource(source)).toEqual([]);
+});
+
+test("a carrier-only draft never invents a destination or caller ID", async () => {
+  const client = testClient([], async () => []);
+  const { source } = await loadIncomingDraft(client, new AbortController().signal, {
+    telephonyServices: [{ key: "office", name: "Office", provider: "twilio" }],
+  });
+  expect(source.participants.p2).toMatchObject({ type: "human", connection: { mode: "dial", service: "office", number: "" } });
+  expect(source.participants.p2).not.toHaveProperty("connection.caller_id");
+  expect(source.defaults?.capabilities).toEqual({});
+});
+
+test("phones do not replace an available language model or mask a catalog failure", async () => {
+  const phones = { telephonyServices: [{ key: "office", name: "Office", provider: "twilio" as const }] };
+  const signal = new AbortController().signal;
+  const available = testClient(["google"], async () => [{ id: "usable", name: "Usable", default: false, voices: null }]);
+  expect((await loadIncomingDraft(available, signal, phones)).source.participants.p2?.type).toBe("agent");
+  const empty = testClient(["google"], async () => []);
+  expect((await loadIncomingDraft(empty, signal, phones)).source.incoming_call?.phone_handler).toEqual({});
+  const failed = testClient(["google"], async () => { throw new Error("offline"); });
+  await expect(loadIncomingDraft(failed, signal, phones)).rejects.toThrow("offline");
 });

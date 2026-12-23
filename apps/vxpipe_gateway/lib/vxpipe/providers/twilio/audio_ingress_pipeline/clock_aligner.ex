@@ -26,11 +26,19 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipeline.ClockAligner do
     flow_control: :auto
   )
 
-  def_options(clock_origin_ms: [spec: integer()])
+  def_options(
+    clock_origin_ms: [spec: integer()],
+    align_forward: [spec: boolean(), default: false]
+  )
 
   @impl true
   def handle_init(_context, options) do
-    {[], %{clock_origin_ms: options.clock_origin_ms, offset: nil}}
+    {[],
+     %{
+       clock_origin_ms: options.clock_origin_ms,
+       align_forward: options.align_forward,
+       offset: nil
+     }}
   end
 
   @impl true
@@ -42,7 +50,8 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipeline.ClockAligner do
   def handle_buffer(:input, %Buffer{} = buffer, _context, %{offset: nil} = state) do
     received_at = Map.fetch!(buffer.metadata, :received_at)
     room_time = received_at |> Kernel.-(state.clock_origin_ms) |> max(0) |> milliseconds()
-    offset = align_to_frame(room_time) - buffer.pts
+    # Rounding down across the opening boundary would suppress the first frame.
+    offset = align_to_frame(room_time, state.align_forward) - buffer.pts
 
     {[buffer: {:output, shift(buffer, offset)}], %{state | offset: offset}}
   end
@@ -52,6 +61,7 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipeline.ClockAligner do
   end
 
   defp milliseconds(value), do: Time.milliseconds(value)
-  defp align_to_frame(timestamp), do: div(timestamp, @frame_duration) * @frame_duration
+  defp align_to_frame(timestamp, true), do: align_to_frame(timestamp + @frame_duration - 1, false)
+  defp align_to_frame(timestamp, false), do: div(timestamp, @frame_duration) * @frame_duration
   defp shift(%Buffer{} = buffer, offset), do: %{buffer | pts: max(buffer.pts + offset, 0)}
 end

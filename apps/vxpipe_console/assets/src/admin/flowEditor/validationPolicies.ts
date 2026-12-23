@@ -1,6 +1,6 @@
 import { catalogCapabilities } from "../modelCatalog";
 import { Fields, record, type ObjectValue } from "./validationFields";
-import { isTransferDestination } from "./transfer-destination";
+import { needsBriefing } from "./briefing-required";
 import type { FlowSource } from "./types";
 
 export function validatePolicies(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
@@ -154,7 +154,7 @@ function missingBriefingVoice(fields: Fields, source: ObjectValue, participants:
   const flow = source as unknown as FlowSource;
   for (const [key, value] of Object.entries(participants)) {
     if (!record(value) || value.type !== "human" || !record(value.connection)) continue;
-    if (!isTransferDestination(flow, key)) continue;
+    if (!needsBriefing(flow, key)) continue;
     if (effectiveSelection(value, source, "text_to_speech") !== undefined) continue;
     fields.issues.push({
       code: "missing_model_selection",

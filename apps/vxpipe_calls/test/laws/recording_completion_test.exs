@@ -5,6 +5,13 @@ defmodule Vxpipe.Calls.RecordingCompletionLawsTest do
 
   alias Vxpipe.Calls.CallRecordingStatus
 
+  laws "an unused participant cannot mask accepted or rejected audio" do
+    law(unused(), expects: CallRecordingStatus.unused_track?(:participant_track, 0, 0, 0))
+    law(rejected(), expects: not CallRecordingStatus.unused_track?(:participant_track, 0, 1, 0))
+    law(written(), expects: not CallRecordingStatus.unused_track?(:participant_track, 1, 0, 320))
+    law(room(), expects: not CallRecordingStatus.unused_track?(:room_track, 0, 0, 0))
+  end
+
   # Admission and storage availability have already been checked. The last
   # flag is the private closure evidence of capture failing at open or at shutdown.
   laws "recording completeness accounts for failures without an artifact" do

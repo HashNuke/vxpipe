@@ -122,9 +122,16 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipelineTest do
                    @pipeline_timeout
   end
 
+  test "a newly admitted input cannot be aligned to a frame before its opening" do
+    id = start_pipeline(%{sample_rate: 16_000, frame_samples: 320, channels: 1}, false, true)
+    assert :ok = AudioIngressPipeline.push(id, frame(1, 0, 1043, :binary.copy(<<0xFF>>, 160)))
+    assert_receive {:vxpipe_audio_pipeline, ^id, %PCMFrame{timestamp: 960}}, @pipeline_timeout
+  end
+
   defp start_pipeline(
          format \\ %{sample_rate: 48_000, channels: 1, frame_samples: 960},
-         wideband \\ false
+         wideband \\ false,
+         align_forward \\ false
        ) do
     pipeline_id = unique_id("twilio-audio-ingress")
 
@@ -132,6 +139,7 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipelineTest do
       start_supervised!(
         {AudioIngressPipeline,
          wideband: wideband,
+         automatic_pickup: align_forward,
          room_format: format,
          pipeline_id: pipeline_id,
          owner: self(),
