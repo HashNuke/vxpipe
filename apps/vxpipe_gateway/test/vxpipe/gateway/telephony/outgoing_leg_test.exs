@@ -967,6 +967,26 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     assert binding.provider_call_session_id == "outbound-call-session"
   end
 
+  test "only a confirmed carrier end releases an Entry attempt", context do
+    token = make_ref()
+    request = %{request() | entry_attempt: token, room_owner: self()}
+
+    assert {:ok, leg} =
+             LegSupervisor.start_outgoing(
+               LegSupervisor,
+               context.leg_id,
+               request,
+               service(self(), []),
+               context.media_admission
+             )
+
+    assert :ok = OutgoingLeg.await(leg, 1000)
+    assert :ok = OutgoingLeg.disconnect(leg, 1000)
+    refute_received {:vxpipe_staff_released, _, _, _}
+    assert :ok = OutgoingLeg.dispatch(leg, lifecycle_event(:ended, end_reason: :busy), 1000)
+    assert_receive {:vxpipe_staff_released, ^token, ^leg, :busy}
+  end
+
   test "a verified answer keeps its receipt time if processing crosses expiry" do
     timer = Process.send_after(self(), :staff_ring_elapsed, 5000)
     state = %{staff_ring: {5000, timer}, monotonic_clock: fn -> 5001 end}

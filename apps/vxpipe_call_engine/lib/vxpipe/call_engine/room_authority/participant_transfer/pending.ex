@@ -8,6 +8,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Pending do
   defstruct @enforce_keys ++
               [
                 accepted?: false,
+                early_release: %{},
                 briefing: :not_required,
                 briefing_request: nil,
                 briefing_started_at: nil,
@@ -26,6 +27,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Pending do
           task: Task.t(),
           timer: reference(),
           accepted?: boolean(),
+          early_release: %{optional(pid()) => atom()},
           briefing: :not_required | :waiting | :playing | :completed,
           briefing_request: nil | Vxpipe.CallEngine.TextToSpeechRequest.t(),
           briefing_started_at: nil | integer(),
