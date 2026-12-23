@@ -65,6 +65,33 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngressPolicyTest do
     assert {:error, :stale_preparation} = RoomAudioIngress.discard_policy(ingress, prepared.token)
   end
 
+  test "only first automatic admission accepts a pickup in the policy installation millisecond" do
+    context =
+      start_context(
+        attachment: %{admission: :transfer_preparation},
+        pipeline_options: [automatic_pickup: true]
+      )
+
+    assert {:ok, prepared} = prepare(context)
+    assert_receive {:prepared_pipeline_started, replacement, _}
+    assert :ok = Pipeline.ready(replacement)
+    assert {:ok, _, :ready} = RoomAudioIngress.readiness_binding(hd(prepared.resources))
+    Agent.update(context.clock, fn _ -> 1020 end)
+    assert {:ok, _} = Authority.admit(context.authority, context.destination)
+
+    assert :ok =
+             GenServer.call(
+               context.ingress,
+               {:adopt_attachment, %{admission: :main, observer: self()}}
+             )
+
+    assert {:error, :stale_policy_interval} =
+             RoomAudioIngress.push(context.ingress, %{audio_frame(context, 1) | received_at: 1019})
+
+    assert :ok = RoomAudioIngress.push(context.ingress, audio_frame(context, 2))
+    assert_receive {:prepared_pipeline_push, ^replacement, %AudioFrame{sequence_number: 2}}
+  end
+
   test "discarding a preparation leaves the installed decoder and policy available" do
     context = start_context()
     assert {:ok, live, :ready} = RoomAudioIngress.readiness(context.ingress)
@@ -403,7 +430,7 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngressPolicyTest do
       start_supervised!(
         {RoomAudioIngress,
          connection_id: connection,
-         attachment: %{observer: self()},
+         attachment: Keyword.get(options, :attachment, %{observer: self()}),
          configuration: Keyword.get(options, :configuration, %{clock_origin_ms: 0}),
          tenant_id: plan.tenant_id,
          room_id: plan.room_id,

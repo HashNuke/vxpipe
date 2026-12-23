@@ -4,6 +4,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
 
   alias Vxpipe.Gateway.Telephony.SIP.{
     Configuration,
+    Jitter,
     MediaNetwork,
     Owner,
     Registration,
@@ -13,6 +14,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
   }
 
   @moduletag :laws
+
+  laws "SIP pickup cannot release packets older than the reorder window" do
+    law(last_frame(), expects: Jitter.fresh?(100_000))
+    law(stale_frame(), expects: not Jitter.fresh?(100_001))
+    law(future_frame(), expects: not Jitter.fresh?(-1))
+  end
 
   # connect/2 has already validated the answer and admitted the media stream.
   laws "only a fresh outgoing SIP stream needs return audio" do

@@ -216,7 +216,7 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngress.PolicyPreparation do
            pipeline_monitor: pipeline.pipeline_monitor,
            pipeline_ready?: pipeline.pipeline_ready?,
            readiness_resource: pipeline.readiness_resource,
-           reject_received_through_ms: state.clock.(),
+           reject_received_through_ms: input_cutoff(state),
            pending_policy: nil,
            adopted_policy_token: pending.token
        }}
@@ -224,6 +224,18 @@ defmodule Vxpipe.Gateway.Media.RoomAudioIngress.PolicyPreparation do
       {:error, reason} -> {:error, reason, state}
     end
   end
+
+  # The new SIP source is still closed. Its one-shot call-ready message
+  # causally follows this installation even when both share a clock tick.
+  # Every subsequent policy replacement uses the ordinary strict cutoff.
+  defp input_cutoff(
+         %{attachment: %{admission: :transfer_preparation}, adopted_policy_token: nil} = state
+       ) do
+    now = state.clock.()
+    if Keyword.get(state.pipeline_options, :automatic_pickup), do: now - 1, else: now
+  end
+
+  defp input_cutoff(state), do: state.clock.()
 
   defp prepare_pipeline(state, snapshot, :replace) do
     state
