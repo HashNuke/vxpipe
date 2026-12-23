@@ -1,6 +1,7 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.TransferSound
   alias Vxpipe.CallEngine.Media.{OutputSink, PreparedConnection}
   alias Vxpipe.CallEngine.MediaPolicy.Authority
   alias Vxpipe.CallEngine.Readiness.{Collector, Inventory, Preparation, Probe, RoomInventory}
@@ -587,8 +588,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
     :ok
   end
 
-  def play_for?(automatic, caller, mode), do: not automatic or (caller and mode == :wait)
-
   defp play(connections, binding, scope, request, mode, owner \\ self()) do
     assets = binding.plan.wait_sound_assets
     episode = System.unique_integer([:positive, :monotonic])
@@ -597,27 +596,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
     |> output_connections()
     |> Enum.group_by(fn {_id, connection} -> connection.identity.participant_id end)
     |> Enum.reduce_while({:ok, %{}}, fn {participant, outputs}, {:ok, players} ->
-      destination = Map.fetch!(binding.plan.participants, request.destination_flow_key)
-
-      slot =
-        cond do
-          destination.kind == :agent -> :transfer_to_agent
-          participant == request.destination_participant_id -> :transfer_joining
-          true -> :transfer_to_human
-        end
-
-      automatic =
-        match?(
-          %Vxpipe.CallEngine.EntryHandoff{attempt: token} when is_reference(token),
-          request.trigger
-        )
-
-      asset_id =
-        cond do
-          not play_for?(automatic, participant == request.caller_participant_id, mode) -> nil
-          mode == :cue -> assets.connection_cue
-          true -> Map.fetch!(assets.slots, slot)
-        end
+      asset_id = TransferSound.asset_id(binding.plan, request, participant, mode)
 
       if asset_id do
         identity =
