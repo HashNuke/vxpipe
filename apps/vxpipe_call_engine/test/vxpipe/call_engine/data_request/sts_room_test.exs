@@ -58,6 +58,7 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
 
   alias Vxpipe.CallEngine.RoomAuthority.DataWait
   alias Vxpipe.CallEngine.Speech.{Event, Session}
+  alias Vxpipe.CallEngine.Speech.Duplex.OutputSegmenter
 
   # Use a real native room with a controlled session. Only the test provider
   # emits the ordered speech events. Duplex requires an explicit response
@@ -110,8 +111,11 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
       emit(provider, turn, :turn_ended, text: "")
       assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ParticipantTurnCompleted{}}, 1_000
       assert :ok = SpeechToSpeech.push_text(cap, "HI")
-      next_burst(ctx.sink, provider, 2000)
-      assert :ok = DuplexSTSSession.advance(provider, 500)
+      duration = next_burst(ctx.sink, provider)
+
+      # A busy preamble still has speech in the provider, before a second turn starts.
+      if ctx.outcome != :busy, do: assert(:done = advance_silence(provider))
+      assert :sys.get_state(cap).pending_turns == []
 
       if ctx.outcome == :busy,
         do: assert(:busy == DuplexSTSSession.data_output_boundary(provider)),
@@ -143,10 +147,11 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
           )
 
         :busy ->
-          play_burst(ctx.sink)
+          play_burst(ctx.sink, duration)
 
         :played ->
-          finish(ctx.sink, "RECEIVED HI")
+          play_burst(ctx.sink, duration)
+          assert_received {:vxpipe_event, %TextOutput{text: "RECEIVED HI", will_be_spoken: true}}
       end
 
       if ctx.outcome == :played do
@@ -725,9 +730,9 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
       assert_receive {:sent, ^worker, _}
       send(worker, {:ack, 202})
       assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallCompleted{}}, 1_000
-      next_burst(ctx.sink, provider, 2000)
+      duration = next_burst(ctx.sink, provider)
       if unquote(early?), do: assert({:ok, _} = Voice.respond(Map.put(ctx, :id, attempt.id)))
-      play_burst(ctx.sink)
+      play_burst(ctx.sink, duration)
 
       if unquote(early?) do
         # A slow provider still owns the remainder of the same utterance.
@@ -744,7 +749,7 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
       assert :sys.get_state(ctx.authority).data_wait.cue != nil
       assert {:error, :held} = SpeechToSpeech.push_text(cap, "HELLO")
       refute_received {:test_audio_output, _, %{audio_scope: :private}}
-      drain_bursts(ctx, provider, 2000)
+      drain_bursts(ctx, provider)
 
       if unquote(early?) do
         await_release(ctx.authority, System.monotonic_time(:millisecond) + 1_000)
@@ -762,42 +767,59 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     end
   end
 
-  defp play_burst(sink) do
-    duration = duration_ms(sink, 0)
+  defp play_burst(sink, duration) do
     assert duration > 0
     :ok = TestAudioOutputSink.playback_progress(sink, duration, duration)
     :ok = TestAudioOutputSink.playback_completed(sink)
     assert_receive {:vxpipe_event, %AgentTurnCompleted{}}, 1_000
   end
 
-  defp next_burst(_, _, 0), do: flunk("no speech burst")
+  # Stop the manual clock at the first closing edge. Advancing while waiting
+  # for the sink to drain can start another response before playback finishes.
+  defp next_burst(sink, provider) do
+    assert :burst = advance_silence(provider)
+    receive_burst(sink, provider, 0)
+  end
 
-  defp next_burst(sink, provider, remaining) do
-    receive do
-      {:test_audio_output_finish, ^sink, _} -> :ok
-    after
-      2 ->
-        assert :ok = DuplexSTSSession.advance(provider, 20)
-        next_burst(sink, provider, remaining - 1)
+  defp advance_silence(provider) do
+    state = :sys.get_state(provider)
+
+    cond do
+      OutputSegmenter.burst?(state.segmenter) ->
+        :burst
+
+      is_nil(state.timeline.output) ->
+        :done
+
+      true ->
+        assert :ok = DuplexSTSSession.advance(provider, state.segmenter.config.frame_ms)
+        advance_silence(provider)
     end
   end
 
-  defp drain_bursts(_, _, 0), do: flunk("provider did not finish")
+  defp receive_burst(sink, provider, bytes) do
+    assert_receive {:test_audio_output, ^sink, frame} when frame.audio_scope != :private, 1_000
+    bytes = bytes + byte_size(frame.payload)
+    segmenter = :sys.get_state(provider).segmenter
 
-  defp drain_bursts(ctx, provider, remaining) do
-    receive do
-      {:test_audio_output_finish, _, _} ->
-        play_burst(ctx.sink)
-        drain_bursts(ctx, provider, remaining - 1)
-    after
-      2 ->
-        if DuplexSTSSession.input_quiescent?(provider) and
-             :sys.get_state(ctx.authority).sts_turns == %{} do
-          :ok
-        else
-          assert :ok = DuplexSTSSession.advance(provider, 20)
-          drain_bursts(ctx, provider, remaining - 1)
-        end
+    if OutputSegmenter.burst?(segmenter) do
+      assert :ok = DuplexSTSSession.advance(provider, segmenter.config.frame_ms)
+      receive_burst(sink, provider, bytes)
+    else
+      assert_receive {:test_audio_output_finish, ^sink, _}, 1_000
+      div(bytes * 1_000, frame.sample_rate * frame.channels * 2)
+    end
+  end
+
+  defp drain_bursts(ctx, provider) do
+    case advance_silence(provider) do
+      :done ->
+        assert DuplexSTSSession.input_quiescent?(provider)
+        assert :sys.get_state(ctx.authority).sts_turns == %{}
+
+      :burst ->
+        play_burst(ctx.sink, receive_burst(ctx.sink, provider, 0))
+        drain_bursts(ctx, provider)
     end
   end
 
