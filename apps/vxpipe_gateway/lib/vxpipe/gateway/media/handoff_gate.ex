@@ -1,9 +1,14 @@
 defmodule Vxpipe.Gateway.Media.HandoffGate do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.EntryHandoff
   alias Vxpipe.CallEngine.Media.{Ingress, OutputSink}
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Phase
   alias Vxpipe.Gateway.Media.{RoomAudioEgress, STSInput}
+
+  @doc false
+  def successor?(primary, backup, prior, next),
+    do: not is_nil(primary) and primary == backup and next > prior
 
   def pending(state, authority, attempt_id, output) do
     if Map.get(state, :handoff_gate) do
@@ -82,7 +87,13 @@ defmodule Vxpipe.Gateway.Media.HandoffGate do
   defp apply_control(:hold, scope, phase, state) do
     case Map.get(state, :handoff_gate) do
       nil ->
-        gate = %{scope: scope, monitor: Process.monitor(phase.authority), held?: true}
+        gate = %{
+          scope: scope,
+          monitor: Process.monitor(phase.authority),
+          held?: true,
+          primary: entry_key(phase, :primary)
+        }
+
         {:ok, Map.put(state, :handoff_gate, gate)}
 
       %{scope: ^scope, held?: true} ->
@@ -92,6 +103,15 @@ defmodule Vxpipe.Gateway.Media.HandoffGate do
       when attempt == scope.attempt_id ->
         Process.demonitor(monitor, [:flush])
         apply_control(:hold, scope, phase, Map.put(state, :handoff_gate, nil))
+
+      %{held?: true, primary: primary, scope: %{generation: prior}} = gate ->
+        # The room has already confirmed release. Keep the caller closed and
+        # monitored while the new generation clears the primary wait audio.
+        if successor?(primary, entry_key(phase, :backup), prior, scope.generation) do
+          {:ok, %{state | handoff_gate: %{gate | scope: scope, primary: nil}}}
+        else
+          {:error, :stale_handoff}
+        end
 
       _other ->
         {:error, :stale_handoff}
@@ -140,6 +160,31 @@ defmodule Vxpipe.Gateway.Media.HandoffGate do
   end
 
   defp apply_control(_action, _scope, _phase, _state), do: {:error, :stale_handoff}
+
+  defp entry_key(
+         %{
+           authority: authority,
+           audience_request: %{
+             correlation_id: correlation,
+             trigger: %EntryHandoff{attempt: token, activation_id: activation, reason: reason}
+           }
+         },
+         role
+       )
+       when is_reference(token) and is_binary(activation) and is_binary(correlation) do
+    case {role, reason} do
+      {:primary, value} when value in [:opening_completed, :key_wait_elapsed] ->
+        {authority, activation, correlation}
+
+      {:backup, :primary_failed} ->
+        {authority, activation, correlation}
+
+      _ ->
+        nil
+    end
+  end
+
+  defp entry_key(_, _), do: nil
 
   defp open_speech_ingress(nil), do: :ok
   defp open_speech_ingress(ingress), do: Ingress.open(ingress)
