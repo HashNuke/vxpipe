@@ -56,6 +56,86 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
     :ok
   end
 
+  test "automatic Entry bridges the staff phone when media is ready without a voice or press 1" do
+    source = %{
+      schema_version: Flow.schema_version(),
+      wait_sounds: nil,
+      incoming_call: %{caller: "caller", handled_by: "desk", phone_handler: %{}},
+      defaults: %{model_type: "llm", capabilities: %{}},
+      participants: %{
+        "caller" => %{
+          type: "human",
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
+        },
+        "desk" => %{
+          type: "human",
+          connection: %{
+            service: "primary-phone",
+            mode: "dial",
+            number: "+15550001001",
+            caller_id: %{type: "number", number: "+15550001201"}
+          }
+        }
+      }
+    }
+
+    assert {:ok, flow} = Flow.new(source, resource_id: "direct", revision: 1)
+
+    assert {:ok, invocation} =
+             CallInvocation.new(%{flow: %{id: "direct", revision: 1}, transport: %{type: "web"}},
+               tenant_id: "tenant",
+               actor_id: "actor",
+               call_id: unique_id("call"),
+               room_id: unique_id("room")
+             )
+
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+
+    assert {:ok, room} =
+             CallEngine.TestCallStartup.start_call(plan,
+               outbound_leg_connector: {TestOutboundLegConnector, self()}
+             )
+
+    caller_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :caller)
+    staff_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :staff)
+    staff = plan.participants["desk"]
+
+    assert {:ok, %ConnectionAttachment{admission: :main}} =
+             attach(plan, room, plan.participants["caller"], "caller-connection", caller_sink)
+
+    assert_receive {:test_outbound_leg_connect, _, %OutboundLegRequest{to: "+15550001001"} = dial,
+                    _},
+                   2000
+
+    assert dial.ring_timeout_ms == 30_000
+    authority = room_authority(plan)
+    await_transfer_preparation(authority, System.monotonic_time(:millisecond) + 2000)
+
+    assert :sys.get_state(authority).startup.deadline_ms >
+             System.monotonic_time(:millisecond) + 30_000
+
+    assert {:ok,
+            %ConnectionAttachment{admission: :transfer_preparation, transfer_attempt_id: attempt}} =
+             attach(plan, room, staff, "phone-leg", staff_sink)
+
+    before_media = :sys.get_state(authority)
+    refute before_media.startup_ready?
+    assert before_media.pending_participant_transfer.attempt_id == attempt
+
+    assert :ok =
+             TestTransferConnection.control(
+               transfer_control(plan, room, staff, attempt, :media_ready)
+             )
+
+    CallEngine.TestCallStartup.await_ready(plan.room_id)
+    state = :sys.get_state(authority)
+    assert is_nil(state.pending_participant_transfer)
+    assert is_nil(state.entry_run)
+    assert MapSet.member?(state.participant_ids, staff.participant_id)
+    refute_received {:test_tts_transport_started, _, _}
+    refute_received {:test_outbound_leg_connect, _, _, _}
+  end
+
   test "the outbound request preserves the host's exact prepared service reference" do
     plan = compile_plan()
     support = Map.fetch!(plan.participants, "human-support")

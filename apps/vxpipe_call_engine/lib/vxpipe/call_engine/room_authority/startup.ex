@@ -141,6 +141,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
   end
 
   defp start_human_receiver(%{receiver: %{kind: :agent}}, state), do: {:ok, state}
+  defp start_human_receiver(%{receiver: %{connection: %{mode: :dial}}}, state), do: {:ok, state}
 
   defp start_human_receiver(entries, state) do
     with {:ok, _receiver, state} <- ParticipantLifecycle.start(entries.receiver_command, state),
