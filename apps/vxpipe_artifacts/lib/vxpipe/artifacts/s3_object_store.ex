@@ -103,7 +103,7 @@ defmodule Vxpipe.Artifacts.S3ObjectStore do
   end
 
   defp abort(session, reason) do
-    _outcome =
+    outcome =
       session.client.abort(
         session.bucket,
         session.spec.object_key,
@@ -111,7 +111,7 @@ defmodule Vxpipe.Artifacts.S3ObjectStore do
         session.client_options
       )
 
-    {:error, reason}
+    if outcome == :ok, do: {:error, reason}, else: {:error, :abort_failed}
   end
 
   defp client(options) do

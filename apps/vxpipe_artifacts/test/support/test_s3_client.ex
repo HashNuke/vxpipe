@@ -33,6 +33,6 @@ defmodule Vxpipe.Artifacts.TestS3Client do
   def abort(bucket, object_key, upload_id, options) do
     observer = Keyword.fetch!(options, :observer)
     send(observer, {:test_s3_aborted, bucket, object_key, upload_id})
-    :ok
+    Keyword.get(options, :abort, :ok)
   end
 end

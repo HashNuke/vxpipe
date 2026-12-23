@@ -9,6 +9,7 @@
   Outgoing SIP calls send a silent frame on answer to open the return audio path.
   When a staff phone answers automatically, Vxpipe holds the start of the greeting until the call is ready.
   Start a phone-only flow without setting up a language model when a phone service is connected.
+  A caller held until hangup no longer makes a playable recording appear incomplete.
   Call Details shows when the phone was busy, went unanswered, declined the call or failed to connect.
 - Let Vxpipe [retry a timed-out data request](docs/en/usage/flows/in-call-data-requests.md#choose-who-retries)
   after the agent explains the retry and the caller has a second to interrupt.
