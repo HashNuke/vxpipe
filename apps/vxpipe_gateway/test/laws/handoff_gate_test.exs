@@ -13,4 +13,12 @@ defmodule Vxpipe.Gateway.Media.HandoffGateLawsTest do
     law(replayed(), expects: not HandoffGate.successor?(1, 1, 2, 2))
     law(stale(), expects: not HandoffGate.successor?(1, 1, 2, 1))
   end
+
+  laws "only transient output states may retry before the handoff deadline" do
+    law(busy(), expects: HandoffGate.retry?(:clearing, 9, 10))
+    law(ready_later(), expects: HandoffGate.retry?(:output_not_ready, 9, 10))
+    law(expired(), expects: not HandoffGate.retry?(:clearing, 10, 10))
+    law(unrelated(), expects: not HandoffGate.retry?(:stale_handoff, 9, 10))
+    law(failed_route(), expects: not HandoffGate.retry?(:output_unavailable, 9, 10))
+  end
 end

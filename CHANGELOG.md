@@ -5,7 +5,7 @@
 ### Added
 
 - Define an incoming staff phone with its own ring time and one optional backup in a flow.
-  The caller stays on hold while the backup connects after an unanswered call.
+  The caller stays on hold while the primary ring stops and the backup connects.
   Outgoing SIP calls send a silent frame on answer so phones that wait for return audio can send the greeting promptly.
   Call Details shows when the phone was busy, went unanswered, declined the call or failed to connect.
 - Let Vxpipe [retry a timed-out data request](docs/en/usage/flows/in-call-data-requests.md#choose-who-retries)

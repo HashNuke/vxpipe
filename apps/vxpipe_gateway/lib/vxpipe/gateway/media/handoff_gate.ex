@@ -29,33 +29,46 @@ defmodule Vxpipe.Gateway.Media.HandoffGate do
     end
   end
 
-  def hold(binding, scope) do
-    gate_output(binding, scope, :hold)
-  end
+  @doc false
+  def retry?(reason, now, deadline),
+    do: reason in [:output_not_ready, :clearing] and now < deadline
 
-  def recover(binding, scope) do
-    case gate_output(binding, scope, :recover) do
-      {:error, reason} when reason in [:output_not_ready, :clearing] ->
-        if System.monotonic_time(:millisecond) < scope.deadline_ms do
+  def hold(binding, scope), do: await_gate(binding, scope, :hold)
+  def recover(binding, scope), do: await_gate(binding, scope, :recover)
+
+  # A previous wait player can still be clearing its output when its successor
+  # arrives. Revalidate the phase and the connection on every attempt.
+  defp await_gate(binding, scope, action) do
+    with :ok <- check_deadline(scope),
+         :ok <- request(binding, {action, scope}),
+         :ok <- check_deadline(scope),
+         :ok <- hold_output(binding, scope) do
+      check_deadline(scope)
+    else
+      {:error, reason} = error ->
+        now = System.monotonic_time(:millisecond)
+
+        if retry?(reason, now, scope.deadline_ms) do
           receive do
           after
-            10 -> recover(binding, scope)
+            min(10, scope.deadline_ms - now) -> await_gate(binding, scope, action)
           end
         else
-          {:error, :deadline_elapsed}
+          error
         end
-
-      result ->
-        result
     end
   end
 
-  defp gate_output(binding, scope, action) do
-    with :ok <- request(binding, {action, scope}) do
-      if binding.attachment.admission == :main and is_pid(binding.room_output),
-        do: RoomAudioEgress.hold(binding.room_output, scope.generation),
-        else: OutputSink.hold(binding.output, scope.generation)
-    end
+  defp check_deadline(scope) do
+    if System.monotonic_time(:millisecond) < scope.deadline_ms,
+      do: :ok,
+      else: {:error, :deadline_elapsed}
+  end
+
+  defp hold_output(binding, scope) do
+    if binding.attachment.admission == :main and is_pid(binding.room_output),
+      do: RoomAudioEgress.hold(binding.room_output, scope.generation),
+      else: OutputSink.hold(binding.output, scope.generation)
   end
 
   def release(binding, scope, demand) do

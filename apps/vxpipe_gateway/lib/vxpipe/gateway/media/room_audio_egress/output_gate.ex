@@ -35,7 +35,7 @@ defmodule Vxpipe.Gateway.Media.RoomAudioEgress.OutputGate do
          {:ok, route, :ready} <- SharedOutputPipeline.readiness(binding.pipeline) do
       apply_gate(egress, binding, route, action, generation)
     else
-      {:ok, _route, _status} -> {:error, :output_not_ready}
+      {:ok, _route, status} -> readiness_error(status)
       {:error, _reason} = error -> error
     end
   rescue
@@ -43,6 +43,15 @@ defmodule Vxpipe.Gateway.Media.RoomAudioEgress.OutputGate do
   catch
     :exit, _reason -> {:error, :unavailable}
   end
+
+  @doc false
+  def readiness_error(:preparing), do: {:error, :output_not_ready}
+  def readiness_error(_), do: {:error, :output_unavailable}
+
+  @doc false
+  def route_status(route, {:ok, route, :ready}), do: :ok
+  def route_status(route, {:ok, route, status}), do: readiness_error(status)
+  def route_status(_, _), do: {:error, :stale_output_binding}
 
   defp apply_gate(egress, binding, route, :hold, generation) do
     with :ok <- binding.engine.hold_room_audio(binding.subscription, generation),
@@ -73,10 +82,8 @@ defmodule Vxpipe.Gateway.Media.RoomAudioEgress.OutputGate do
   end
 
   defp revalidate(egress, binding, route) do
-    with {:ok, ^binding} <- GenServer.call(egress, :output_gate_binding, 1_000),
-         {:ok, ^route, :ready} <- SharedOutputPipeline.readiness(binding.pipeline) do
-      :ok
-    else
+    case GenServer.call(egress, :output_gate_binding, 1_000) do
+      {:ok, ^binding} -> route_status(route, SharedOutputPipeline.readiness(binding.pipeline))
       _changed -> {:error, :stale_output_binding}
     end
   end

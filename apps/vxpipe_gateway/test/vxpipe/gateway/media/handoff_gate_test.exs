@@ -35,6 +35,74 @@ defmodule Vxpipe.Gateway.Media.HandoffGateTest do
     end
   end
 
+  test "a failed native route cannot be retried as a temporary clearance" do
+    alias Vxpipe.Gateway.Media.RoomAudioEgress.OutputGate
+
+    assert OutputGate.readiness_error(:failed) == {:error, :output_unavailable}
+    assert OutputGate.readiness_error(:preparing) == {:error, :output_not_ready}
+    refute HandoffGate.retry?(:output_unavailable, 1, 1000)
+  end
+
+  test "an expired hold never contacts the connection" do
+    scope = %{deadline_ms: System.monotonic_time(:millisecond)}
+    assert {:error, :deadline_elapsed} = HandoffGate.hold(%{instance: self()}, scope)
+  end
+
+  test "only the same route may return to preparing during hold revalidation" do
+    alias Vxpipe.Gateway.Media.RoomAudioEgress.OutputGate
+
+    assert :ok = OutputGate.route_status(:same, {:ok, :same, :ready})
+    assert {:error, :output_not_ready} = OutputGate.route_status(:same, {:ok, :same, :preparing})
+    assert {:error, :output_unavailable} = OutputGate.route_status(:same, {:ok, :same, :failed})
+
+    assert {:error, :stale_output_binding} =
+             OutputGate.route_status(:same, {:ok, :other, :preparing})
+  end
+
+  test "a late connection acknowledgement cannot start an output hold" do
+    owner = self()
+
+    connection =
+      start_supervised!(
+        {Task,
+         fn ->
+           receive do
+             {:"$gen_call", from, {:vxpipe_handoff_gate, :hold, scope}} ->
+               send(owner, :requested)
+               Process.send_after(self(), :ack, scope.deadline_ms + 1, abs: true)
+
+               receive do
+                 :ack -> GenServer.reply(from, :ok)
+               end
+           end
+         end}
+      )
+
+    output =
+      start_supervised!(
+        {Task,
+         fn ->
+           receive do
+             {:"$gen_call", from, {:vxpipe_audio_output_hold, 2}} ->
+               send(owner, :output_held)
+               GenServer.reply(from, :ok)
+           end
+         end},
+        id: :output
+      )
+
+    binding = %{
+      instance: connection,
+      attachment: %{admission: :transfer_preparation},
+      output: output
+    }
+
+    scope = %{generation: 2, deadline_ms: System.monotonic_time(:millisecond) + 100}
+    assert {:error, :deadline_elapsed} = HandoffGate.hold(binding, scope)
+    assert_received :requested
+    refute_received :output_held
+  end
+
   defp attempt(reason, generation, opts \\ []) do
     worker = self()
     deadline = System.monotonic_time(:millisecond) + 10_000
