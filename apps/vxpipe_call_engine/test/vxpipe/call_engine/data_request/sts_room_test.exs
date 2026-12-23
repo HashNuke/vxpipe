@@ -479,19 +479,27 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     {_first, _audio, cap} = automatic_notice(ctx)
     finish(ctx.sink, "TIMEOUT")
 
-    for reference <- ["example", "second"] do
-      assert :ok =
-               SpeechToSpeech.push_text(
-                 cap,
-                 "TOOL account " <> JSON.encode!(%{"reference" => reference})
-               )
-    end
+    # Each proposal blocks caller input until the room returns its rejection to the provider.
+    [first, second] =
+      for reference <- ["example", "second"] do
+        assert :ok =
+                 SpeechToSpeech.push_text(
+                   cap,
+                   "TOOL account " <> JSON.encode!(%{"reference" => reference})
+                 )
 
-    for _ <- 1..2 do
-      assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallFailed{name: "account"}},
-                     1_000
-    end
+        assert_receive {:vxpipe_event,
+                        %Vxpipe.CallEngine.Event.ToolCallFailed{
+                          name: "account",
+                          reason: :unauthorized,
+                          tool_call_id: id
+                        }},
+                       1_000
 
+        id
+      end
+
+    refute first == second
     refute_received {:acted, _, _}
     refute_receive {:registered, _, _}, 1_200
   end
