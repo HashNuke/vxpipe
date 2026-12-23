@@ -239,14 +239,28 @@ defmodule Vxpipe.Artifacts.Writer do
     finish(state, %Result{manifest: manifest, artifact: artifact})
   end
 
-  defp finish_operation(%State{operation: {:complete, manifest}} = state, {:error, _reason}) do
-    manifest = %{manifest | status: :incomplete, terminal_reason: :completion_failed}
+  defp finish_operation(%State{operation: {:complete, manifest}} = state, {:error, reason}) do
+    # A caller held for the whole call can have a reserved but unused track.
+    terminal =
+      completion_reason(
+        reason,
+        manifest.kind,
+        manifest.status,
+        manifest.accepted_chunks,
+        manifest.sample_count
+      )
+
+    manifest = %{manifest | status: :incomplete, terminal_reason: terminal}
     finish(state, %Result{manifest: manifest, artifact: nil})
   end
 
   defp finish_operation(state, _invalid) do
     %{state | operation: nil, closing?: true, terminal_reason: :invalid_object_store_response}
   end
+
+  @doc false
+  def completion_reason(:empty_recording, :participant_track, :complete, 0, 0), do: :unused_track
+  def completion_reason(_, _, _, _, _), do: :completion_failed
 
   defp finish_without_artifact(state, reason) do
     abandoned = Handoff.abandon_pending(state.handoff)
