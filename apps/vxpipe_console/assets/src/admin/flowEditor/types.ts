@@ -17,6 +17,7 @@ export type CapabilitySelection = {
 export type Capabilities = Partial<Record<CatalogCapability, CapabilitySelection>>;
 export type CallerId = { type: "incoming_number" } | { type: "number"; number: string };
 export type Connection = {
+  ring_timeout_ms?: number;
   sip_credential_id?: string;
   connection_type?: "sip";
   service: string;
@@ -164,7 +165,7 @@ export type FlowSource = {
   conversation_languages?: string[];
   schema_version: "20261128.01" | "20261125.01" | "20261004.01" | "20260915.01";
   name?: string | null;
-  incoming_call?: { caller: string; handled_by: string };
+  incoming_call?: { caller: string; handled_by: string; phone_handler?: { fallback?: string } };
   outgoing_call?: { callee: string; handled_by: string; ring_timeout_ms?: number };
   entry_caller?: string;
   entry_receiver?: string;

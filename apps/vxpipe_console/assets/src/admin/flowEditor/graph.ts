@@ -15,7 +15,9 @@ export function projectGraph({ source }: SourceDocument): ParticipantGraph {
   const handler = source.incoming_call?.handled_by ?? source.outgoing_call?.handled_by ?? source.entry_receiver ?? "";
   const ordered: string[] = [];
   const seen = new Set<string>([entry, "__entry__"]);
-  const queue = [handler];
+  const rawBackup = source.incoming_call?.phone_handler?.fallback;
+  const backup = typeof rawBackup === "string" ? rawBackup : undefined;
+  const queue = backup ? [handler, backup] : [handler];
   for (let index = 0; index < queue.length; index++) {
     const key = queue[index]!;
     if (seen.has(key) || !source.participants[key]) continue;
@@ -33,6 +35,17 @@ export function projectGraph({ source }: SourceDocument): ParticipantGraph {
     ...humans.map((key, index): ParticipantNode => ({ id: key, kind: "human", participantKey: key, locked: false, position: { x: 640, y: index * 180 } })),
   ];
   const edges: TransferEdge[] = handler && handler !== "__entry__" ? [{ id: "$entry-edge", source: "$entry", target: handler, locked: true }] : [];
+  if (source.incoming_call?.phone_handler) {
+    const targets = [handler, backup].filter((key): key is string => !!key && seen.has(key) && key !== entry && key !== "__entry__");
+    const alternate = targets[1];
+    if (alternate && alternate !== handler) edges.push({ id: "$entry-backup", source: "$entry", target: alternate, locked: true });
+    nodes[0]!.position.y = alternate ? 90 : 0;
+    for (const node of nodes.slice(1)) {
+      const index = targets.indexOf(node.id);
+      if (index >= 0) node.position = { x: 350, y: index * 180 };
+      else node.position.x += 350;
+    }
+  }
   for (const key of agents) {
     const participant = source.participants[key];
     if (participant?.type !== "agent" || !Array.isArray(participant.transfers)) continue;

@@ -117,3 +117,34 @@ test("the built-in transfer tool counts once only when destinations exist", () =
   intake.transfers = ["specialist", "billing"];
   expect(count()).toBe(2);
 });
+
+test("the Entry card follows staff times and its locked backup edge", () => {
+  const doc = structuredClone(editorFixture);
+  doc.source.incoming_call = {caller:"caller",handled_by:"desk",phone_handler:{fallback:"second"}};
+  doc.source.participants.desk = {type:"human",name:"Librarian",connection:{service:"office",mode:"dial",number:"201",ring_timeout_ms:20000}};
+  doc.source.participants.second = {type:"human",name:"Backup librarian",connection:{service:"office",mode:"dial",number:"202",ring_timeout_ms:15000}};
+  const graph = canvasGraph(doc);
+  expect(graph.nodes[0]?.data.route).toEqual({primary:"Librarian · 20s",fallback:"Backup librarian · 15s"});
+  expect(graph.edges.find(e=>e.id==="$entry-backup")).toMatchObject({source:"$entry",target:"second",deletable:false,reconnectable:false,ariaLabel:"If unanswered, call Backup librarian"});
+  expect(new Set(graph.nodes.map(n=>JSON.stringify(n.position))).size).toBe(graph.nodes.length);
+  delete doc.source.participants.desk.connection.ring_timeout_ms;
+  expect(canvasGraph(doc).nodes[0]?.data.route?.primary).toBe("Librarian · 30s");
+});
+
+test("a missing staff connection stays repairable", () => {
+  const doc = structuredClone(editorFixture);
+  doc.source.incoming_call = {caller:"caller",handled_by:"specialist",phone_handler:{}};
+  Reflect.deleteProperty(doc.source.participants.specialist!,"connection");
+  expect(canvasGraph(doc).nodes[0]?.data.route?.primary).toBe("specialist");
+});
+
+test("malformed route fields cannot prevent repair", () => {
+  const doc = structuredClone(editorFixture);
+  doc.source.incoming_call = {caller:"caller",handled_by:"specialist",phone_handler:{}};
+  const invalid = {toString:null};
+  Reflect.set(doc.source.incoming_call.phone_handler!, "fallback", invalid);
+  const target = doc.source.participants.specialist!;
+  if (target.type === "human") Reflect.set(target.connection,"ring_timeout_ms",invalid);
+  expect(canvasGraph(doc).nodes[0]?.data.route?.fallback).toBe("Choose a backup");
+  expect(doc.source.incoming_call.phone_handler?.fallback).toBe(invalid);
+});

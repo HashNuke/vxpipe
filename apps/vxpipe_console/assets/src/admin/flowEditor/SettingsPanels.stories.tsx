@@ -1,4 +1,4 @@
-import { EntryHandlerView } from "./phone-routing";
+import { libraryPhones } from "./library-phones-fixture";
 import { withStoryVoiceCatalog } from "./withStoryVoiceCatalog";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -20,24 +20,14 @@ import "../admin.css";
 type Props = { backup?: string; panel: "direction" | "media" | "wait" | "advanced" | "defaults"; theme: "light" | "dark"; initial?: SourceDocument; catalog?: ModelCatalog };
 const titles = { direction: "Handled by", media: "Media", wait: "Wait sounds", advanced: "Advanced", defaults: "Default capabilities" };
 function SettingsPanelStory({ backup, panel, theme, initial = editorFixture, catalog = modelCatalogFixture }: Props) {
-  const [fallback, setFallback] = useState(backup ?? "");
-  const [handler, setHandler] = useState("desk");
-  const [document, onChange] = useState(initial);
+  const [document, onChange] = useState(() => backup === undefined ? initial : { ...libraryPhones(backup), readOnly: initial.readOnly });
   const props = { document, onChange, issues: validateSource(document.source) };
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full sm:h-[calc(100dvh-3rem)] max-w-[34rem] overflow-hidden border border-border bg-background sm:rounded-md">
     <InspectorShell title="Call settings" subtitle={titles[panel]}>
-      {backup !== undefined ? <EntryHandlerView path={["incoming_call", "handled_by"]}
-        handler={handler} choices={libraryChoices} readOnly={document.readOnly}
-        onHandler={next => { setHandler(next); setFallback(""); }}
-        phone={handler === "reception" ? undefined : {
-          number: handler === "desk" ? "+15550001234" : "+15550001235",
-          seconds: handler === "desk" ? 20 : 15, waitSound: "Phone ring",
-          alternatives: libraryChoices.filter(item => item.value !== handler), fallback, onFallback: setFallback,
-        }} />
-        : panel === "direction" ? <EntryHandlerField {...props} />
+      {panel === "direction" ? <EntryHandlerField {...props} />
         : panel === "defaults" ? <DefaultsPanel {...props} catalog={catalog} />
         : panel === "media" ? <MediaPolicyFields {...props} participantKey={null} />
-        : panel === "wait" ? <WaitSoundsPanel phoneEntry {...props} /> : <AdvancedPanel {...props} />}
+        : panel === "wait" ? <WaitSoundsPanel {...props} /> : <AdvancedPanel {...props} />}
     </InspectorShell>
   </div></main></EditorTheme>;
 }
@@ -61,8 +51,8 @@ export const EntryHandler: Story = {
 };
 export const MediaAndRecording: Story = { args: { panel: "media", initial: { ...editorFixture, source: { ...editorFixture.source, media_policy: { audio_routes: { intake: ["caller"], caller: ["intake"] }, record_audio: false } } } } };
 export const MediaRecordingOn: Story = { args: { panel: "media", initial: { ...editorFixture, source: { ...editorFixture.source, media_policy: { audio_routes: { intake: ["caller"], caller: ["intake"] }, record_audio: true } } } } };
-export const WaitSounds: Story = { args: { panel: "wait", initial: { ...editorFixture, source: { ...editorFixture.source, wait_sounds: { transfer_to_agent: "https://example.test/wait.wav", transfer_joining: null } } } } };
-export const AllSilent: Story = { args: { panel: "wait", initial: { ...editorFixture, source: { ...editorFixture.source, wait_sounds: null } } } };
+export const WaitSounds: Story = { args: { panel: "wait", initial: { ...libraryPhones("second"), source: { ...libraryPhones("second").source, wait_sounds: { transfer_to_agent: "https://example.test/wait.wav", transfer_joining: null } } } } };
+export const AllSilent: Story = { args: { panel: "wait", initial: { ...libraryPhones("second"), source: { ...libraryPhones("second").source, wait_sounds: null } } } };
 export const Advanced: Story = { args: { panel: "advanced", initial: { ...editorFixture, source: { ...editorFixture.source, transfer_policy: { attempt_timeout_ms: 900 } } } } };
 export const HistoricalReadOnly: Story = { args: { panel: "advanced", initial: { ...editorFixture, readOnly: true } } };
 export const DefaultModels: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm", capabilities: {
@@ -144,11 +134,6 @@ export const SpeechRecovery: Story = {
   },
 };
 
-const libraryChoices = [
-  { kind: "phone" as const, value: "desk", label: "Librarian", seconds: 20 },
-  { kind: "phone" as const, value: "second", label: "Backup librarian", seconds: 15 },
-  { kind: "agent" as const, value: "reception", label: "AI receptionist" },
-];
 export const PhoneHandler: Story = {
   args: { backup: "second", theme: "light" },
   play: async ({ canvasElement }) => {

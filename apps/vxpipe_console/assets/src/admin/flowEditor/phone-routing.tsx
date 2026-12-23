@@ -70,7 +70,7 @@ export type RingProps = {
 
 export function RingDurationField({ participantKey, value, transferLimit = 30000, issues, readOnly, onChange }: RingProps) {
   const path = ["participants", participantKey, "connection", "ring_timeout_ms"];
-  const invalid = value !== undefined && (!Number.isInteger(value / 1000) || value < 5000 || value > 60000);
+  const invalid = value !== undefined && (!Number.isFinite(value) || !Number.isInteger(value / 1000) || value < 5000 || value > 60000);
   const problems = invalid && !issues?.some(issue => issue.path.join(".") === path.join("."))
     ? [{ code: "invalid_flow", path, reason: "Enter a whole number from 5 to 60 seconds." }]
     : issues;
@@ -78,7 +78,7 @@ export function RingDurationField({ participantKey, value, transferLimit = 30000
     hint={`Applies whenever this person is called. Transfers have ${transferLimit / 1000} seconds total, including setup and acceptance.`}>
     {control => <div className="flex items-center gap-2">
       <Input {...control} className="w-24" type="number" min={5} max={60} step={1} placeholder="30"
-        value={value === undefined ? "" : value / 1000}
+        value={value === undefined || !Number.isFinite(value) ? "" : value / 1000}
         onChange={event => onChange(event.target.value === "" ? undefined : Number(event.target.value) * 1000)} />
       <span className="text-sm text-muted-foreground">seconds</span>
     </div>}
