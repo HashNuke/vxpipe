@@ -115,6 +115,16 @@ In flow JSON, set `connection.caller_id` to `{"type":"incoming_number"}` or
 Saving, publishing and preparing a call each check the carrier inventory. If a
 number becomes available after saving, retry Publish on the same revision.
 
+Set **Ring for** on each staff phone to 5–60 whole seconds. In JSON use
+`connection.ring_timeout_ms`, for example `20000` for 20 seconds. The timer
+starts with the dial attempt and stops on answer. A transfer’s overall time
+limit still covers preparation, ringing, briefing and acceptance. If only
+eight seconds remain, a 20-second setting cannot extend that limit.
+
+Leave **Ring for** blank to use 30 seconds for an automatic Entry dial and
+the existing overall deadline for a screened transfer. The outgoing callee’s
+ring time is separate.
+
 ### Acceptance checklist
 
 Call the real number from an external phone. Verify two-way audio, one tool
