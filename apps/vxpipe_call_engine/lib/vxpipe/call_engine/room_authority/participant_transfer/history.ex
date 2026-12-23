@@ -9,6 +9,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
   @failure_causes [
     :call_ended,
     :staff_busy,
+    :staff_rejected,
+    :staff_connection_failed,
     :staff_unanswered,
     :caller_id_rejected,
     :deadline_elapsed,
@@ -29,6 +31,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
   @type failure_cause ::
           :staff_not_dialed
           | :staff_busy
+          | :staff_rejected
+          | :staff_connection_failed
           | :staff_unanswered
           | :call_ended
           | :caller_id_rejected

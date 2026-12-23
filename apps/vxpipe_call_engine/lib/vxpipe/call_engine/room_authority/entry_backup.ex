@@ -65,9 +65,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EntryBackup do
 
   def released(_, _, _, state), do: {:noreply, state}
 
-  defp failure(:busy), do: :staff_busy
-  defp failure(reason) when reason in [:no_answer, :timeout], do: :staff_unanswered
-  defp failure(_), do: :destination_connection_unavailable
+  @doc false
+  def failure(:rejected), do: :staff_rejected
+  def failure(:busy), do: :staff_busy
+  def failure(reason) when reason in [:no_answer, :timeout], do: :staff_unanswered
+  def failure(:connection_failed), do: :staff_connection_failed
+  def failure(_), do: :destination_connection_unavailable
 
   def elapsed(token, %{entry_run: %{backup: {:waiting, token, _, _, _}}} = state),
     do: {:noreply, stop(state)}
@@ -83,6 +86,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EntryBackup do
              cause in [
                :staff_not_dialed,
                :staff_busy,
+               :staff_rejected,
+               :staff_connection_failed,
                :staff_unanswered,
                :destination_connection_unavailable,
                :destination_media_unavailable,

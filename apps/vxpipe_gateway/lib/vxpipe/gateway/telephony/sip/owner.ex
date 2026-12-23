@@ -481,6 +481,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
 
   defp end_reason(reason) when reason in [:local, :remote], do: :hangup
   defp end_reason({:failed, %{status: 486}}), do: :busy
+  defp end_reason({:failed, %{status: 603}}), do: :rejected
+
+  defp end_reason({:failed, %{status: status}}) when status in [404, 408, 480, 502, 503, 504],
+    do: :connection_failed
+
   defp end_reason(:ring_timeout), do: :no_answer
   defp end_reason(_), do: :failed
 
@@ -527,7 +532,15 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
 
   defp finish(state, reason) do
     Observer.finish(state.quality)
-    dispatch(state, :ended, end_reason: reason)
+
+    fields =
+      case reason do
+        :rejected -> [end_reason: :failed, callee_declined?: true]
+        :connection_failed -> [end_reason: :failed, connection_failed?: true]
+        _ -> [end_reason: reason]
+      end
+
+    dispatch(state, :ended, fields)
     {:stop, :normal, state}
   end
 
