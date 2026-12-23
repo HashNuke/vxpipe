@@ -967,6 +967,87 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     assert binding.provider_call_session_id == "outbound-call-session"
   end
 
+  test "a verified answer keeps its receipt time if processing crosses expiry" do
+    timer = Process.send_after(self(), :staff_ring_elapsed, 5000)
+    state = %{staff_ring: {5000, timer}, monotonic_clock: fn -> 5001 end}
+    assert %{staff_ring: nil} = Vxpipe.Gateway.Telephony.StaffRing.answer(state, 4999)
+  end
+
+  test "a transfer that expires during dial preparation never submits", context do
+    clock = start_supervised!({Agent, fn -> 0 end})
+    request = %{request() | ring_timeout_ms: 5000}
+
+    assert {:ok, leg} =
+             LegSupervisor.start_outgoing(
+               LegSupervisor,
+               context.leg_id,
+               request,
+               service(self(), []),
+               context.media_admission,
+               deadline_ms: 10,
+               monotonic_clock: fn -> Agent.get_and_update(clock, fn t -> {t, t + 10} end) end
+             )
+
+    assert {:error, _} = OutgoingLeg.await(leg, 1000)
+  end
+
+  test "timed staff holds early media until answer and releases the leg if attachment fails",
+       context do
+    {leg, clock} = timed_staff(context)
+    started = lifecycle_event(:media_started, stream_id: "early")
+    assert :ok = OutgoingLeg.dispatch(leg, started, 1000)
+
+    assert {:error, :media_session_not_found} =
+             Vxpipe.Gateway.Telephony.MediaSupervisor.snapshot(context.leg_id)
+
+    Agent.update(clock, fn _ -> 4999 end)
+    assert {:error, _} = OutgoingLeg.dispatch(leg, lifecycle_event(:answered, []), 1000)
+    assert_receive {:test_telephony_end_leg, %EndLeg{reason: :transfer_cancelled}}, 1000
+  end
+
+  test "a timely staff answer stops ringing before media", context do
+    {leg, clock} = timed_staff(context)
+    assert :ok = OutgoingLeg.dispatch(leg, lifecycle_event(:answered, []), 1000)
+    assert is_nil(:sys.get_state(leg).staff_ring)
+    Agent.update(clock, fn _ -> 5000 end)
+    send(leg, :staff_ring_elapsed)
+    assert is_nil(:sys.get_state(leg).cancel_reason)
+  end
+
+  test "a staff answer at the deadline loses even before timer delivery", context do
+    {leg, clock} = timed_staff(context)
+
+    assert :ok =
+             OutgoingLeg.dispatch(leg, lifecycle_event(:media_started, stream_id: "early"), 1000)
+
+    Agent.update(clock, fn _ -> 5000 end)
+    assert :ok = OutgoingLeg.dispatch(leg, lifecycle_event(:answered, []), 1000)
+    assert_receive {:test_telephony_end_leg, %EndLeg{reason: :transfer_cancelled}}, 1000
+    assert :sys.get_state(leg).cancel_reason == :transfer_cancelled
+    assert is_nil(:sys.get_state(leg).pending_media)
+
+    assert {:error, :media_session_not_found} =
+             Vxpipe.Gateway.Telephony.MediaSupervisor.snapshot(context.leg_id)
+  end
+
+  defp timed_staff(context) do
+    clock = start_supervised!({Agent, fn -> 0 end})
+    request = %{request() | ring_timeout_ms: 5000}
+
+    assert {:ok, leg} =
+             LegSupervisor.start_outgoing(
+               LegSupervisor,
+               context.leg_id,
+               request,
+               service(self(), []),
+               context.media_admission,
+               monotonic_clock: fn -> Agent.get(clock, & &1) end
+             )
+
+    assert :ok = OutgoingLeg.await(leg, 1000)
+    {leg, clock}
+  end
+
   test "configured initial machine detection holds media and reports machine before a definitive answer",
        context do
     request = %{request() | purpose: :initial, room_owner: self(), attempt_id: make_ref()}

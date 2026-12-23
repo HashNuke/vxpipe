@@ -36,6 +36,7 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequestResolver do
         from: participant.outbound_from,
         to: number,
         purpose: purpose,
+        ring_timeout_ms: connection.ring_timeout_ms,
         dtmf_source: ResolvedCallPlan.dtmf_source(plan),
         room_owner: if(purpose == :initial, do: self()),
         attempt_id: if(purpose == :initial, do: make_ref())

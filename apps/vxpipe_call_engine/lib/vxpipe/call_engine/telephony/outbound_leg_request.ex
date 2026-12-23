@@ -31,6 +31,7 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequest do
                 dtmf_source: :media_stream,
                 service_reference: nil,
                 purpose: :transfer,
+                ring_timeout_ms: nil,
                 room_owner: nil,
                 attempt_id: nil
               ]
@@ -46,6 +47,7 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequest do
           service_reference: Vxpipe.CallEngine.Telephony.ServiceReference.t() | nil,
           dtmf_source: :media_stream,
           purpose: :initial | :transfer,
+          ring_timeout_ms: pos_integer() | nil,
           room_owner: pid() | nil,
           attempt_id: reference() | nil,
           from: String.t(),
@@ -94,10 +96,16 @@ defmodule Vxpipe.CallEngine.Telephony.OutboundLegRequest do
       is_nil(AsteriskAccount.id(request.service_id)) and phone_number?(request.from) and
         phone_number?(request.to)
 
-  defp valid_purpose?(%{purpose: :transfer}), do: true
+  defp valid_purpose?(%{purpose: :transfer, ring_timeout_ms: ms}),
+    do: is_nil(ms) or (is_integer(ms) and ms in 5000..60000 and rem(ms, 1000) == 0)
 
-  defp valid_purpose?(%{purpose: :initial, room_owner: owner, attempt_id: attempt}),
-    do: is_pid(owner) and is_reference(attempt)
+  defp valid_purpose?(%{
+         purpose: :initial,
+         ring_timeout_ms: nil,
+         room_owner: owner,
+         attempt_id: attempt
+       }),
+       do: is_pid(owner) and is_reference(attempt)
 
   defp valid_purpose?(_request), do: false
 
