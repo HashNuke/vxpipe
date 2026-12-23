@@ -186,6 +186,95 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
              error
   end
 
+  test "MCP saves, publishes and reopens a phone-only primary and backup", data do
+    alias Vxpipe.Persistence.{CredentialKeyring, ProviderCredentialStore, TelephonyServiceStore}
+
+    {:ok, keyring} =
+      CredentialKeyring.new("library", %{"library" => :crypto.strong_rand_bytes(32)})
+
+    context = [repo: Repo, keyring: keyring]
+
+    options =
+      Keyword.merge(Application.fetch_env!(:vxpipe_calls, Calls),
+        provider_credential_repository: {ProviderCredentialStore, context},
+        telephony_service_repository: {TelephonyServiceStore, context},
+        sip_server_allowed?: fn _, _ -> true end
+      )
+
+    Application.put_env(:vxpipe_calls, Calls, options)
+    tenant = data.tenant.key
+
+    {:ok, account} =
+      Calls.SIPAccounts.save(
+        tenant,
+        %{
+          "name" => "Library",
+          "server" => "pbx.example.test",
+          "port" => 5061,
+          "username" => "library",
+          "extension" => "2125",
+          "password" => "fixture-only"
+        },
+        options
+      )
+
+    connection = %{
+      "service" => account.service,
+      "connection_type" => "sip",
+      "sip_credential_id" => account.id
+    }
+
+    phone = fn number, timeout ->
+      %{
+        "type" => "human",
+        "connection" =>
+          Map.merge(connection, %{
+            "mode" => "dial",
+            "admission" => "transfer",
+            "number" => number,
+            "ring_timeout_ms" => timeout
+          })
+      }
+    end
+
+    source = %{
+      "schema_version" => Vxpipe.CallEngine.Flow.schema_version(),
+      "name" => "Library",
+      "defaults" => %{"model_type" => "llm", "capabilities" => %{}},
+      "incoming_call" => %{
+        "caller" => "caller",
+        "handled_by" => "desk",
+        "phone_handler" => %{"fallback" => "backup"}
+      },
+      "participants" => %{
+        "caller" => %{
+          "type" => "human",
+          "connection" =>
+            Map.merge(connection, %{"mode" => "receive", "admission" => "start_call"})
+        },
+        "desk" => phone.("1002", 20_000),
+        "backup" => phone.("1003", 15_000)
+      }
+    }
+
+    {:ok, key} = Calls.issue_api_key(tenant, "Library author", [:admin])
+    token = MCPOAuth.equivalent_to_api_key(key.secret).access_token
+    initialized = request(token, "initialize", 1, nil, initialize_params())
+    [session] = get_resp_header(initialized, "mcp-session-id")
+    Vxpipe.Gateway.Test.MCPSession.close_on_exit(initialized)
+
+    created =
+      tool(token, session, 2, "create_flow", %{tenant_key: tenant, flow_definition: source})
+
+    assert %{"flow_id" => id, "validation_errors" => []} = created["structuredContent"]
+    args = %{tenant_key: tenant, flow_id: id, revision: 1}
+    published = tool(token, session, 3, "publish_flow_revision", args)
+    assert published["structuredContent"]["published_revision"] == 1
+    read = tool(token, session, 4, "get_flow", args)
+    assert read["structuredContent"]["flow_definition"] == source
+    assert read["structuredContent"]["published_revision"] == 1
+  end
+
   test "persisted full tenant and platform keys share source revisions across HTTP and MCP",
        data do
     {:ok, full} = Calls.issue_api_key(data.tenant.key, "Spec author", [:admin])
