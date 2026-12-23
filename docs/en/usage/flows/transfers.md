@@ -29,6 +29,12 @@ current voice before the transfer; see [Calling tools](calling-tools.md#platform
 [Guardrails](guardrails.md) can check a transfer before it starts with
 **Before outgoing transfer** questions.
 
+**Ring for** belongs to the staff member. **If unanswered** belongs to
+[Entry](index.md#ring-a-staff-phone-first). If an agent transfers a call to
+the librarian and nobody answers, the sending agent can offer to take a
+message when the caller returns. Entry’s backup stays idle. The private
+briefing and press-1 step still apply to screened phone transfers.
+
 ## What happens during a transfer
 
 On an agent-handled phone call, Entry waits for the caller or outgoing callee to

@@ -60,6 +60,11 @@ With no Entry keypad actions, omit both settings for immediate handoff.
 In this example, `while_present.record_audio: false` stops recording during
 Entry; see [Recording](recording.md#pause-recording-during-entry).
 
+For example, a caller who waits through the menu can reach the librarian by
+[automatic pickup](index.md#ring-a-staff-phone-first) when the no-key action is
+`handoff`. If pressing 6 transfers to that same librarian, the transfer still
+requires acceptance. A key press never uses Entry’s **If unanswered** route.
+
 ## Agent and staff keypad actions
 
 Select a participant and open its **Data** tab. For an agent, the **Keypad**

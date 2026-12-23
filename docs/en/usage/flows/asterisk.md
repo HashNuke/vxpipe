@@ -20,6 +20,12 @@ To transfer a call to a person, add them to the agent’s transfer destinations.
 
 In **Calls**, the first line identifies the remote party. **To** or **From** identifies the local account. A withheld caller may have no displayed number.
 
+To [ring a person first](index.md#ring-a-staff-phone-first), choose a fixed
+staff extension distinct from the incoming account’s extension. For example,
+route the incoming extension 2001 to staff extension 1002 with 1003 as the
+only backup. Check that the PBX permits both outbound destinations and that
+neither routes back to 2001.
+
 ## Host configuration
 
 Enable the registration directory on a single Gateway for each PBX. Two independent Gateways registering the same login may displace each other. Use one canonical server name per private address and port.
