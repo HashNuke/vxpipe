@@ -234,6 +234,81 @@ defmodule Vxpipe.Console.Integration.ManagedWebProbeTest do
     assert denied.status in [403, 409]
   end
 
+  test "staff probe reserves only the authorized account and registered extension", c do
+    attrs = %{
+      "name" => "Library",
+      "server" => "pbx.example.test",
+      "port" => 5061,
+      "username" => "qa",
+      "extension" => "2001",
+      "password" => "fixture-only"
+    }
+
+    tenant = c.actor.tenant_key
+    {:ok, account} = Calls.SIPAccounts.save(tenant, attrs, c.options)
+
+    entry = %{
+      service: account.service,
+      connection_type: "sip",
+      sip_credential_id: account.id,
+      mode: "receive",
+      admission: "start_call"
+    }
+
+    staff = %{
+      type: "human",
+      connection: %{entry | mode: "dial", admission: "transfer"} |> Map.put(:number, "1002")
+    }
+
+    flow =
+      source()
+      |> Map.put(:name, "Staff")
+      |> put_in([:incoming_call], %{
+        caller: "caller",
+        handled_by: "staff",
+        phone_handler: %{fallback: "backup"}
+      })
+      |> put_in([:participants], %{
+        "caller" => %{type: "human", connection: entry},
+        "staff" => staff,
+        "backup" => put_in(staff.connection.number, "1003")
+      })
+
+    assert {:ok, draft} = Calls.save_flow(tenant, flow, c.options)
+    assert {:ok, _} = Calls.publish_flow(tenant, draft.flow_id, 1, c.options)
+
+    targets =
+      for extension <- ["1002", "1003"], do: %{"account" => account.id, "extension" => extension}
+
+    profile =
+      Map.merge(c.profile, %{
+        "transport" => "sip",
+        "participant" => account.id,
+        "flow_id" => draft.flow_id,
+        "sip_extension" => "2001",
+        "sip_transfers" => targets,
+        "sip_phone_entry" => targets
+      })
+
+    name = c.input.diagnostics.profile
+    path = "#{c.base}/participants/#{account.id}/calls"
+    input = put_in(c.input, [:diagnostics, :transport], "sip")
+
+    for denied <- [Map.delete(profile, "sip_phone_entry"), %{profile | "sip_extension" => "2002"}] do
+      Application.put_env(:vxpipe_gateway, :qa_profiles, %{name => denied})
+      assert request(c.secret, :post, path, input).status == 403
+    end
+
+    Application.put_env(:vxpipe_gateway, :qa_profiles, %{name => profile})
+    plan = consume_reservation(c, path, input, account)
+    scope = Vxpipe.CallEngine.Diagnostics.ProbePolicy.prepare(plan)
+    assert scope.agents == []
+    assert scope.scope.agent_id == nil
+
+    assert scope.scope.staff_ids ==
+             Enum.map(["staff", "backup"], &plan.participants[&1].participant_id)
+  end
+
   test "only the designated Asterisk account and nonce may consume an approved SIP reservation",
        c do
     attrs = %{
@@ -295,6 +370,24 @@ defmodule Vxpipe.Console.Integration.ManagedWebProbeTest do
 
     assert request(c.secret, :post, path, input).status == 403
     Application.put_env(:vxpipe_gateway, :qa_profiles, %{name => profile})
+    plan = consume_reservation(c, path, input, account)
+    participants = plan.participants
+
+    assert participants["assistant"].tools["transfer"].transfer.targets["reception"].participant_id ==
+             participants["reception"].participant_id
+
+    assert participants["reception"].tools["transfer"].transfer.targets["staff"].participant_id ==
+             participants["staff"].participant_id
+
+    unapproved = %{participants["unused"] | tools: %{"unsafe" => %{type: :host}}}
+    changed = %{plan | participants: Map.put(participants, "unused", unapproved)}
+
+    assert {:error, :probe_denied} =
+             Calls.ProbePolicy.check(c.actor, account.id, changed, profile)
+  end
+
+  defp consume_reservation(c, path, input, account) do
+    tenant = c.actor.tenant_key
     created = request(c.secret, :post, path, input)
     assert created.status == 201
     response = JSON.decode!(created.resp_body)
@@ -311,7 +404,7 @@ defmodule Vxpipe.Console.Integration.ManagedWebProbeTest do
       provider_call_control_id: nil,
       provider_connection_id: account.id,
       connection_type: "sip",
-      remote_attempt_id: "approved-attempt",
+      remote_attempt_id: "approved-" <> id,
       occurred_at: DateTime.utc_now(),
       from: "1001",
       to: "untrusted"
@@ -348,25 +441,13 @@ defmodule Vxpipe.Console.Integration.ManagedWebProbeTest do
     assert_receive {:incoming, {:ok, claim}}, 5000
     assert claim.call.id == id
     assert claim.call.plan.diagnostic
-    participants = claim.call.plan.participants
-
-    assert participants["assistant"].tools["transfer"].transfer.targets["reception"].participant_id ==
-             participants["reception"].participant_id
-
-    assert participants["reception"].tools["transfer"].transfer.targets["staff"].participant_id ==
-             participants["staff"].participant_id
-
-    unapproved = %{participants["unused"] | tools: %{"unsafe" => %{type: :host}}}
-    changed = %{claim.call.plan | participants: Map.put(participants, "unused", unapproved)}
-
-    assert {:error, :probe_denied} =
-             Calls.ProbePolicy.check(c.actor, account.id, changed, profile)
 
     assert {:error, :probe_denied} =
              Probe.Run.incoming(tenant, account.service, event, nonce, c.options)
 
     Application.put_env(:vxpipe_gateway, :qa_profiles, %{})
     assert access(c.secret, "#{c.base}/calls/#{id}/diagnostics", grant).status == 403
+    claim.call.plan
   end
 
   test "a platform key requires its own approved identity and a lost run owner ends the exact call",

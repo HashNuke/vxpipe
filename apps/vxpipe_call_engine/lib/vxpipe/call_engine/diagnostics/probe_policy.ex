@@ -9,15 +9,15 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePolicy do
 
   def prepare(%{diagnostic: true} = plan) do
     with %{participant_id: caller, kind: :human} <- Map.get(plan.participants, plan.entry_caller),
-         %{participant_id: agent, kind: :agent} <- Map.get(plan.participants, plan.entry_receiver) do
+         {:ok, peer} <- peer_scope(plan) do
       %{
-        scope: %{
-          tenant_key: plan.tenant_id,
-          call_id: plan.call_id,
-          room_id: plan.room_id,
-          participant_id: caller,
-          agent_id: agent
-        },
+        scope:
+          Map.merge(peer, %{
+            tenant_key: plan.tenant_id,
+            call_id: plan.call_id,
+            room_id: plan.room_id,
+            participant_id: caller
+          }),
         agents: for({_, %{kind: :agent, participant_id: id}} <- plan.participants, do: id),
         opening:
           for({"__entry__", %{kind: :entry, participant_id: id}} <- plan.participants, do: id),
@@ -32,6 +32,79 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePolicy do
 
   def prepare(_), do: nil
 
+  def peer_scope(
+        %{transport: :telephony, phone_handler: %Vxpipe.CallEngine.Flow.PhoneHandler{} = handler} =
+          plan
+      ) do
+    keys = [plan.entry_receiver | List.wrap(handler.fallback)]
+
+    with true <- isolated?(plan, keys),
+         %{
+           kind: :human,
+           transfers: [],
+           connection: %{
+             mode: :receive,
+             admission: :start_call,
+             connection_type: "sip",
+             service: service,
+             sip_credential_id: id
+           }
+         }
+         when is_binary(id) <-
+           Map.get(plan.participants, plan.entry_caller),
+         true <- Vxpipe.CallEngine.Telephony.AsteriskAccount.matches?(service, id),
+         true <- Enum.all?(keys, &staff?(plan.participants[&1], id)) do
+      {:ok,
+       %{
+         agent_id: nil,
+         staff_ids: Enum.map(keys, &Map.fetch!(plan.participants, &1).participant_id)
+       }}
+    else
+      _ -> :error
+    end
+  end
+
+  def peer_scope(plan) do
+    case Map.get(plan.participants, plan.entry_receiver) do
+      %{participant_id: agent, kind: :agent} -> {:ok, %{agent_id: agent}}
+      _ -> :error
+    end
+  end
+
+  defp isolated?(plan, keys) do
+    ids =
+      for {key, %{flow_key: key, participant_id: id, tools: tools, keypad_actions: []}} <-
+            plan.participants,
+          is_binary(id) and id != "" and tools == %{},
+          do: id
+
+    match?(%{kind: :entry, transfers: ^keys}, plan.participants["__entry__"]) and
+      plan.data_requests == %{} and length(ids) == length(keys) + 2 and
+      length(ids) == map_size(plan.participants) and Enum.uniq(ids) == ids and
+      Enum.uniq(keys) == keys
+  end
+
+  defp staff?(
+         %{
+           kind: :human,
+           transfers: [],
+           connection: %{
+             mode: :dial,
+             admission: :transfer,
+             connection_type: "sip",
+             service: service,
+             sip_credential_id: id,
+             number: number
+           }
+         },
+         id
+       ) do
+    Vxpipe.CallEngine.Telephony.AsteriskAccount.matches?(service, id) and
+      Vxpipe.CallEngine.Telephony.AsteriskAccount.extension?(number)
+  end
+
+  defp staff?(_, _), do: false
+
   def watch(
         %{scope: scope, worker: nil} = policy,
         worker,
@@ -45,7 +118,7 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePolicy do
          true <- allowed_agents?(policy, agents),
          true <- valid_connection?(policy.transport, Map.get(grant, :connection_id)),
          true <- not recording or (policy.recording and snapshot.effective.record_audio) do
-      peers = policy.opening ++ agents
+      peers = policy.opening ++ agents ++ Map.get(scope, :staff_ids, [])
       gate = %{signal: :atomics.new(1, signed: true), peers: List.to_tuple(peers)}
 
       watcher = %{
@@ -75,6 +148,9 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbePolicy do
   defp valid_connection?(:web, nil), do: true
   defp valid_connection?(:telephony, id), do: is_binary(id) and byte_size(id) in 1..128
   defp valid_connection?(_, _), do: false
+
+  defp allowed_agents?(%{scope: %{agent_id: nil, staff_ids: [_ | _]}, agents: []}, agents),
+    do: agents == []
 
   defp allowed_agents?(policy, agents) do
     is_list(agents) and policy.scope.agent_id in agents and
