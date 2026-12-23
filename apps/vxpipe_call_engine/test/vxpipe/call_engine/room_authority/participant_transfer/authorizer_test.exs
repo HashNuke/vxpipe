@@ -38,7 +38,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.AuthorizerTest do
 
     state = %{
       state
-      | entry_run: %{binding: {entry, "entry-act", self()}},
+      | entry_run: %{binding: {entry, "entry-act", self()}, backup: nil},
         participant_transfer_runtime: %{state.participant_transfer_runtime | plan: plan}
     }
 
@@ -67,7 +67,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.AuthorizerTest do
     assert {:error, :rejected} = Authorizer.authorize(request, %{state | entry_run: nil})
 
     forbidden = %{entry | transfers: []}
-    state = %{state | entry_run: %{binding: {forbidden, "entry-act", self()}}}
+    state = %{state | entry_run: %{binding: {forbidden, "entry-act", self()}, backup: nil}}
     state = put_in(state.participant_transfer_runtime.plan.participants["__entry__"], forbidden)
     assert {:error, :rejected} = Authorizer.authorize(request, state)
   end

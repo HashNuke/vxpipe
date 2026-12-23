@@ -83,6 +83,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
     Vxpipe.CallEngine.Flow.GuardrailQuestion,
     Vxpipe.CallEngine.Flow.Direction,
     Vxpipe.CallEngine.Flow.ConnectionIntent,
+    Vxpipe.CallEngine.Flow.PhoneHandler,
     Vxpipe.CallEngine.Flow.NumberFromVariable,
     Vxpipe.CallEngine.Flow.CapabilitySelection,
     Vxpipe.CallEngine.Flow.ToolSelection,

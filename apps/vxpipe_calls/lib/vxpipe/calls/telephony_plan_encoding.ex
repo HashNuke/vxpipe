@@ -10,6 +10,7 @@ defmodule Vxpipe.Calls.TelephonyPlanEncoding do
     |> map_requests(&wire_settings/1)
     |> omit_empty_requests()
     |> omit_ordinary_call()
+    |> omit_unset(:phone_handler)
     |> :erlang.term_to_binary([:deterministic])
   end
 
@@ -20,6 +21,7 @@ defmodule Vxpipe.Calls.TelephonyPlanEncoding do
       |> Map.put_new(:data_requests, %{})
       |> map_requests(&Map.put_new(&1, :retry_mode, :agent))
       |> Map.put_new(:diagnostic, false)
+      |> Map.put_new(:phone_handler, nil)
 
   defp omit_ordinary_call(%{diagnostic: false} = plan), do: Map.delete(plan, :diagnostic)
   defp omit_ordinary_call(plan), do: plan
@@ -74,11 +76,13 @@ defmodule Vxpipe.Calls.TelephonyPlanEncoding do
     end
   end
 
-  defp wire_reference(%ConnectionIntent{connection_type: nil, sip_credential_id: nil} = intent),
-    do: Map.drop(intent, [:connection_type, :sip_credential_id])
+  @doc false
+  def omit_unset(value, key) do
+    if is_nil(Map.get(value, key)), do: Map.delete(value, key), else: value
+  end
 
-  defp wire_reference(%ConnectionIntent{sip_credential_id: nil} = intent),
-    do: Map.delete(intent, :sip_credential_id)
+  defp wire_reference(%ConnectionIntent{} = intent),
+    do: intent |> omit_unset(:ring_timeout_ms) |> wire_connection()
 
   defp wire_reference(
          %ServiceReference{connection_type: nil, configuration_revision: nil} = reference
@@ -87,9 +91,21 @@ defmodule Vxpipe.Calls.TelephonyPlanEncoding do
 
   defp wire_reference(reference), do: reference
 
+  defp wire_connection(%ConnectionIntent{connection_type: nil, sip_credential_id: nil} = intent),
+    do: Map.drop(intent, [:connection_type, :sip_credential_id])
+
+  defp wire_connection(%ConnectionIntent{sip_credential_id: nil} = intent),
+    do: Map.delete(intent, :sip_credential_id)
+
+  defp wire_connection(intent), do: intent
+
   # Other missing or extra fields remain invalid under the codec's exact shape check.
   defp upgrade_reference(%ConnectionIntent{} = intent),
-    do: intent |> Map.put_new(:connection_type, nil) |> Map.put_new(:sip_credential_id, nil)
+    do:
+      intent
+      |> Map.put_new(:connection_type, nil)
+      |> Map.put_new(:sip_credential_id, nil)
+      |> Map.put_new(:ring_timeout_ms, nil)
 
   defp upgrade_reference(%{__struct__: ServiceReference} = reference)
        when not is_map_key(reference, :connection_type) and
