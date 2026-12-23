@@ -19,6 +19,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Runtime,
     as: ParticipantTransferRuntime
 
+  def room_source(options) do
+    case Keyword.fetch(options, :plan) do
+      {:ok, %ResolvedCallPlan{} = plan} -> plan
+      :error -> Keyword.fetch!(options, :command)
+    end
+  end
+
   def mcp_initialization_budget(authority, activation_id, preparer, deadline) do
     GenServer.call(
       authority,

@@ -631,6 +631,13 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
         {:reply, result, state}
 
       {:stop, result} ->
+        if is_reference(state.request.entry_attempt) and is_pid(state.request.room_owner) do
+          send(
+            state.request.room_owner,
+            {:vxpipe_staff_released, state.request.entry_attempt, self(), event.end_reason}
+          )
+        end
+
         if state.request.purpose == :transfer and is_pid(state.request.room_owner) and
              event.end_reason == :hangup and is_nil(state.cancel_reason) do
           send(

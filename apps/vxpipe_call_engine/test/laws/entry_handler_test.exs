@@ -6,6 +6,15 @@ defmodule Vxpipe.CallEngine.EntryHandlerTest do
   # Inputs are normalized connection intents of human participants.
   alias Vxpipe.CallEngine.Flow.Direction
   alias Vxpipe.CallEngine.Flow.PhoneHandler
+  alias Vxpipe.CallEngine.RoomAuthority.EntryBackup
+
+  laws "only a current released primary can trigger the alternate" do
+    law(released(), expects: EntryBackup.can_retry?(true, true, true, false))
+    law(uncertain(), expects: not EntryBackup.can_retry?(true, false, true, false))
+    law(stale(), expects: not EntryBackup.can_retry?(true, true, false, false))
+    law(terminal(), expects: not EntryBackup.can_retry?(true, true, true, true))
+    law(chain(), expects: not EntryBackup.can_retry?(false, true, true, false))
+  end
 
   laws "automatic staff dialing requires a fixed transfer destination" do
     law(staff(), expects: PhoneHandler.eligible?(:dial, :transfer, true))

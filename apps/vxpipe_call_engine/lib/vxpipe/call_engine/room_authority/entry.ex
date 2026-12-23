@@ -21,10 +21,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
 
   @enforce_keys [:binding, :monitor]
-  defstruct @enforce_keys ++ [timer: nil, playback: nil, voice_preparation: nil]
+  defstruct @enforce_keys ++ [backup: nil, timer: nil, playback: nil, voice_preparation: nil]
 
   @type t :: %__MODULE__{
           binding: {Participant.t(), String.t(), pid()},
+          backup: term(),
           monitor: reference(),
           playback: Playback.t() | nil,
           voice_preparation: map() | nil,
@@ -344,6 +345,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
       request_origin: :entry,
       reason: nil,
       trigger: %EntryHandoff{
+        attempt: if(plan.phone_handler, do: make_ref()),
         activation_id: activation,
         reason: reason
       }

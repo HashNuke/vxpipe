@@ -168,6 +168,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
              %{
                request
                | ring_timeout_ms: timeout,
+                 entry_attempt:
+                   if(match?(%Vxpipe.CallEngine.EntryHandoff{}, transfer.trigger),
+                     do: transfer.trigger.attempt
+                   ),
                  room_owner: Keyword.fetch!(runtime.startup_options, :owner)
              },
              remaining_ms
