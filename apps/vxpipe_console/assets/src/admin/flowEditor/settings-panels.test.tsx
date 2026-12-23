@@ -271,3 +271,13 @@ test.each(["deleted", "caller"])("an invalid handler %s cannot be reselected and
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Handled by" }), { key: "ArrowDown" });
   expect(await screen.findByRole("option", { name: "Choose a handler" })).toHaveAttribute("aria-disabled", "true");
 });
+
+test("wait sounds explain when callers hear the human ring", () => {
+  render(<WaitSoundsPanel phoneEntry document={editorFixture} onChange={() => {}} />);
+  expect(screen.getByText(/entry and transfers/i)).toBeVisible();
+});
+
+test("the current wait panel does not advertise an unavailable dialing route", () => {
+  render(<WaitSoundsPanel document={editorFixture} onChange={() => {}} />);
+  expect(screen.queryByText(/entry and transfers/i)).toBeNull();
+});

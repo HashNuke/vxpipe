@@ -13,11 +13,11 @@ import { validateSource } from "./validation";
 
 afterEach(cleanup);
 const lookups = { phoneNumbers: storyPhoneNumbers, telephonyServices: [{ key: "phone", name: "Reception phone", provider: "telnyx" as const }], credentialNames: { deepgram: ["production"] }, mcpIntegrations: [] };
-function Harness({ entry = false, initial = editorFixture }: { entry?: boolean; initial?: SourceDocument }) {
+function Harness({ entry = false, ringField, initial = editorFixture }: { ringField?: React.ReactNode; entry?: boolean; initial?: SourceDocument }) {
   const [document, onChange] = useState(initial);
   const [participantKey, onRenamed] = useState("specialist");
   const props = { document, onChange, issues: validateSource(document.source), catalog: modelCatalogFixture, lookups };
-  return <>{entry ? <FlowLevelInspector {...props} /> : Object.hasOwn(document.source.participants, participantKey) && <HumanInspector {...props} participantKey={participantKey} onRenamed={onRenamed} />}
+  return <>{entry ? <FlowLevelInspector {...props} /> : Object.hasOwn(document.source.participants, participantKey) && <HumanInspector {...props} ringField={ringField} participantKey={participantKey} onRenamed={onRenamed} />}
     <output data-testid="source">{JSON.stringify(document.source)}</output></>;
 }
 const saved = () => JSON.parse(screen.getByTestId("source").textContent!);
@@ -368,4 +368,16 @@ test("phone briefing shows the automatic press-1 note, web does not", () => {
   view.unmount();
   render(<Harness />);
   expect(screen.queryByText(/Automatically added at the end/)).not.toBeInTheDocument();
+});
+
+test("the private briefing describes acceptance only for ordinary transfers", async () => {
+  const initial = structuredClone(editorFixture);
+  initial.source.participants.specialist = { type: "human", connection: { mode: "dial", service: "phone", number: "+15550001234" } };
+  const { rerender } = render(<Harness initial={initial} />);
+  expect(screen.queryByText(/Only transfers require/i)).toBeNull();
+  rerender(<Harness initial={initial} ringField={<span>Ring for</span>} />);
+  expect(screen.getByText(/Only transfers require/i)).toBeVisible();
+  await choose("Transfer connection", /WebRTC/);
+  expect(screen.queryByText("Ring for")).toBeNull();
+  expect(screen.queryByText(/Only transfers require/i)).toBeNull();
 });

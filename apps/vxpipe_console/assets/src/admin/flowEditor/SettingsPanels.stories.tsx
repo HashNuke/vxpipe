@@ -1,3 +1,4 @@
+import { EntryHandlerView } from "./phone-routing";
 import { withStoryVoiceCatalog } from "./withStoryVoiceCatalog";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -16,17 +17,27 @@ import { validateSource } from "./validation";
 import type { SourceDocument } from "./types";
 import "../admin.css";
 
-type Props = { panel: "direction" | "media" | "wait" | "advanced" | "defaults"; theme: "light" | "dark"; initial?: SourceDocument; catalog?: ModelCatalog };
+type Props = { backup?: string; panel: "direction" | "media" | "wait" | "advanced" | "defaults"; theme: "light" | "dark"; initial?: SourceDocument; catalog?: ModelCatalog };
 const titles = { direction: "Handled by", media: "Media", wait: "Wait sounds", advanced: "Advanced", defaults: "Default capabilities" };
-function SettingsPanelStory({ panel, theme, initial = editorFixture, catalog = modelCatalogFixture }: Props) {
+function SettingsPanelStory({ backup, panel, theme, initial = editorFixture, catalog = modelCatalogFixture }: Props) {
+  const [fallback, setFallback] = useState(backup ?? "");
+  const [handler, setHandler] = useState("desk");
   const [document, onChange] = useState(initial);
   const props = { document, onChange, issues: validateSource(document.source) };
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full sm:h-[calc(100dvh-3rem)] max-w-[34rem] overflow-hidden border border-border bg-background sm:rounded-md">
     <InspectorShell title="Call settings" subtitle={titles[panel]}>
-      {panel === "direction" ? <EntryHandlerField {...props} />
+      {backup !== undefined ? <EntryHandlerView path={["incoming_call", "handled_by"]}
+        handler={handler} choices={libraryChoices} readOnly={document.readOnly}
+        onHandler={next => { setHandler(next); setFallback(""); }}
+        phone={handler === "reception" ? undefined : {
+          number: handler === "desk" ? "+15550001234" : "+15550001235",
+          seconds: handler === "desk" ? 20 : 15, waitSound: "Phone ring",
+          alternatives: libraryChoices.filter(item => item.value !== handler), fallback, onFallback: setFallback,
+        }} />
+        : panel === "direction" ? <EntryHandlerField {...props} />
         : panel === "defaults" ? <DefaultsPanel {...props} catalog={catalog} />
         : panel === "media" ? <MediaPolicyFields {...props} participantKey={null} />
-        : panel === "wait" ? <WaitSoundsPanel {...props} /> : <AdvancedPanel {...props} />}
+        : panel === "wait" ? <WaitSoundsPanel phoneEntry {...props} /> : <AdvancedPanel {...props} />}
     </InspectorShell>
   </div></main></EditorTheme>;
 }
@@ -130,5 +141,32 @@ export const SpeechRecovery: Story = {
   args: { initial: recovery, panel: "advanced", theme: "light" },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/SIP connection cannot transfer/)).toBeVisible();
+  },
+};
+
+const libraryChoices = [
+  { kind: "phone" as const, value: "desk", label: "Librarian", seconds: 20 },
+  { kind: "phone" as const, value: "second", label: "Backup librarian", seconds: 15 },
+  { kind: "agent" as const, value: "reception", label: "AI receptionist" },
+];
+export const PhoneHandler: Story = {
+  args: { backup: "second", theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("combobox", { name: "Handled by" })).toHaveTextContent(/^Librarian$/);
+    await expect(canvas.getByRole("combobox", { name: "If unanswered" })).toHaveTextContent("Backup librarian");
+    await expect(canvas.queryByRole("spinbutton")).toBeNull();
+  },
+};
+export const MissingBackup: Story = {
+  args: { backup: "former_desk", theme: "light" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/Choose another backup/)).toBeVisible();
+  },
+};
+export const AgentBackupReadOnly: Story = {
+  args: { backup: "reception", initial: { ...editorFixture, readOnly: true }, theme: "light" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("combobox", { name: "If unanswered" })).toBeDisabled();
   },
 };
