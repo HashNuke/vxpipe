@@ -61,6 +61,41 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
     bridge_staff(plan, room, authority, plan.participants["desk"])
   end
 
+  test "release after a committed bridge cannot bring the backup into the room" do
+    {plan, room, dial, authority} = start_desk("backup")
+    bridge_staff(plan, room, authority, plan.participants["desk"])
+    send(authority, {:vxpipe_staff_released, dial.entry_attempt, self(), :busy})
+    assert :sys.get_state(authority).pending_participant_transfer == nil
+    refute_received {:test_outbound_leg_connect, _, _, _}
+  end
+
+  test "caller abandonment stops the authority monitored by the ringing leg" do
+    {_, _, dial, authority} = start_desk("backup")
+    monitor = Process.monitor(dial.room_owner)
+    assert :ok = stop_supervised({TestTransferConnection, "caller-connection"})
+
+    assert_receive {:DOWN, ^monitor, :process, ^authority,
+                    {:shutdown, {:startup_failure, :caller_disconnected}}},
+                   2000
+
+    refute_received {:test_outbound_leg_connect, _, _, _}
+  end
+
+  test "an agent backup that misses readiness ends without a third destination" do
+    {_, _, dial, authority} = start_desk("agent")
+    monitor = Process.monitor(authority)
+    send(authority, {:vxpipe_staff_released, dial.entry_attempt, self(), :busy})
+    assert_receive {:test_tts_transport_started, _, _}, 2000
+    pending = :sys.get_state(authority).pending_participant_transfer
+    send(authority, {:vxpipe_participant_transfer_deadline, pending.task.ref})
+
+    assert_receive {:DOWN, ^monitor, :process, ^authority,
+                    {:shutdown, {:startup_failure, :entry_start_failed}}},
+                   2000
+
+    refute_received {:test_outbound_leg_connect, _, _, _}
+  end
+
   test "a local timeout waits for release and the second failure ends the room" do
     {_, _, dial, authority} = start_desk("backup")
     monitor = Process.monitor(authority)

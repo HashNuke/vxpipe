@@ -904,26 +904,43 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     refute_receive {:test_telephony_dial, _}, 20
   end
 
-  test "room loss while ringing hangs up the exact initial leg once", context do
-    room = start_supervised!({Task, fn -> receive do: (:stop -> :ok) end})
-    request = %{request() | purpose: :initial, room_owner: room, attempt_id: make_ref()}
+  for {purpose, reason} <- [initial: :call_cancelled, transfer: :transfer_cancelled] do
+    test "room loss while ringing hangs up the exact #{purpose} leg once", context do
+      room = start_supervised!({Task, fn -> receive do: (:stop -> :ok) end})
 
-    assert {:ok, leg} =
-             LegSupervisor.start_outgoing(
-               LegSupervisor,
-               context.leg_id,
-               request,
-               service(self(), []),
-               context.media_admission
-             )
+      request = %{
+        request()
+        | purpose: unquote(purpose),
+          room_owner: room,
+          attempt_id: make_ref(),
+          entry_attempt: if(unquote(purpose) == :transfer, do: make_ref())
+      }
 
-    assert :ok = OutgoingLeg.await(leg, 1_000)
-    monitor = Process.monitor(leg)
-    send(room, :stop)
-    assert_receive {:test_telephony_end_leg, %EndLeg{reason: :call_cancelled}}, 1_000
-    assert :ok = OutgoingLeg.dispatch(leg, ended_event(:hangup), 1_000)
-    assert_receive {:DOWN, ^monitor, :process, ^leg, :normal}, 1_000
-    refute_receive {:test_telephony_end_leg, _}, 20
+      assert {:ok, leg} =
+               LegSupervisor.start_outgoing(
+                 LegSupervisor,
+                 context.leg_id,
+                 request,
+                 service(self(), []),
+                 context.media_admission
+               )
+
+      assert :ok = OutgoingLeg.await(leg, 1_000)
+      monitor = Process.monitor(leg)
+      send(room, :stop)
+      leg_id = context.leg_id
+
+      assert_receive {:test_telephony_end_leg,
+                      %EndLeg{
+                        reason: unquote(reason),
+                        leg: %{leg_id: ^leg_id, provider_call_control_id: "outbound-call-control"}
+                      }},
+                     1_000
+
+      assert :ok = OutgoingLeg.dispatch(leg, ended_event(:hangup), 1_000)
+      assert_receive {:DOWN, ^monitor, :process, ^leg, :normal}, 1_000
+      refute_receive {:test_telephony_end_leg, _}, 20
+    end
   end
 
   test "a late identity after abandoned unknown submission is cancelled without another dial",
