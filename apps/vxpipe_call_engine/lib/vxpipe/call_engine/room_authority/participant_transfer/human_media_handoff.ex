@@ -587,6 +587,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
     :ok
   end
 
+  def play_for?(automatic, caller, mode), do: not automatic or (caller and mode == :wait)
+
   defp play(connections, binding, scope, request, mode, owner \\ self()) do
     assets = binding.plan.wait_sound_assets
     episode = System.unique_integer([:positive, :monotonic])
@@ -604,7 +606,18 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
           true -> :transfer_to_human
         end
 
-      asset_id = if mode == :cue, do: assets.connection_cue, else: Map.fetch!(assets.slots, slot)
+      automatic =
+        match?(
+          %Vxpipe.CallEngine.EntryHandoff{attempt: token} when is_reference(token),
+          request.trigger
+        )
+
+      asset_id =
+        cond do
+          not play_for?(automatic, participant == request.caller_participant_id, mode) -> nil
+          mode == :cue -> assets.connection_cue
+          true -> Map.fetch!(assets.slots, slot)
+        end
 
       if asset_id do
         identity =
