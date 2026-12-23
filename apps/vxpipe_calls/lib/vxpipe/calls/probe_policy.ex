@@ -106,6 +106,45 @@ defmodule Vxpipe.Calls.ProbePolicy do
 
   def recording?(_, _), do: false
 
+  def approved_route?(entry, transfers, expected), do: entry == expected and transfers == expected
+
+  defp safe_participants?(
+         %{phone_handler: %Vxpipe.CallEngine.Flow.PhoneHandler{} = handler} = plan,
+         profile
+       ) do
+    keys = [plan.entry_receiver | List.wrap(handler.fallback)]
+    caller = plan.participants[plan.entry_caller]
+
+    with %{
+           "transport" => "sip",
+           "sip_phone_entry" => entry,
+           "sip_transfers" => targets,
+           "participant" => account,
+           "sip_extension" => inbound
+         }
+         when is_binary(inbound) <- profile,
+         true <- AsteriskAccount.extension?(inbound),
+         {:ok, _} <- Vxpipe.CallEngine.Diagnostics.ProbePolicy.peer_scope(plan),
+         true <- approved_entry?(plan.transport, caller.connection, profile) do
+      expected =
+        for key <- keys,
+            do: %{
+              "account" => account,
+              "extension" => Map.fetch!(plan.participants, key).connection.number
+            }
+
+      approved_route?(entry, targets, expected) and Enum.uniq(targets) == targets and
+        Enum.all?(keys, fn key ->
+          phone = Map.fetch!(plan.participants, key)
+          phone.connection.number != inbound and approved_participant?(key, phone, plan, profile)
+        end)
+    else
+      _ -> false
+    end
+  end
+
+  defp safe_participants?(_, %{"sip_phone_entry" => _}), do: false
+
   defp safe_participants?(plan, profile) do
     caller = plan.entry_caller
     receiver = plan.entry_receiver
