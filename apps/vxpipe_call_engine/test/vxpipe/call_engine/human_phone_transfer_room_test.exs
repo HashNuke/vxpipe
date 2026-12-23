@@ -202,7 +202,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
   defp start_desk(backup, context \\ self()) do
     source = %{
       schema_version: Flow.schema_version(),
-      wait_sounds: nil,
+      wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "desk", phone_handler: %{}},
       defaults: %{model_type: "llm", capabilities: %{}},
       participants: %{
@@ -293,6 +293,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                    2000
 
     assert dial.ring_timeout_ms == 30_000
+    assert_receive {:test_audio_output, ^caller_sink, _}, 2000
     authority = room_authority(plan)
 
     if is_map(context),
@@ -325,6 +326,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
     state = :sys.get_state(authority)
     assert is_nil(state.pending_participant_transfer)
     assert is_nil(state.entry_run)
+    refute_received {:test_audio_output, ^staff_sink, _}
     assert MapSet.member?(state.participant_ids, staff.participant_id)
     refute_received {:test_tts_transport_started, _, _}
     refute_received {:test_outbound_leg_connect, _, _, _}
