@@ -74,7 +74,7 @@ export function FlowEditorRoute({ csrfToken, fetchImpl = defaultFetch }: { csrfT
         let snapshot: EditorSnapshot;
         if (flowId === "new") {
           resource = "catalog";
-          snapshot = { document: await loadIncomingDraft(models, controller.signal) };
+          snapshot = { document: await loadIncomingDraft(models, controller.signal, lookups) };
         } else {
           snapshot = await api.read(flowId, controller.signal, requested);
         }

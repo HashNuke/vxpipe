@@ -9,7 +9,7 @@ sidebar:
 A flow defines one kind of call: who calls whom, which agents and staff take part,
 the models they use, the tools and transfers they may request, and what is
 recorded. Open a tenant's **Flows** and click **New flow** to open an unsaved
-incoming-call draft in the editor. The caller starts on the web connection. You
+incoming-call draft in the editor. The caller starts on the web connection. If you have a phone service but no available language model, the draft starts with a staff phone. Choose the connection and enter a destination before publishing. You
 can also open an existing flow from the list. Call direction is fixed after the
 first save.
 
