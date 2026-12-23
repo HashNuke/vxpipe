@@ -118,6 +118,32 @@ defmodule Vxpipe.CallEngine.RoomRecordingShutdownTest do
     end
   end
 
+  for offered? <- [false, true] do
+    test "a denied interval reports only actual suppressed audio, offered=#{offered?}" do
+      {room, caller, mixer} = start_room()
+      assert {:ok, handoff} = RoomMixer.open_recording_egress(mixer, "phone", caller)
+      current = Authority.snapshot(Authority.whereis(room.incarnation_id))
+
+      denial = %{
+        current
+        | revision: current.revision + 1,
+          effective: %{current.effective | record_audio: false}
+      }
+
+      assert :ok = Enforcer.apply(mixer, denial, 1_000)
+
+      if unquote(offered?),
+        do: assert(:ignored = EgressHandoff.offer(handoff, egress(room, caller, 1)))
+
+      assert :ok = CallEngine.end_call(room.tenant_id, room.room_id, room.incarnation_id)
+
+      assert_receive {:test_archive_fact, %{kind: :archive_stream_closed, payload: payload}},
+                     2_000
+
+      assert Map.get(payload, "recording_excluded", false) == unquote(offered?)
+    end
+  end
+
   test "revoking recording before hangup discards buffered speech", %{clock: clock} do
     {room, caller, mixer} = start_room()
     assert {:ok, handoff} = RoomMixer.open_recording_egress(mixer, "phone", caller)
@@ -135,6 +161,10 @@ defmodule Vxpipe.CallEngine.RoomRecordingShutdownTest do
     :ok = :atomics.put(clock, 1, 100)
     assert :ok = CallEngine.end_call(room.tenant_id, room.room_id, room.incarnation_id)
     refute_received {:test_recording_chunk, _, _}
+
+    assert_receive {:test_archive_fact,
+                    %{kind: :archive_stream_closed, payload: %{"recording_excluded" => true}}},
+                   2_000
   end
 
   test "an unavailable recorder cannot hold the room open", %{clock: clock} do
@@ -203,6 +233,13 @@ defmodule Vxpipe.CallEngine.RoomRecordingShutdownTest do
     assert {:ok, room} =
              TestCallStartup.start_call(plan,
                recording: recording,
+               archive: [
+                 enabled: true,
+                 writer: {CallEngine.TestCollectingArchiveWriter, self()},
+                 maximum_pending_facts: 64,
+                 retry_delay_ms: 5,
+                 drain_timeout_ms: 1_000
+               ],
                call_lifecycle: [timer: {TestCallLifecycleTimer, observer: self()}]
              )
 

@@ -35,7 +35,7 @@ export interface CallIdentityAndLifecycle {
 
 export type CallRecordingStatus =
   | { status: "not_requested" }
-  | { status: "recorded" }
+  | { status: "recorded"; coverage?: "exclusions" | "incomplete" }
   | { status: "unavailable"; reason: string };
 
 export interface CallIncarnation {

@@ -63,6 +63,7 @@ defmodule Vxpipe.CallEngine.Flow do
                 dtmf_source: :media_stream,
                 wait_sounds: %WaitSounds{},
                 direction: :incoming,
+                phone_handler: nil,
                 ring_timeout_ms: nil,
                 conversation_languages: nil,
                 participant_key_sequence: nil
@@ -76,6 +77,7 @@ defmodule Vxpipe.CallEngine.Flow do
           entry_caller: String.t(),
           entry_receiver: String.t(),
           direction: :incoming | :outgoing,
+          phone_handler: Vxpipe.CallEngine.Flow.PhoneHandler.t() | nil,
           ring_timeout_ms: nil | pos_integer(),
           default_model_type: :llm | :speech_to_speech,
           default_capabilities: Capabilities.t(),
@@ -176,6 +178,7 @@ defmodule Vxpipe.CallEngine.Flow do
          entry_caller: direction.caller,
          entry_receiver: direction.handled_by,
          direction: direction.kind,
+         phone_handler: direction.phone_handler,
          ring_timeout_ms: direction.ring_timeout_ms,
          default_model_type: model_type,
          default_capabilities: defaults,

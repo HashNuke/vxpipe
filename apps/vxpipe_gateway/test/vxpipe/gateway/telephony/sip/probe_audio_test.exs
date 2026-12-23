@@ -244,6 +244,9 @@ defmodule Vxpipe.Gateway.Telephony.SIP.ProbeAudioTest do
         assert windows(c, "egress_pcm") == []
         {raw, _} = RTP.encode(RTP.new(%{}), pcmu)
         {:ok, packet} = ExRTP.Packet.decode(raw)
+        staff = %{c.binding | participant_id: "staff", client_state_leg_id: "staff-leg"}
+        ProbeAudio.sent(staff, nil, raw, :ok, true)
+        ProbeAudio.sent(staff, reference, raw, :ok, false)
         ProbeAudio.sent(c.binding, reference, raw, :error)
         assert windows(c, "egress_rtp") == []
         ProbeAudio.sent(c.binding, reference, raw, :ok)

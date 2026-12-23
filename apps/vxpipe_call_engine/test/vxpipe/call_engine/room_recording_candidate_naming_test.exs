@@ -250,6 +250,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingCandidateNamingTest do
 
     participants = Map.new(["caller", "joining", "observer"], &{&1, human})
     participants = put_in(participants, ["caller", :connection, :admission], "start_call")
+    participants = put_in(participants, ["joining", :connection, :admission], "start_call")
 
     assert {:ok, flow} =
              Flow.new(

@@ -37,6 +37,11 @@ agent starts. On handoff to a human start-call receiver, Entry releases the
 caller directly. With a keypad menu, the wait for a key starts when the opening
 finishes.
 
+For a [dialed handler](index.md#ring-a-staff-phone-first), the opening finishes
+before dialing begins. **Transfer to human** supplies the caller’s ringback.
+Choose **Silence** or **Audio URL** there to change it. The answering staff
+member joins without **Transfer joining** music or a private briefing.
+
 An agent's own first words are set separately by its
 [first message](index.md#who-speaks-first).
 
@@ -55,5 +60,5 @@ call or a [transfer](transfers.md) is being prepared:
 Each slot offers the built-in sound, **Silence** or **Audio URL**. Use the play
 button to preview a sound; previewing does not modify the call's runtime state.
 In flow JSON, `wait_sounds` maps `call_setup`, `transfer_to_agent`,
-`transfer_to_human` and `transfer_joining` to an HTTPS URL, or to `null` for
-silence. Omit a slot to use its built-in sound.
+`transfer_to_human` and `transfer_joining` to an HTTP or HTTPS audio URL. Prefer HTTPS.
+Use `null` for silence. Omit a slot to use its built-in sound.

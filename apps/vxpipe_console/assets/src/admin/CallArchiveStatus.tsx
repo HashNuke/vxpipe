@@ -13,11 +13,18 @@ export function CallArchiveStatus({ details, tenantKey, callId, recordingHref, p
   onPlayback?: (playback: Playback | null) => void;
 }) {
   const snapshot = useSyncExternalStore(details.subscribe, details.getSnapshot, details.getSnapshot);
+  const recording = snapshot.call.recording;
+  const coverage = recording?.status === "recorded" ? recording.coverage : undefined;
   const base = `/api/tenants/${encodeURIComponent(tenantKey)}/calls/${encodeURIComponent(callId)}/recording`;
   const href = recordingHref === undefined ? `${base}.mka` : recordingHref;
   return (
     <>
-      <CallRecording status={snapshot.call.recording?.status ?? "not_requested"}
+      {coverage && (
+        <span role="status" className="shrink-0 text-xs font-medium text-[var(--admin-ink)]">
+          {coverage === "exclusions" ? "Recorded with exclusions" : "Incomplete recording"}
+        </span>
+      )}
+      <CallRecording status={recording?.status ?? "not_requested"}
         playbackHref={playbackHref ?? `${base}.wav`} onPlayback={onPlayback} href={href} filename={`call-${callId}.mka`} />
       {snapshot.completeness.state === "incomplete" && <PartialHistory />}
     </>

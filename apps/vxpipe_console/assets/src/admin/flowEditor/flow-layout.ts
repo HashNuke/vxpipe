@@ -12,6 +12,7 @@ export type FlowNodeData = {
   kind: "entry" | "agent" | "human";
   label: string;
   subtitle: string;
+  route?: { primary: string; fallback: string };
   toolCount: number;
   variableCount: number;
   issueCount: number;
@@ -21,6 +22,18 @@ export type CanvasNode = Node<FlowNodeData, "flowNode">;
 
 export function canvasGraph(document: SourceDocument, selectedNodeId: string | null = null, issues: Record<string, number> = {}): { nodes: CanvasNode[]; edges: Edge[] } {
   const graph = projectGraph(document);
+  const incoming = document.source.incoming_call;
+  function summary(key: string) {
+    const person = document.source.participants[key];
+    const label = effectiveParticipantName(document.source, key);
+    return person?.type === "human" && person.connection ? `${label} · ${Number.isFinite(person.connection.ring_timeout_ms) ? person.connection.ring_timeout_ms! / 1000 : 30}s` : label;
+  }
+  const route = incoming?.phone_handler ? {
+    primary: summary(incoming.handled_by),
+    fallback: !Object.hasOwn(incoming.phone_handler, "fallback") ? "End call"
+      : typeof incoming.phone_handler.fallback === "string" && incoming.phone_handler.fallback
+        ? summary(incoming.phone_handler.fallback) : "Choose a backup",
+  } : undefined;
   const entryKey = graph.nodes[0]?.participantKey ?? "";
   const entryName = entryKey ? effectiveParticipantName(document.source, entryKey) : "Entry";
   return {
@@ -38,6 +51,7 @@ export function canvasGraph(document: SourceDocument, selectedNodeId: string | n
         deletable: false,
         data: {
           kind: node.kind,
+          route: node.kind === "entry" ? route : undefined,
           label: node.kind === "entry" ? "Entry" : effectiveParticipantName(document.source, node.participantKey),
           subtitle: node.kind === "entry" ? `${document.source.outgoing_call ? "Outgoing" : "Incoming"} · ${effectiveParticipantName(document.source, node.participantKey)}` : "",
           toolCount: Object.keys(agent?.tools ?? {}).length + (agent?.transfers?.length ? 1 : 0),
@@ -54,13 +68,14 @@ export function canvasGraph(document: SourceDocument, selectedNodeId: string | n
     edges: graph.edges.map((edge) => {
       const sourceName = edge.source === "$entry" ? "Entry" : effectiveParticipantName(document.source, edge.source);
       const targetName = edge.target === "$entry" ? entryName : effectiveParticipantName(document.source, edge.target);
-      const accessible = edge.locked ? `Entry to ${targetName}` : `Transfer from ${sourceName} to ${targetName}`;
+      const backup = edge.id === "$entry-backup";
+      const accessible = backup ? `If unanswered, call ${targetName}` : edge.locked ? `Entry to ${targetName}` : `Transfer from ${sourceName} to ${targetName}`;
       const direction = edge.source === selectedNodeId ? "outgoing" : edge.target === selectedNodeId ? "incoming" : null;
       return {
         ...edge, type: "smoothstep", deletable: false, reconnectable: false, ariaLabel: accessible,
-        label: edge.locked ? undefined : direction ?? "transfer",
+        label: backup ? "If unanswered" : edge.locked ? (route ? "First" : undefined) : direction ?? "transfer",
         zIndex: direction ? 1 : 0,
-        style: direction ? { stroke: "var(--primary)", strokeWidth: 3 } : { stroke: "var(--muted-foreground)" },
+        style: backup ? { strokeDasharray: "6 4" } : direction ? { stroke: "var(--primary)", strokeWidth: 3 } : { stroke: "var(--muted-foreground)" },
         labelStyle: direction ? { fill: "var(--primary)", fontWeight: 600 } : { fill: "var(--foreground)" },
         labelBgStyle: { fill: "var(--background)" },
       };

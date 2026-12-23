@@ -3,6 +3,15 @@ defmodule Vxpipe.Console.RecordingPlaybackTest do
   use Lynx.Case
   @moduletag :laws
 
+  alias Vxpipe.Console.RecordingOffsets
+
+  # Inputs describe a completed native turn on a 16 kHz track.
+  laws "native seeks stay inside the completed turn and three frames" do
+    law(boundary(), expects: RecordingOffsets.seekable?(100, 1060, 1061, 16000))
+    law(late(), expects: not RecordingOffsets.seekable?(100, 1061, 1200, 16000))
+    law(ended(), expects: not RecordingOffsets.seekable?(100, 1060, 1060, 16000))
+  end
+
   # Inputs represent matching speech evidence, track coverage and an archived gap.
   def seekable?(spoken, covered, gap), do: spoken and covered and not gap
 

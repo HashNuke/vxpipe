@@ -71,3 +71,26 @@ staff witness independently with `--codec g722`, `--codec prefer` or
 `VXPIPE_PRIVATE_CODEC=g722`. Echo terminates on the PBX. Only a call to
 the Library tests Gateway media. Restore the endpoint codec lists and
 verify the temporary contact has cleared after testing.
+
+## Automatic staff pickup
+
+Use only the separately authorized, isolated staff fixture. Its private caller
+1001 reaches 2125. The primary phone is 1002. If a separate test receiver
+keeps 1002 ringing until CANCEL and the approved flow has a single backup
+1003, add `--backup` to register that backup instead. Verify the published
+revision and exact QA grant before each call. Check for idle channels and
+unused registrations before and after the test. Each invocation places
+one live call and starts the paid speech runner.
+
+```sh
+uv run python -m call_probe.staff /path/to/authorized-profile.toml
+```
+
+The receiver sends its signature immediately after answering without a key
+press. The caller replies with a different signature after 1.5 seconds.
+Each direction reports matching 20 ms frames out of 50. At least 30 must
+match in sequence with at most one missing frame between matches. The opening must match within the first two frames.
+Missing prefix duration is a frame estimate relative to the best alignment.
+It includes any transport and playout losses. It does not measure speech
+intelligibility. A missing opening, unconfirmed call end or incomplete
+deregistration makes the command fail. Inspect the result before any retry.

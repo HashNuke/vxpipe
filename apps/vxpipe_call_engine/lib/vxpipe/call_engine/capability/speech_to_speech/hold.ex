@@ -93,7 +93,7 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech.Hold do
   defp release_input(state, epoch, rotate_origin?) do
     case Input.release(state, epoch) do
       {:ok, state} ->
-        state = %{state | input_turns: MapSet.new()}
+        state = %{state | input_turns: MapSet.new(), denial_window?: true}
 
         state =
           if rotate_origin?, do: %{state | origin_lifecycle_revision: make_ref()}, else: state

@@ -71,7 +71,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
         provider_turn,
         name,
         arguments,
-        retry_notice \\ nil
+        reply_notice \\ nil
       )
       when is_pid(capability) and is_binary(agent_id) and is_reference(call_ref) and
              (is_binary(provider_turn) or is_reference(provider_turn)) and is_binary(name) and
@@ -84,7 +84,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
           tool_call_id = native_tool_id(state.speech_to_speech_capability.activation_id, call_ref)
           check_new_id!(capability, tool_call_id)
 
-          with :ok <- authorize_reply(state.data_retry, retry_notice),
+          with :ok <- authorize_reply(state.data_retry, reply_notice),
                {:ok, binding} <- admit_binding(state, agent_id, name, arguments),
                pending = %{
                  agent_id: agent_id,
@@ -93,7 +93,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
                  tool_call_id: tool_call_id,
                  name: name,
                  binding: binding,
-                 context: tool_context(state, turn, tool_call_id, capability, connection)
+                 context:
+                   tool_context(state, turn, tool_call_id, capability, connection, call_ref)
                },
                :ok <- submit_sts_tool(capability, call_ref, binding, arguments, pending) do
             state = %{state | sts_tool_calls: Map.put(state.sts_tool_calls, call_ref, pending)}
@@ -113,7 +114,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
           else
             {:error, reason} ->
               fail_sts_tool(
-                DataRetry.native_rejected(state, retry_notice),
+                DataRetry.native_rejected(state, reply_notice),
                 capability,
                 connection,
                 turn,
@@ -302,7 +303,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
     end
   end
 
-  defp tool_context(state, turn, tool_call_id, capability, connection) do
+  defp tool_context(state, turn, tool_call_id, capability, connection, call_ref) do
     %ToolContext{
       tenant_id: state.snapshot.tenant_id,
       room_id: state.snapshot.room_id,
@@ -316,6 +317,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Tools do
       correlation_id: turn.correlation_id,
       tool_call_id: tool_call_id,
       source_capability: capability,
+      native_turn: Vxpipe.CallEngine.RoomAuthority.NativeInput.token(state),
+      native_call: call_ref,
       request_origin: :sts,
       tenant_timezone: state.snapshot.tenant_timezone
     }

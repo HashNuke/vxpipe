@@ -44,6 +44,37 @@ defmodule Vxpipe.Calls.CallRecordingStatusTest do
              "unavailable:missing_recording"
   end
 
+  test "an offset gap alone is not evidence of loss or exclusion" do
+    track = %{gapped_artifact("a1", 320) | status: :incomplete, kind: :room_track}
+    assert CallRecordingStatus.coverage([], [track]) == nil
+
+    assert CallRecordingStatus.coverage([], [%{track | terminal_reason: "completion_failed"}]) ==
+             "incomplete"
+  end
+
+  test "a policy gap is playable and complete unless capture also failed" do
+    opened = room_opened(%{"requested" => true, "configured" => true})
+    closed = fact(2, :archive_stream_closed, %{"recording_excluded" => true})
+    track = %{gapped_artifact("a1", 320) | status: :incomplete}
+    room_gap = %{track | kind: :room_track}
+
+    assert {:failed, _} =
+             CallRecordingStatus.component_decision([opened, closed], [track, room_gap])
+
+    assert {:complete, _} = CallRecordingStatus.component_decision([opened], [track])
+    assert {:complete, _} = CallRecordingStatus.component_decision([opened, closed], [track])
+
+    assert {:failed, _} =
+             CallRecordingStatus.component_decision([opened, closed], [
+               %{track | rejected_chunks: 1}
+             ])
+
+    assert {:failed, _} =
+             CallRecordingStatus.component_decision([opened, closed], [
+               %{track | object_reference: nil}
+             ])
+  end
+
   test "snapshotted requested with incomplete artifacts stays playable with honest completeness" do
     facts = [room_opened(%{"requested" => true, "configured" => true})]
     artifacts = [artifact("a1", 320, :incomplete)]
@@ -58,6 +89,44 @@ defmodule Vxpipe.Calls.CallRecordingStatusTest do
     assert details["reason"] == "incomplete_recording"
     assert details["artifact_count"] == 1
     assert details["incomplete_artifact_count"] == 1
+  end
+
+  test "failed capture leaves a playable but incomplete recording" do
+    closure = fact(2, :archive_stream_closed, %{"recording_capture_failed" => true})
+    facts = [room_opened(%{"requested" => true, "configured" => true}), closure]
+    artifacts = [artifact("survivor", 320, :complete)]
+
+    assert CallRecordingStatus.status(facts, artifacts) == "recorded"
+
+    assert {:failed,
+            %{
+              "reason" => "incomplete_recording",
+              "artifact_count" => 1,
+              "incomplete_artifact_count" => 0,
+              "recording_capture_failed" => true
+            }} = CallRecordingStatus.component_decision(facts, artifacts)
+
+    assert {:failed, %{"recording_capture_failed" => true}} =
+             CallRecordingStatus.component_decision(facts, [])
+  end
+
+  test "only an explicit writer failure on closure can override complete recordings" do
+    artifacts = [artifact("a1", 320, :complete)]
+    opened = room_opened(%{"requested" => true, "configured" => true})
+
+    for other <- [
+          fact(2, :archive_stream_closed, %{"incomplete" => true}),
+          fact(2, :archive_stream_closed, %{"recording_capture_failed" => false}),
+          fact(2, :participant_left, %{"recording_capture_failed" => true})
+        ] do
+      assert {:complete, _} = CallRecordingStatus.component_decision([opened, other], artifacts)
+    end
+
+    closure = fact(2, :archive_stream_closed, %{"recording_capture_failed" => true})
+    denied = room_opened(%{"requested" => false, "configured" => true})
+    assert {:prohibited, _} = CallRecordingStatus.component_decision([denied, closure], [])
+    missing = room_opened(%{"requested" => true, "configured" => false})
+    assert {:unconfigured, _} = CallRecordingStatus.component_decision([missing, closure], [])
   end
 
   test "gapped but complete artifacts stay playable" do

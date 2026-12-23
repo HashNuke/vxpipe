@@ -18,6 +18,9 @@ defmodule Vxpipe.CallEngine.TestOutboundLegConnector do
       is_map(context) and Map.get(context, :result) == :caller_id_rejected ->
         {:error, :caller_id_rejected}
 
+      is_map(context) and Map.get(context, :result) == :not_submitted ->
+        {:error, :not_submitted}
+
       is_map(context) and Map.get(context, :result) == :failed ->
         {:error, :test_submission_failed}
 
@@ -33,6 +36,15 @@ defmodule Vxpipe.CallEngine.TestOutboundLegConnector do
   def disconnect(context, reference) do
     observer = observer(context)
     send(observer, {:test_outbound_leg_disconnect, self(), reference})
+
+    if is_map(context) and Map.get(context, :hold_cleanup, false) do
+      receive do
+        :finish_cleanup -> :ok
+      after
+        2000 -> :ok
+      end
+    end
+
     :ok
   end
 

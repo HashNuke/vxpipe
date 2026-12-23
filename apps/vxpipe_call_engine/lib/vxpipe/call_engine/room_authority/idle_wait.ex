@@ -6,7 +6,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.IdleWait do
 
   alias Vxpipe.CallEngine.RoomAuthority.{
     AgentOutput,
-    IdleNotification,
+    AgentNotification,
     State,
     TextCapability,
     TurnState
@@ -189,7 +189,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.IdleWait do
   end
 
   defp expire(%State{idle_wait: wait} = state) do
-    case IdleNotification.new(state, wait.context.connection_id) do
+    case AgentNotification.new(state, wait.context.connection_id) do
       {:ok, command} ->
         send(wait.coordinator, {:vxpipe_idle_expired, self(), wait.token, command})
         reply_and_release(wait, {:ok, %{"status" => "expired"}})

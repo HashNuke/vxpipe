@@ -36,7 +36,8 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
   def present(%CallInspectionResult{} = result) do
     plan = result.prepared_call.plan
     status = recording(result)
-    offsets = Vxpipe.Console.RecordingOffsets.for_call(result, status)
+    finals = Vxpipe.Console.CompletedSpeech.index(result.history.facts)
+    offsets = Vxpipe.Console.RecordingOffsets.for_call(result, status, finals)
     variables = VariableActivity.project(result.history.variable_snapshots, plan.call_variables)
     targets = CallTimeline.targets(result.history.facts, variables.updates)
     participants = participants(result.prepared_call, result.history)
@@ -45,11 +46,18 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
 
     %{
       "schema_version" => 1,
-      "call" => call(result.call, result.prepared_call, status),
+      "call" => call(result.call, result.prepared_call, recording_details(result, status)),
       "incarnation" => incarnation(result.prepared_call),
       "participants" => participants,
       "timeline" =>
-        timeline(result.history, participants, plan, targets, variables.updates, offsets),
+        timeline(
+          result.history,
+          participants,
+          plan,
+          targets,
+          variables.updates,
+          {offsets, finals}
+        ),
       "variables" => variables(variables.history, plan.call_variables, targets),
       "guardrails" => CallInspectionGuardrails.entities(result.history, result.usage, sequences),
       "metrics" => metrics ++ rewrite_metrics(result.history),
@@ -78,6 +86,15 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
 
     Map.put(response, "audio_quality", rows)
   end
+
+  defp recording_details(result, "recorded") do
+    case Vxpipe.Calls.CallRecordingStatus.coverage(result.history.facts, result.artifacts || []) do
+      nil -> "recorded"
+      coverage -> %{"status" => "recorded", "coverage" => coverage}
+    end
+  end
+
+  defp recording_details(_, status), do: status
 
   defp recording(%CallInspectionResult{} = result) do
     artifacts = Map.get(result, :artifacts, []) || []
@@ -291,7 +308,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
     |> Enum.map(&%{"name" => &1, "description" => ""})
   end
 
-  defp timeline(%CallHistory{} = history, participants, plan, targets, updates, offsets) do
+  defp timeline(%CallHistory{} = history, participants, plan, targets, updates, {offsets, finals}) do
     participant_names =
       Map.new(participants, fn entity -> {entity["id"], entity["value"]["name"]} end)
 
@@ -312,6 +329,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
           names: participant_names,
           plan: plan,
           targets: targets,
+          finals: finals,
           offsets: offsets
         })
       )
@@ -350,15 +368,24 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
   def update_label(:response), do: "Data request response"
   def update_label(:api), do: "API update"
 
+  defp timeline_entity(
+         %CallTimelineEntry{kind: :participant_transcription_final, id: id} = entry,
+         %{finals: finals} = context
+       )
+       when is_map_key(finals, id), do: project_message(entry, context)
+
   defp timeline_entity(%CallTimelineEntry{kind: kind} = entry, context)
-       when kind in [:accepted_input, :agent_output_generated] do
-    case MessagePayload.project(kind, entry.payload, entry.participant_id) do
+       when kind in [:accepted_input, :agent_output_generated],
+       do: project_message(entry, context)
+
+  defp timeline_entity(%CallTimelineEntry{} = entry, names), do: activity_entity(entry, names)
+
+  defp project_message(entry, context) do
+    case MessagePayload.project(entry.kind, entry.payload, entry.participant_id) do
       %{text: text} = content -> message_entity(entry, text, content, context.offsets)
       nil -> activity_entity(entry, context)
     end
   end
-
-  defp timeline_entity(%CallTimelineEntry{} = entry, names), do: activity_entity(entry, names)
 
   defp message_entity(entry, text, content, offsets) do
     content =

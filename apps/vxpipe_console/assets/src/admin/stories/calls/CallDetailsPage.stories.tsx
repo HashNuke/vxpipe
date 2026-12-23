@@ -1,3 +1,4 @@
+import { expect, within } from "storybook/test";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { CallDetailsStory } from "../../CallDetailsStory";
@@ -18,6 +19,8 @@ const meta = {
         "data-request-live",
         "data-request-rejected",
         "recorded",
+        "recorded-exclusions",
+        "recorded-incomplete",
         "recording-unavailable",
         "partial-archive",
         "long-content",
@@ -44,6 +47,18 @@ export const DataRequestVariables: Story = { args: { scenario: "data-request", i
 export const DataRequestLive: Story = { args: { scenario: "data-request-live" } };
 export const DataRequestRejected: Story = { args: { scenario: "data-request-rejected" } };
 export const Recorded: Story = { args: { scenario: "recorded", theme: "light" } };
+export const RecordedWithExclusions: Story = {
+  args: { scenario: "recorded-exclusions", theme: "light" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("Recorded with exclusions")).toBeVisible();
+  },
+};
+export const IncompleteRecording: Story = {
+  args: { scenario: "recorded-incomplete", theme: "light" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("Incomplete recording")).toBeVisible();
+  },
+};
 export const PlaybackOnly: Story = { args: { scenario: "recorded", theme: "light", downloadAvailable: false } };
 export const PlaybackError: Story = { args: { scenario: "recorded", theme: "light", playbackError: true } };
 export const RecordingUnavailable: Story = { args: { scenario: "recording-unavailable" } };

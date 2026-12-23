@@ -9,6 +9,7 @@ defmodule Vxpipe.Calls.ProbeReservation do
 
     with true <- AsteriskAccount.valid_id?(id),
          true <- AsteriskAccount.extension?(profile["sip_extension"]),
+         true <- registered_extension?(profile, tenant, id, options),
          {:ok, route} <-
            Flows.resolve_telephony_route(
              {:tenant, tenant},
@@ -26,4 +27,18 @@ defmodule Vxpipe.Calls.ProbeReservation do
       _ -> {:error, :probe_denied}
     end
   end
+
+  defp registered_extension?(
+         %{"sip_phone_entry" => _, "sip_extension" => extension},
+         tenant,
+         id,
+         options
+       ) do
+    case Vxpipe.Calls.SIPAccounts.list(tenant, options) do
+      {:ok, rows} -> Enum.any?(rows, &(&1.id == id and &1.extension == extension))
+      _ -> false
+    end
+  end
+
+  defp registered_extension?(_, _, _, _), do: true
 end

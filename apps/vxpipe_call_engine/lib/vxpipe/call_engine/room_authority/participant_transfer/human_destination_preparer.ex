@@ -14,6 +14,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
 
   @type failure_reason ::
           :caller_id_rejected
+          | :staff_not_dialed
           | :destination_connection_unavailable
           | :destination_participant_unavailable
           | :destination_plan_unavailable
@@ -34,7 +35,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
       when is_integer(deadline_ms) do
     with {:ok, %HumanDestination{} = destination} <-
            PlanStartup.human_destination(runtime.plan, participant, runtime.startup_options),
-         {:ok, voice} <- Runtime.destination_text_to_speech(runtime, participant),
+         {:ok, voice} <- briefing_voice(request, runtime, participant),
          {:ok, prepared} <- prepare_participant(destination, request) do
       case prepare_voice_and_leg(runtime, request, participant, voice, deadline_ms, prepared) do
         {:ok, capability, leg} ->
@@ -55,6 +56,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
       {:error, reason} -> {:error, reason}
     end
   end
+
+  defp briefing_voice(%Request{trigger: %Vxpipe.CallEngine.EntryHandoff{}}, _, _), do: {:ok, nil}
+
+  defp briefing_voice(_, runtime, participant),
+    do: Runtime.destination_text_to_speech(runtime, participant)
 
   defp prepare_participant(destination, request) do
     case ParticipantLifecycle.prepare(destination.command, request.incarnation_id,
@@ -78,13 +84,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
              prepared.participant_supervisor
            ) do
       with :ok <- await_text_to_speech(capability, request, deadline_ms),
-           {:ok, leg} <- prepare_connection(runtime, participant, incarnation_id, deadline_ms) do
+           {:ok, leg} <- prepare_connection(runtime, participant, request, deadline_ms) do
         {:ok, capability, leg}
       end
     else
       {:error, _reason} -> {:error, :destination_text_to_speech_unavailable}
     end
   end
+
+  defp await_text_to_speech(nil, %Request{trigger: %Vxpipe.CallEngine.EntryHandoff{}}, _), do: :ok
 
   defp await_text_to_speech(text_to_speech, request, deadline_ms) do
     case TextToSpeech.readiness(text_to_speech.pid) do
@@ -139,24 +147,38 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
   defp prepare_connection(
          _runtime,
          %Participant{connection: %{service: :web}},
-         _incarnation_id,
+         _request,
          _deadline_ms
        ) do
     {:ok, nil}
   end
 
-  defp prepare_connection(runtime, participant, incarnation_id, deadline_ms) do
+  defp prepare_connection(runtime, participant, transfer, deadline_ms) do
     remaining_ms = remaining(deadline_ms)
 
     with true <- remaining_ms > 0,
          {:ok, request} <-
-           OutboundLegRequestResolver.resolve(runtime.plan, participant, incarnation_id) do
+           OutboundLegRequestResolver.resolve(runtime.plan, participant, transfer.incarnation_id) do
+      timeout =
+        if match?(%Vxpipe.CallEngine.EntryHandoff{}, transfer.trigger),
+          do: request.ring_timeout_ms || 30_000,
+          else: request.ring_timeout_ms
+
       case OutboundLegConnector.connect(
              Keyword.get(runtime.startup_options, :outbound_leg_connector),
-             request,
+             %{
+               request
+               | ring_timeout_ms: timeout,
+                 entry_attempt:
+                   if(match?(%Vxpipe.CallEngine.EntryHandoff{}, transfer.trigger),
+                     do: transfer.trigger.attempt
+                   ),
+                 room_owner: Keyword.fetch!(runtime.startup_options, :owner)
+             },
              remaining_ms
            ) do
         {:ok, leg} -> {:ok, leg}
+        {:error, :not_submitted} -> {:error, :staff_not_dialed}
         {:error, :caller_id_rejected} = rejection -> rejection
         {:error, _reason} -> {:error, :destination_connection_unavailable}
       end

@@ -119,7 +119,14 @@ function routes(policy: MediaPolicy | undefined, previous: string, next: string 
 function rewriteReferences(source: FlowSource, previous: string, next: string | null): void {
   if (source.incoming_call) {
     if (source.incoming_call.caller === previous) source.incoming_call.caller = next ?? "";
-    if (source.incoming_call.handled_by === previous) source.incoming_call.handled_by = next ?? "";
+    if (source.incoming_call.handled_by === previous) {
+      source.incoming_call.handled_by = next ?? "";
+      if (!next) delete source.incoming_call.phone_handler;
+    }
+    if (source.incoming_call.phone_handler?.fallback === previous) {
+      // Keep deletion visible without allowing a reused key to inherit the route.
+      source.incoming_call.phone_handler.fallback = next ?? "(removed)";
+    }
   }
   if (source.outgoing_call) {
     if (source.outgoing_call.callee === previous) source.outgoing_call.callee = next ?? "";

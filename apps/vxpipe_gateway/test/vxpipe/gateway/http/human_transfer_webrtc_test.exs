@@ -636,6 +636,73 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     assert MapSet.size(attempts) == 3
   end
 
+  test "automatic phone backup keeps the existing caller after cancelling a playing ring" do
+    phone = fn number ->
+      %{
+        type: "human",
+        connection: %{
+          service: "primary-phone",
+          mode: "dial",
+          number: number,
+          caller_id: %{type: "number", number: "+15550001201"}
+        }
+      }
+    end
+
+    source = %{
+      schema_version: Flow.schema_version(),
+      wait_sounds: %{call_setup: nil},
+      incoming_call: %{caller: "caller", handled_by: "desk", phone_handler: %{fallback: "backup"}},
+      defaults: %{model_type: "llm", capabilities: %{}},
+      participants: %{
+        "caller" => %{
+          type: "human",
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
+        },
+        "desk" => phone.("+15550001001"),
+        "backup" => phone.("+15550001002")
+      }
+    }
+
+    assert {:ok, flow} = Flow.new(source, resource_id: "direct", revision: 1)
+
+    assert {:ok, invocation} =
+             CallInvocation.new(%{flow: %{id: "direct", revision: 1}, transport: %{type: "web"}},
+               tenant_id: "tenant",
+               actor_id: "actor",
+               call_id: unique_id("call"),
+               room_id: unique_id("room")
+             )
+
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+
+    assert {:ok, room} =
+             CallEngine.TestCallStartup.start_call(plan,
+               outbound_leg_connector: {CallEngine.TestOutboundLegConnector, self()}
+             )
+
+    caller = issue_session(plan, room, plan.participants["caller"].participant_id)
+    peer = connect(caller.session_id, "chat", false)
+    assert_receive {:test_outbound_leg_connect, _, primary, _}, 2000
+    assert primary.to == "+15550001001"
+    [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
+    monitor = Process.monitor(authority)
+    assert_receive {:ex_webrtc, client, {:rtp, _, _, %Packet{}}} when client == peer.client, 2000
+    send(authority, {:vxpipe_staff_released, primary.entry_attempt, self(), :no_answer})
+    assert_receive {:test_outbound_leg_disconnect, _, _}, 2000
+
+    receive do
+      {:test_outbound_leg_connect, _, backup, _} ->
+        assert backup.to == "+15550001002"
+        assert backup.call_id == primary.call_id
+
+      {:DOWN, ^monitor, :process, ^authority, reason} ->
+        flunk("caller ended during backup: #{inspect(reason)}")
+    after
+      2000 -> flunk("backup did not dial")
+    end
+  end
+
   @tag changing_listeners: true
   @tag :controlled_late_attachment
   test "five-participant handoff retains wait cursors through monitor addition and reconnection" do

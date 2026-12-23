@@ -28,6 +28,9 @@ defmodule Vxpipe.CallEngine.RoomMixer.Policy do
       {sink_dropped, subscriptions} =
         SubscriptionCatalog.install_policy(state.subscriptions, snapshot)
 
+      if egress_dropped > 0 and excluded?(state.policy, snapshot),
+        do: RecordingEgress.excluded(recording_egress)
+
       {:ok,
        %{
          state
@@ -40,4 +43,10 @@ defmodule Vxpipe.CallEngine.RoomMixer.Policy do
        }}
     end
   end
+
+  @doc false
+  def excluded?(%{effective: %{record_audio: true}}, %{effective: %{record_audio: false}}),
+    do: true
+
+  def excluded?(_, _), do: false
 end

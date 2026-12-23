@@ -105,6 +105,33 @@ the flow omits a number. The initial destination cannot come from a call variabl
 The initial outgoing leg uses the saved service’s outbound caller ID. Ring timeout defaults to 30
 seconds and accepts 5–60 seconds. See [Configuring telephony and models](telephony-and-models.md).
 
+### Ring a staff phone first
+
+To send callers straight to the library desk, set up a human participant with a
+[fixed phone number](telephony-and-models.md) or [private extension](asterisk.md).
+Set **Ring for** to 20 seconds on the librarian’s **Connection** tab. In Entry,
+choose **Librarian** under **Handled by**. Under **If unanswered**, choose
+**End call**, an agent or another staff member with a fixed number or private
+extension. Variable destinations are available only for ordinary transfers.
+
+This example rings the librarian first, then the backup desk if the librarian
+is busy or does not answer. Each phone uses its own ring time. If the second
+attempt fails, the call ends. If Vxpipe cannot confirm the first attempt has
+stopped, it ends the call without starting another dial.
+
+```json
+{"incoming_call":{"caller":"customer","handled_by":"librarian","phone_handler":{"fallback":"backup_desk"}}}
+```
+
+For **End call**, use `"phone_handler": {}`. The explicit setting is required
+for a dialed handler. Omit it for an agent or direct receiver.
+
+By default the caller hears ringing while the phone dials. Use
+[Transfer to human](opening-audio.md#wait-sounds) for silence or custom audio.
+Once the phone answers and
+audio is ready, both people can speak. **Voicemail can answer too.** If the
+person must confirm before joining, use a [screened transfer](transfers.md).
+
 ## Who speaks first
 
 Use the agent participant's `first_message.mode` to choose who speaks first.

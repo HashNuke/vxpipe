@@ -241,6 +241,7 @@ defmodule Vxpipe.Gateway.Media.RoomAudioEgressPolicyTest do
     participants =
       Map.new(["receiver", "destination", "observer"], &{&1, other_human})
       |> Map.put("caller", caller_human)
+      |> Map.put("receiver", caller_human)
 
     participants =
       put_in(participants["destination"][:while_present], restriction)

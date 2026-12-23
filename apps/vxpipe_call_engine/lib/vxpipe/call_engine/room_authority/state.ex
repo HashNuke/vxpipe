@@ -24,7 +24,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
                 outgoing_call: nil,
                 outgoing_admission: nil,
                 media_policy_monitor: nil,
-                recording_clock: nil,
+                recording: nil,
                 connection_monitors: %{},
                 connections: %{},
                 participant_transfer_runtime: nil,
@@ -69,8 +69,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
                 source_cutover: nil,
                 speech_to_speech_policy_revision: 0,
                 sts_turns: %{},
+                sts_hangup: nil,
                 sts_output_sequence: 0,
                 sts_caller_turns: %{},
+                sts_trigger: nil,
+                sts_last_input: nil,
                 sts_caller_sequence: 0,
                 sts_tool_calls: %{},
                 sts_tool_sequence: 0
@@ -85,7 +88,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
             | %{
                 connection_id: String.t(),
                 participant_id: String.t(),
-                outbound_leg: nil | Vxpipe.CallEngine.Telephony.OutboundLegHandle.t()
+                outbound_leg: nil | Vxpipe.CallEngine.Telephony.OutboundLegHandle.t(),
+                hung_up?: boolean()
               },
           activated_agent_participant_ids: MapSet.t(String.t()),
           call_lifecycle: nil | pid(),
@@ -94,7 +98,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
           first_message: FirstMessage.t(),
           media_policy_authority: nil | pid(),
           media_policy_monitor: nil | reference(),
-          recording_clock: nil | (-> integer()),
+          recording:
+            nil | %{clock: (-> integer()), token: reference(), report_failure: (-> :ok) | nil},
           agent_turns: map(),
           action_announcement: nil | Vxpipe.CallEngine.RoomAuthority.ActionAnnouncement.t(),
           background_tool_calls: map(),
@@ -133,8 +138,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.State do
           source_cutover: nil | map(),
           speech_to_speech_policy_revision: non_neg_integer(),
           sts_turns: map(),
+          sts_hangup: map() | nil,
           sts_output_sequence: non_neg_integer(),
           sts_caller_turns: map(),
+          sts_trigger: struct() | nil,
+          sts_last_input: nil | atom() | String.t() | {:recognizing, String.t()},
           sts_caller_sequence: non_neg_integer(),
           sts_tool_calls: map(),
           sts_tool_sequence: non_neg_integer()

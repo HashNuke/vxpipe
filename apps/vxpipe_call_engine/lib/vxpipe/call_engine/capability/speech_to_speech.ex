@@ -77,6 +77,10 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   def bind_input(capability, ingress),
     do: GenServer.call(capability, {:bind_input, ingress}, @call_timeout)
 
+  def transfer_denied(capability) do
+    send(capability, {:vxpipe_transfer_denied, self()})
+  end
+
   @spec push_text(pid(), String.t()) :: :ok | {:error, term()}
   def push_text(capability, text) when is_pid(capability) and is_binary(text) do
     GenServer.call(capability, {:push_text, text}, @call_timeout)
@@ -184,6 +188,8 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
           data_events: %{},
           data_wait_id: nil,
           data_retry_id: nil,
+          reply_only?: false,
+          denial_window?: false,
           data_output_sequence: nil,
           suppressed_activity: nil,
           human_id: Keyword.fetch!(options, :human_id),
@@ -251,9 +257,12 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
   end
 
   @impl true
-  def handle_call({:data_input, activation, id}, {owner, _}, state)
-      when is_binary(id) or is_nil(id),
-      do: DataEvents.claim(state, owner, activation, id)
+  def handle_call({:data_input, activation, id, call}, {owner, _}, state)
+      when is_binary(id) or is_nil(id) do
+    if is_nil(call) or ToolEvents.current?(state, call),
+      do: DataEvents.claim(state, owner, activation, id),
+      else: {:reply, false, state}
+  end
 
   def handle_call(:input_format, _from, state), do: {:reply, Input.format(state), state}
 
@@ -350,6 +359,20 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
     do: ToolEvents.deliver_result(state, call, result, owner)
 
   @impl true
+  def handle_info({:vxpipe_transfer_denied, owner}, %{owner: owner, denial_window?: true} = state) do
+    state = %{state | denial_window?: false}
+
+    if DataEvents.idle?(state) do
+      {result, state} = ResponseOrigins.submit(state, {:platform_event, :transfer_denied})
+      accepted? = result == :ok or match?({:ok, _}, result)
+      {:noreply, %{state | reply_only?: ToolEvents.restrict_reply?(state.reply_only?, accepted?)}}
+    else
+      {:noreply, state}
+    end
+  end
+
+  def handle_info({:vxpipe_transfer_denied, _}, state), do: {:noreply, state}
+
   def handle_info(
         {:vxpipe_speech, %Event{session: session, kind: :ready} = event},
         %{session: session} = state
@@ -555,6 +578,9 @@ defmodule Vxpipe.CallEngine.Capability.SpeechToSpeech do
     with :ok <- Session.ack(state.session, event),
          {:ok, state} <- Input.track_turn(state, event.turn_ref),
          {:ok, state} <- CallerEvents.forward(state, event) do
+      state =
+        if state.held?, do: state, else: %{state | reply_only?: false, denial_window?: false}
+
       send(
         state.owner,
         {:vxpipe_sts_speech_started, self(), state.agent_id, event.turn_ref}

@@ -39,6 +39,53 @@ defmodule Vxpipe.Persistence.EntryOpeningCodecTest do
     assert_started(decoded)
   end
 
+  test "a stored staff handler survives strict decoding" do
+    {_, plan} = compile_entry_flow(%{type: "none"})
+    handler = %Flow.PhoneHandler{fallback: "desk"}
+    caller = plan.participants["caller"]
+
+    staff = %{
+      caller
+      | connection: %{
+          caller.connection
+          | mode: :dial,
+            admission: :transfer,
+            ring_timeout_ms: 5000
+        }
+    }
+
+    plan = %{
+      plan
+      | phone_handler: handler,
+        participants: Map.put(plan.participants, "desk", staff)
+    }
+
+    for invalid <- [Map.delete(handler, :fallback), Map.put(handler, :extra, true)] do
+      assert {:error, :invalid_stored_call_plan} =
+               %{plan | phone_handler: invalid}
+               |> ResolvedPlanCodec.encode()
+               |> ResolvedPlanCodec.decode()
+    end
+
+    assert {:ok, ^plan} = plan |> ResolvedPlanCodec.encode() |> ResolvedPlanCodec.decode()
+  end
+
+  test "legacy plan bytes and digests survive the staff timer upgrade" do
+    {_, plan} = compile_entry_flow(%{type: "none"})
+
+    legacy =
+      plan
+      |> Map.drop([:phone_handler, :diagnostic, :data_requests])
+      |> update_in(
+        [Access.key(:participants), "caller", Access.key(:connection)],
+        &Map.drop(&1, [:ring_timeout_ms, :connection_type, :sip_credential_id])
+      )
+      |> :erlang.term_to_binary([:deterministic])
+
+    assert {:ok, ^plan} = ResolvedPlanCodec.decode(legacy)
+    assert legacy == ResolvedPlanCodec.encode(plan)
+  end
+
   test "stored plans must match the current schema at the root and on participants" do
     {_flow, plan} = compile_entry_flow(%{type: "none"})
     caller = plan.participants["caller"]

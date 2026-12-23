@@ -21,10 +21,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
   alias Vxpipe.CallEngine.Tool.ParticipantTransfer.Request
 
   @enforce_keys [:binding, :monitor]
-  defstruct @enforce_keys ++ [timer: nil, playback: nil, voice_preparation: nil]
+  defstruct @enforce_keys ++ [backup: nil, timer: nil, playback: nil, voice_preparation: nil]
 
   @type t :: %__MODULE__{
           binding: {Participant.t(), String.t(), pid()},
+          backup: term(),
           monitor: reference(),
           playback: Playback.t() | nil,
           voice_preparation: map() | nil,
@@ -41,7 +42,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
   def start(plan, options, deadline, state) do
     entry = Map.fetch!(plan.participants, "__entry__")
 
-    if entry.opening || entry.keypad_actions != [] ||
+    if plan.phone_handler || entry.opening || entry.keypad_actions != [] ||
          Map.fetch!(plan.participants, plan.entry_receiver).kind == :agent do
       start_run(plan, options, deadline, state)
     else
@@ -224,7 +225,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
   def startup_prepared(%{entry_run: %{binding: {entry, activation, _}, timer: nil}} = state)
       when entry.keypad_actions != [] do
     with {:ok, deadline} <-
-           CallLifecycle.allow_key_wait(state.call_lifecycle, entry.wait_for_key_ms) do
+           CallLifecycle.allow_entry_wait(state.call_lifecycle, entry.wait_for_key_ms) do
       timer =
         Process.send_after(self(), {:entry_key_wait_elapsed, activation}, entry.wait_for_key_ms)
 
@@ -264,7 +265,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
     fallback = Map.fetch!(plan.participants, plan.entry_receiver)
 
     # A mapped transfer replaces the directly bound human as well as Entry.
-    if fallback.kind == :human do
+    if fallback.kind == :human and is_nil(plan.phone_handler) do
       ParticipantLifecycle.retire(fallback.participant_id, state)
     else
       state
@@ -284,6 +285,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
     plan = state.participant_transfer_runtime.plan
 
     case Map.fetch!(plan.participants, plan.entry_receiver) do
+      %{kind: :human, connection: %{mode: :dial}} = receiver ->
+        transfer(state, receiver, reason)
+
       %{kind: :agent} = receiver ->
         transfer(state, receiver, reason)
 
@@ -341,6 +345,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Entry do
       request_origin: :entry,
       reason: nil,
       trigger: %EntryHandoff{
+        attempt: if(plan.phone_handler, do: make_ref()),
         activation_id: activation,
         reason: reason
       }

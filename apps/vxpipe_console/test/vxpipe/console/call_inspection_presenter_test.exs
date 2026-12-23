@@ -130,6 +130,41 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
     assert response["call"]["terminal_reason"] == "no_key_pressed"
   end
 
+  test "transfer failures display only recognized outcomes in the existing activity text" do
+    for {trigger, cause, label} <- [
+          {"model", "destination_connection_unavailable", "failed"},
+          {"model", "staff_connection_failed", "failed"},
+          {nil, "staff_connection_failed", "failed"},
+          {"entry", "staff_busy", "busy"},
+          {"entry", "staff_unanswered", "no answer"},
+          {"entry", "staff_rejected", "declined"},
+          {"entry", "destination_connection_unavailable", "failed"},
+          {"entry", "staff_connection_failed", "connection failed"},
+          {"entry", "private detail", "failed"}
+        ] do
+      failure =
+        fact(:participant_transfer_failed, 1, ~U[2026-09-16 09:00:00Z],
+          payload: %{
+            "trigger" => if(trigger, do: %{"type" => trigger}),
+            "cause" => cause,
+            "destination_participant_id" => "assistant-runtime"
+          }
+        )
+
+      history = CallHistory.new([failure], %VariableSnapshotHistory{snapshots: [], latest: nil})
+
+      response =
+        CallInspectionPresenter.present(%{
+          result()
+          | history: history,
+            prepared_call: prepared_call()
+        })
+
+      assert [entry] = response["timeline"]
+      assert entry["value"]["text"] == "Transfer to Assistant · #{label}"
+    end
+  end
+
   test "presents keypad actions and transfer triggers with the runtime participant identity" do
     trigger = %{"type" => "dtmf", "pressed_by" => "support", "event_id" => "press", "key" => "9"}
 

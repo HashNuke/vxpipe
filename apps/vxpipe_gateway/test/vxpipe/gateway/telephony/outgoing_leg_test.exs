@@ -497,6 +497,37 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     end
   end
 
+  test "an adapter failure after dispatch cannot certify that no staff dial started", context do
+    observer = self()
+
+    registry =
+      Vxpipe.Gateway.TestTelephonyServiceRepository.registry(
+        enabled: true,
+        services: [service_options(self(), api_key: "blocked:#{:erlang.pid_to_list(self())}")]
+      )
+
+    options = [
+      leg_id: fn -> context.leg_id end,
+      media_admission: context.media_admission,
+      service_registry: registry
+    ]
+
+    start_supervised!(
+      {Task,
+       fn ->
+         send(
+           observer,
+           {:transfer_result,
+            OutgoingLegConnector.connect(options, %{request() | entry_attempt: make_ref()}, 2000)}
+         )
+       end}
+    )
+
+    assert_receive {:test_telephony_dial_pending, worker}, 1_000
+    send(worker, :misleading_dial_error)
+    assert_receive {:transfer_result, {:error, :outbound_connection_unavailable}}, 2000
+  end
+
   test "a transfer connector timeout retains a pending dial for late cancellation", context do
     observer = self()
 
@@ -873,26 +904,43 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     refute_receive {:test_telephony_dial, _}, 20
   end
 
-  test "room loss while ringing hangs up the exact initial leg once", context do
-    room = start_supervised!({Task, fn -> receive do: (:stop -> :ok) end})
-    request = %{request() | purpose: :initial, room_owner: room, attempt_id: make_ref()}
+  for {purpose, reason} <- [initial: :call_cancelled, transfer: :transfer_cancelled] do
+    test "room loss while ringing hangs up the exact #{purpose} leg once", context do
+      room = start_supervised!({Task, fn -> receive do: (:stop -> :ok) end})
 
-    assert {:ok, leg} =
-             LegSupervisor.start_outgoing(
-               LegSupervisor,
-               context.leg_id,
-               request,
-               service(self(), []),
-               context.media_admission
-             )
+      request = %{
+        request()
+        | purpose: unquote(purpose),
+          room_owner: room,
+          attempt_id: make_ref(),
+          entry_attempt: if(unquote(purpose) == :transfer, do: make_ref())
+      }
 
-    assert :ok = OutgoingLeg.await(leg, 1_000)
-    monitor = Process.monitor(leg)
-    send(room, :stop)
-    assert_receive {:test_telephony_end_leg, %EndLeg{reason: :call_cancelled}}, 1_000
-    assert :ok = OutgoingLeg.dispatch(leg, ended_event(:hangup), 1_000)
-    assert_receive {:DOWN, ^monitor, :process, ^leg, :normal}, 1_000
-    refute_receive {:test_telephony_end_leg, _}, 20
+      assert {:ok, leg} =
+               LegSupervisor.start_outgoing(
+                 LegSupervisor,
+                 context.leg_id,
+                 request,
+                 service(self(), []),
+                 context.media_admission
+               )
+
+      assert :ok = OutgoingLeg.await(leg, 1_000)
+      monitor = Process.monitor(leg)
+      send(room, :stop)
+      leg_id = context.leg_id
+
+      assert_receive {:test_telephony_end_leg,
+                      %EndLeg{
+                        reason: unquote(reason),
+                        leg: %{leg_id: ^leg_id, provider_call_control_id: "outbound-call-control"}
+                      }},
+                     1_000
+
+      assert :ok = OutgoingLeg.dispatch(leg, ended_event(:hangup), 1_000)
+      assert_receive {:DOWN, ^monitor, :process, ^leg, :normal}, 1_000
+      refute_receive {:test_telephony_end_leg, _}, 20
+    end
   end
 
   test "a late identity after abandoned unknown submission is cancelled without another dial",
@@ -965,6 +1013,156 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     assert binding.provider_call_control_id == "outbound-call-control"
     assert binding.provider_call_leg_id == "outbound-call-leg"
     assert binding.provider_call_session_id == "outbound-call-session"
+  end
+
+  test "only a confirmed carrier end releases an Entry attempt", context do
+    token = make_ref()
+    request = %{request() | entry_attempt: token, room_owner: self()}
+
+    assert {:ok, leg} =
+             LegSupervisor.start_outgoing(
+               LegSupervisor,
+               context.leg_id,
+               request,
+               service(self(), []),
+               context.media_admission
+             )
+
+    assert :ok = OutgoingLeg.await(leg, 1000)
+    assert :ok = OutgoingLeg.disconnect(leg, 1000)
+    refute_received {:vxpipe_staff_released, _, _, _}
+    assert :ok = OutgoingLeg.dispatch(leg, lifecycle_event(:ended, end_reason: :busy), 1000)
+    assert_receive {:vxpipe_staff_released, ^token, ^leg, :busy}
+  end
+
+  for {outcome, reason} <- [
+        expiry: :no_answer,
+        decline: :rejected,
+        cancelled: :hangup,
+        cancelled_unavailable: :failed,
+        failed: :failed,
+        unavailable: :connection_failed
+      ] do
+    test "staff release reports #{outcome} only after carrier confirmation", context do
+      token = make_ref()
+      request = %{request() | entry_attempt: token, room_owner: self(), ring_timeout_ms: 5000}
+
+      assert {:ok, leg} =
+               LegSupervisor.start_outgoing(
+                 LegSupervisor,
+                 context.leg_id,
+                 request,
+                 service(self(), []),
+                 context.media_admission
+               )
+
+      assert :ok = OutgoingLeg.await(leg, 1000)
+
+      if unquote(outcome) in [:cancelled, :cancelled_unavailable],
+        do: OutgoingLeg.disconnect(leg, 1000)
+
+      if unquote(outcome) in [:expiry, :cancelled, :cancelled_unavailable] do
+        send(leg, :staff_ring_elapsed)
+        assert_receive {:test_telephony_end_leg, _}, 1000
+      end
+
+      refute_received {:vxpipe_staff_released, _, _, _}
+
+      event =
+        lifecycle_event(:ended,
+          end_reason:
+            if(unquote(outcome) in [:failed, :unavailable, :cancelled_unavailable],
+              do: :failed,
+              else: :hangup
+            ),
+          callee_declined?: unquote(outcome) == :decline,
+          connection_failed?: unquote(outcome) in [:unavailable, :cancelled_unavailable]
+        )
+
+      assert :ok = OutgoingLeg.dispatch(leg, event, 1000)
+      assert_receive {:vxpipe_staff_released, ^token, ^leg, unquote(reason)}
+    end
+  end
+
+  test "a verified answer keeps its receipt time if processing crosses expiry" do
+    timer = Process.send_after(self(), :staff_ring_elapsed, 5000)
+    state = %{staff_ring: {5000, timer}, monotonic_clock: fn -> 5001 end}
+    assert %{staff_ring: nil} = Vxpipe.Gateway.Telephony.StaffRing.answer(state, 4999)
+  end
+
+  test "a transfer that expires during dial preparation never submits", context do
+    clock = start_supervised!({Agent, fn -> 0 end})
+    request = %{request() | ring_timeout_ms: 5000}
+
+    assert {:ok, leg} =
+             LegSupervisor.start_outgoing(
+               LegSupervisor,
+               context.leg_id,
+               request,
+               service(self(), []),
+               context.media_admission,
+               deadline_ms: 10,
+               monotonic_clock: fn -> Agent.get_and_update(clock, fn t -> {t, t + 10} end) end
+             )
+
+    assert {:error, _} = OutgoingLeg.await(leg, 1000)
+  end
+
+  test "timed staff holds early media until answer and releases the leg if attachment fails",
+       context do
+    {leg, clock} = timed_staff(context)
+    started = lifecycle_event(:media_started, stream_id: "early")
+    assert :ok = OutgoingLeg.dispatch(leg, started, 1000)
+
+    assert {:error, :media_session_not_found} =
+             Vxpipe.Gateway.Telephony.MediaSupervisor.snapshot(context.leg_id)
+
+    Agent.update(clock, fn _ -> 4999 end)
+    assert {:error, _} = OutgoingLeg.dispatch(leg, lifecycle_event(:answered, []), 1000)
+    assert_receive {:test_telephony_end_leg, %EndLeg{reason: :transfer_cancelled}}, 1000
+  end
+
+  test "a timely staff answer stops ringing before media", context do
+    {leg, clock} = timed_staff(context)
+    assert :ok = OutgoingLeg.dispatch(leg, lifecycle_event(:answered, []), 1000)
+    assert is_nil(:sys.get_state(leg).staff_ring)
+    Agent.update(clock, fn _ -> 5000 end)
+    send(leg, :staff_ring_elapsed)
+    assert is_nil(:sys.get_state(leg).cancel_reason)
+  end
+
+  test "a staff answer at the deadline loses even before timer delivery", context do
+    {leg, clock} = timed_staff(context)
+
+    assert :ok =
+             OutgoingLeg.dispatch(leg, lifecycle_event(:media_started, stream_id: "early"), 1000)
+
+    Agent.update(clock, fn _ -> 5000 end)
+    assert :ok = OutgoingLeg.dispatch(leg, lifecycle_event(:answered, []), 1000)
+    assert_receive {:test_telephony_end_leg, %EndLeg{reason: :transfer_cancelled}}, 1000
+    assert :sys.get_state(leg).cancel_reason == :transfer_cancelled
+    assert is_nil(:sys.get_state(leg).pending_media)
+
+    assert {:error, :media_session_not_found} =
+             Vxpipe.Gateway.Telephony.MediaSupervisor.snapshot(context.leg_id)
+  end
+
+  defp timed_staff(context) do
+    clock = start_supervised!({Agent, fn -> 0 end})
+    request = %{request() | ring_timeout_ms: 5000}
+
+    assert {:ok, leg} =
+             LegSupervisor.start_outgoing(
+               LegSupervisor,
+               context.leg_id,
+               request,
+               service(self(), []),
+               context.media_admission,
+               monotonic_clock: fn -> Agent.get(clock, & &1) end
+             )
+
+    assert :ok = OutgoingLeg.await(leg, 1000)
+    {leg, clock}
   end
 
   test "configured initial machine detection holds media and reports machine before a definitive answer",
@@ -1886,6 +2084,10 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
 
     assert {:error, :outbound_connection_unavailable} =
              OutgoingLegConnector.connect(connector, request(), 50)
+
+    :atomics.put(clock, 1, 0)
+    entry = %{request() | entry_attempt: make_ref()}
+    assert {:error, :not_submitted} = OutgoingLegConnector.connect(connector, entry, 50)
 
     assert {:error, :leg_not_found} = LegSupervisor.lookup_outgoing(context.leg_id)
     refute_receive {:test_telephony_dial, _request}

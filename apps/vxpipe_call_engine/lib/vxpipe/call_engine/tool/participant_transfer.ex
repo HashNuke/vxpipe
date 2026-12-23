@@ -158,14 +158,15 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer do
         {:error, :transfer_unavailable}
 
       :empty ->
-        fresh_transfer_check(binding, request, deadline)
+        with {:ok, trigger} <- Vxpipe.CallEngine.RoomAuthority.NativeTrigger.fetch(request),
+             do: fresh_transfer_check(binding, request, deadline, trigger)
 
       {:error, _unavailable} ->
         {:error, :transfer_unavailable}
     end
   end
 
-  defp fresh_transfer_check(%Binding{} = binding, %Request{} = request, deadline) do
+  defp fresh_transfer_check(%Binding{} = binding, %Request{} = request, deadline, trigger) do
     attrs = %{
       guardrails: guardrails_server(binding.source_activation_id),
       policy_digest: binding.guardrails_policy_digest,
@@ -175,6 +176,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer do
       incarnation_id: request.incarnation_id,
       destination: request.destination_flow_key,
       reason: request.reason,
+      triggering_input: trigger,
       text: nil,
       check: nil,
       response_deadline_ms: deadline
@@ -185,6 +187,7 @@ defmodule Vxpipe.CallEngine.Tool.ParticipantTransfer do
         entry = %{
           verdict: :passed,
           source: :checked,
+          native_turn: request.native_turn,
           policy_digest: binding.guardrails_policy_digest,
           policy_revision: binding.guardrails_policy_revision,
           checked_at_ms: System.monotonic_time(:millisecond),

@@ -107,6 +107,39 @@ defmodule Vxpipe.Persistence.CallCleanupCompletionStoreTest do
     end
   end
 
+  for order <- [:archive_first, :cleanup_first] do
+    test "an agent close wins over managed teardown intent with #{order}", c do
+      subject = subject(c, :web)
+      {:ok, :admit, :new, bound} = Calls.bind_managed_call_admission(subject, "owner", c.options)
+      {:ok, active} = started(bound, "owner", c)
+      running = call(active)
+      {:ok, _intent} = Calls.request_call_hangup(c.actor, c.tenant, running.id, c.options)
+
+      close =
+        archive_fact(running, 1, :archive_stream_closed, %{
+          "source_reason" => ["shutdown", "agent_hangup"]
+        })
+
+      if unquote(order) == :cleanup_first, do: assert({:ok, _} = complete(running, @completed, c))
+      assert {:ok, ^close} = Vxpipe.Persistence.ArchiveStore.store_call_fact(Repo, close)
+      assert {:ok, ended} = complete(running, @completed, c)
+      assert ended.terminal_reason == :agent_hangup
+      assert ended.ended_at == ended.gateway_cleanup_completed_at
+      assert {:ok, ^close} = Vxpipe.Persistence.ArchiveStore.store_call_fact(Repo, close)
+      assert {:ok, ^ended} = Calls.fetch_call(c.tenant, running.id, c.options)
+
+      conflicting = %{
+        close
+        | id: "later-close",
+          sequence: 2,
+          occurred_at: DateTime.add(close.occurred_at, 1, :second)
+      }
+
+      assert {:error, :call_end_conflict} =
+               Vxpipe.Persistence.ArchiveStore.store_call_fact(Repo, conflicting)
+    end
+  end
+
   test "completion retries reevaluate intent committed after cleanup and before archive", c do
     subject = subject(c, :web)
     {:ok, :admit, :new, bound} = Calls.bind_managed_call_admission(subject, "owner", c.options)

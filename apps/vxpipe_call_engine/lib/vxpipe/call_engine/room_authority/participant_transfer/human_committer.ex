@@ -128,6 +128,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanCommitter do
       | accepted_staff: %{
           participant_id: request.destination_participant_id,
           connection_id: pending.destination_connection_id,
+          hung_up?: false,
           outbound_leg: preparation.outbound_leg
         },
         pending_participant_transfer: nil,

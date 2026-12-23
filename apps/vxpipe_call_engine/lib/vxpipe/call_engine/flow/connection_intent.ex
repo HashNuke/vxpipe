@@ -13,6 +13,7 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
                 connection_type: nil,
                 sip_credential_id: nil,
                 number: nil,
+                ring_timeout_ms: nil,
                 number_from_variable: nil,
                 caller_id: nil
               ]
@@ -24,6 +25,7 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
           mode: :receive | :dial,
           admission: :start_call | :transfer,
           number: nil | String.t(),
+          ring_timeout_ms: pos_integer() | nil,
           number_from_variable: nil | NumberFromVariable.t(),
           caller_id: nil | %{type: :incoming_number} | %{type: :number, number: String.t()}
         }
@@ -42,6 +44,7 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
                :mode,
                :admission,
                :number,
+               :ring_timeout_ms,
                :number_from_variable,
                :caller_id
              ],
@@ -64,6 +67,7 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
              path ++ ["mode"]
            ),
          {:ok, admission} <- admission(input, mode, code, message, path, options),
+         {:ok, timeout} <- ring_time(input, mode, admission, path, code, message),
          {:ok, number, number_from_variable} <-
            destination(input, service, mode, code, message, path, options),
          {:ok, caller_id} <- caller_id(input, mode, code, message, path ++ ["caller_id"], options) do
@@ -74,12 +78,27 @@ defmodule Vxpipe.CallEngine.Flow.ConnectionIntent do
          sip_credential_id: login,
          mode: mode,
          admission: admission,
+         ring_timeout_ms: timeout,
          number: number,
          number_from_variable: number_from_variable,
          caller_id: caller_id
        }}
     end
   end
+
+  defp ring_time(%{ring_timeout_ms: ms}, :dial, :transfer, _, _, _)
+       when is_integer(ms) and ms in 5000..60000 and rem(ms, 1000) == 0, do: {:ok, ms}
+
+  defp ring_time(%{ring_timeout_ms: _}, _, _, path, code, message),
+    do:
+      FlowValidation.invalid(
+        code,
+        message,
+        path ++ ["ring_timeout_ms"],
+        "Only staff phones accept a ring time of 5 to 60 whole seconds."
+      )
+
+  defp ring_time(_, _, _, _, _, _), do: {:ok, nil}
 
   @doc "An explicit Flow transport constraint must match the resolved service."
   @spec accepts_type?(nil | String.t(), String.t()) :: boolean()

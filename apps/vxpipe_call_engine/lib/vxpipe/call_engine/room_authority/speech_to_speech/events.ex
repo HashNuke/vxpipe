@@ -1,6 +1,6 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events do
   @moduledoc false
-  alias Vxpipe.CallEngine.RoomAuthority.{CallerIdle, SpeechToSpeech, StartupReadiness}
+  alias Vxpipe.CallEngine.RoomAuthority.{CallerIdle, EndCall, SpeechToSpeech, StartupReadiness}
   alias Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.ToolStartup
 
   defguard is_event(message)
@@ -114,28 +114,30 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.Events do
   end
 
   def handle({:vxpipe_sts_turn_completed, capability, agent_id, turn, sequence}, state) do
-    {:noreply,
-     CallerIdle.reconcile(
-       SpeechToSpeech.handle_turn_completed(state, capability, agent_id, turn, sequence)
-     )}
+    EndCall.settle_sts_hangup(
+      CallerIdle.reconcile(
+        SpeechToSpeech.handle_turn_completed(state, capability, agent_id, turn, sequence)
+      )
+    )
   end
 
   def handle(
         {:vxpipe_sts_interrupted, capability, agent_id, turn, played, prefix, sequence},
         state
       ) do
-    {:noreply,
-     CallerIdle.reconcile(
-       SpeechToSpeech.handle_interrupted(
-         state,
-         capability,
-         agent_id,
-         turn,
-         played,
-         prefix,
-         sequence
-       )
-     )}
+    EndCall.settle_sts_hangup(
+      CallerIdle.reconcile(
+        SpeechToSpeech.handle_interrupted(
+          state,
+          capability,
+          agent_id,
+          turn,
+          played,
+          prefix,
+          sequence
+        )
+      )
+    )
   end
 
   def handle({:vxpipe_sts_tool_event, capability, agent_id, evidence}, state) do

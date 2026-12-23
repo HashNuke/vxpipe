@@ -1,6 +1,7 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.TransferSound
   alias Vxpipe.CallEngine.Media.{OutputSink, PreparedConnection}
   alias Vxpipe.CallEngine.MediaPolicy.Authority
   alias Vxpipe.CallEngine.Readiness.{Collector, Inventory, Preparation, Probe, RoomInventory}
@@ -52,7 +53,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
     end
   end
 
-  defp execute(:recover, phase, %{request: request, text_to_speech: text_to_speech}) do
+  defp execute(:recover, phase, %{request: request, cause: cause, text_to_speech: text_to_speech}) do
     scope =
       Map.merge(
         Map.take(phase, [:owner, :attempt_id, :deadline_ms]),
@@ -73,7 +74,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
          {:ok, collector} <- collect(graph.resources, binding, scope),
          :ok <- await_ready(collector, scope, [], {phase, :recovering, nil}),
          :ok <- clear(connections),
-         {:ok, cues} <- play(connections, binding, scope, request, :cue),
+         {:ok, cues} <- recovery_cues(cause, connections, binding, scope, request),
          :ok <- await_players(cues, :completed, scope, collector),
          :ok <- Collector.refresh(collector),
          :ok <- await_ready(collector, scope),
@@ -208,6 +209,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
          :ok <- clear(ready.connections) do
       cue_release(%{ready | waits: %{}}, collector, phase, request)
     end
+  end
+
+  @doc false
+  def recovery_cue?(cause),
+    do: cause not in [:transfer_guardrail_blocked, :transfer_guardrail_unavailable]
+
+  defp recovery_cues(cause, connections, binding, scope, request) do
+    if recovery_cue?(cause), do: play(connections, binding, scope, request, :cue), else: {:ok, []}
   end
 
   defp cue_release(ready, collector, phase, request) do
@@ -587,16 +596,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanMediaHandoff 
     |> output_connections()
     |> Enum.group_by(fn {_id, connection} -> connection.identity.participant_id end)
     |> Enum.reduce_while({:ok, %{}}, fn {participant, outputs}, {:ok, players} ->
-      destination = Map.fetch!(binding.plan.participants, request.destination_flow_key)
-
-      slot =
-        cond do
-          destination.kind == :agent -> :transfer_to_agent
-          participant == request.destination_participant_id -> :transfer_joining
-          true -> :transfer_to_human
-        end
-
-      asset_id = if mode == :cue, do: assets.connection_cue, else: Map.fetch!(assets.slots, slot)
+      asset_id = TransferSound.asset_id(binding.plan, request, participant, mode)
 
       if asset_id do
         identity =

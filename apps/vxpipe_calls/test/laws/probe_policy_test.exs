@@ -19,4 +19,11 @@ defmodule Vxpipe.Calls.ProbePolicyLawsTest do
 
     law(legacy_call(), expects: ProbePolicy.allow_new_token(%{plan: %{}}) == :ok)
   end
+
+  laws "a private Entry probe pins both phones in order" do
+    law(ordered(), expects: ProbePolicy.approved_route?([1, 2], [1, 2], [1, 2]))
+    law(swapped(), expects: not ProbePolicy.approved_route?([1, 2], [2, 1], [1, 2]))
+    law(unapproved(), expects: not ProbePolicy.approved_route?([2, 1], [2, 1], [1, 2]))
+    law(extra(), expects: not ProbePolicy.approved_route?([1, 2], [1, 2, 3], [1, 2]))
+  end
 end

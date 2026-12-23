@@ -97,9 +97,10 @@ defmodule Vxpipe.Gateway.Probe.Run do
 
     with true <- Grant.current?(state),
          {:ok, call, token, nonce} <- reserve(state, opts),
+         {:ok, peer} <- Vxpipe.CallEngine.Diagnostics.ProbePolicy.peer_scope(call.plan),
          {:ok, _} <- Registry.register(@registry, {:call, call.tenant_key, call.id}, nil) do
       secret = :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
-      state = prepared(state, call, token, secret)
+      state = prepared(state, call, token, secret, peer)
       watch(state)
       schedule()
       reply = response(state, secret)
@@ -132,7 +133,8 @@ defmodule Vxpipe.Gateway.Probe.Run do
     with true <- valid?(state),
          {:ok, claim} <-
            Calls.claim_incoming_telephony({:tenant, scope.tenant_key}, service, event, opts),
-         true <- claim.call.id == scope.call_id and ProbePolicy.probe?(claim.call) do
+         true <- claim.call.id == scope.call_id and ProbePolicy.probe?(claim.call),
+         {:ok, peer} <- Vxpipe.CallEngine.Diagnostics.ProbePolicy.peer_scope(claim.call.plan) do
       call = claim.call
 
       updated = %{
@@ -140,7 +142,7 @@ defmodule Vxpipe.Gateway.Probe.Run do
         | phase: :admitting,
           token: event.remote_attempt_id,
           plan: call.plan_digest,
-          scope: scope(state, call)
+          scope: scope(state, call, peer)
       }
 
       {:reply, {:ok, claim}, updated}
@@ -268,22 +270,21 @@ defmodule Vxpipe.Gateway.Probe.Run do
       is_binary(binding.incarnation_id) and is_binary(binding.client_state_leg_id)
   end
 
-  defp scope(state, call) do
+  defp scope(state, call, peer) do
     plan = call.plan
 
-    %{
+    Map.merge(peer, %{
       tenant_key: call.tenant_key,
       call_id: call.id,
       room_id: call.room_id,
       participant_id: Map.fetch!(plan.participants, plan.entry_caller).participant_id,
-      agent_id: Map.fetch!(plan.participants, plan.entry_receiver).participant_id,
       agent_ids: for({_, %{kind: :agent, participant_id: id}} <- plan.participants, do: id),
       recording: ProbePolicy.recording?(plan, state.profile)
-    }
+    })
   end
 
-  defp prepared(state, call, token, secret) do
-    scope = scope(state, call)
+  defp prepared(state, call, token, secret, peer) do
+    scope = scope(state, call, peer)
     plan = call.plan
     cap = now() + plan.max_duration_ms
 

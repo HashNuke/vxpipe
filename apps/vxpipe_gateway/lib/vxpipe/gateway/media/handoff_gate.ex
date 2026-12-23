@@ -1,9 +1,14 @@
 defmodule Vxpipe.Gateway.Media.HandoffGate do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.EntryHandoff
   alias Vxpipe.CallEngine.Media.{Ingress, OutputSink}
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Phase
   alias Vxpipe.Gateway.Media.{RoomAudioEgress, STSInput}
+
+  @doc false
+  def successor?(primary, backup, prior, next),
+    do: not is_nil(primary) and primary == backup and next > prior
 
   def pending(state, authority, attempt_id, output) do
     if Map.get(state, :handoff_gate) do
@@ -24,33 +29,46 @@ defmodule Vxpipe.Gateway.Media.HandoffGate do
     end
   end
 
-  def hold(binding, scope) do
-    gate_output(binding, scope, :hold)
-  end
+  @doc false
+  def retry?(reason, now, deadline),
+    do: reason in [:output_not_ready, :clearing] and now < deadline
 
-  def recover(binding, scope) do
-    case gate_output(binding, scope, :recover) do
-      {:error, reason} when reason in [:output_not_ready, :clearing] ->
-        if System.monotonic_time(:millisecond) < scope.deadline_ms do
+  def hold(binding, scope), do: await_gate(binding, scope, :hold)
+  def recover(binding, scope), do: await_gate(binding, scope, :recover)
+
+  # A previous wait player can still be clearing its output when its successor
+  # arrives. Revalidate the phase and the connection on every attempt.
+  defp await_gate(binding, scope, action) do
+    with :ok <- check_deadline(scope),
+         :ok <- request(binding, {action, scope}),
+         :ok <- check_deadline(scope),
+         :ok <- hold_output(binding, scope) do
+      check_deadline(scope)
+    else
+      {:error, reason} = error ->
+        now = System.monotonic_time(:millisecond)
+
+        if retry?(reason, now, scope.deadline_ms) do
           receive do
           after
-            10 -> recover(binding, scope)
+            min(10, scope.deadline_ms - now) -> await_gate(binding, scope, action)
           end
         else
-          {:error, :deadline_elapsed}
+          error
         end
-
-      result ->
-        result
     end
   end
 
-  defp gate_output(binding, scope, action) do
-    with :ok <- request(binding, {action, scope}) do
-      if binding.attachment.admission == :main and is_pid(binding.room_output),
-        do: RoomAudioEgress.hold(binding.room_output, scope.generation),
-        else: OutputSink.hold(binding.output, scope.generation)
-    end
+  defp check_deadline(scope) do
+    if System.monotonic_time(:millisecond) < scope.deadline_ms,
+      do: :ok,
+      else: {:error, :deadline_elapsed}
+  end
+
+  defp hold_output(binding, scope) do
+    if binding.attachment.admission == :main and is_pid(binding.room_output),
+      do: RoomAudioEgress.hold(binding.room_output, scope.generation),
+      else: OutputSink.hold(binding.output, scope.generation)
   end
 
   def release(binding, scope, demand) do
@@ -82,7 +100,13 @@ defmodule Vxpipe.Gateway.Media.HandoffGate do
   defp apply_control(:hold, scope, phase, state) do
     case Map.get(state, :handoff_gate) do
       nil ->
-        gate = %{scope: scope, monitor: Process.monitor(phase.authority), held?: true}
+        gate = %{
+          scope: scope,
+          monitor: Process.monitor(phase.authority),
+          held?: true,
+          primary: entry_key(phase, :primary)
+        }
+
         {:ok, Map.put(state, :handoff_gate, gate)}
 
       %{scope: ^scope, held?: true} ->
@@ -92,6 +116,15 @@ defmodule Vxpipe.Gateway.Media.HandoffGate do
       when attempt == scope.attempt_id ->
         Process.demonitor(monitor, [:flush])
         apply_control(:hold, scope, phase, Map.put(state, :handoff_gate, nil))
+
+      %{held?: true, primary: primary, scope: %{generation: prior}} = gate ->
+        # The room has already confirmed release. Keep the caller closed and
+        # monitored while the new generation clears the primary wait audio.
+        if successor?(primary, entry_key(phase, :backup), prior, scope.generation) do
+          {:ok, %{state | handoff_gate: %{gate | scope: scope, primary: nil}}}
+        else
+          {:error, :stale_handoff}
+        end
 
       _other ->
         {:error, :stale_handoff}
@@ -140,6 +173,31 @@ defmodule Vxpipe.Gateway.Media.HandoffGate do
   end
 
   defp apply_control(_action, _scope, _phase, _state), do: {:error, :stale_handoff}
+
+  defp entry_key(
+         %{
+           authority: authority,
+           audience_request: %{
+             correlation_id: correlation,
+             trigger: %EntryHandoff{attempt: token, activation_id: activation, reason: reason}
+           }
+         },
+         role
+       )
+       when is_reference(token) and is_binary(activation) and is_binary(correlation) do
+    case {role, reason} do
+      {:primary, value} when value in [:opening_completed, :key_wait_elapsed] ->
+        {authority, activation, correlation}
+
+      {:backup, :primary_failed} ->
+        {authority, activation, correlation}
+
+      _ ->
+        nil
+    end
+  end
+
+  defp entry_key(_, _), do: nil
 
   defp open_speech_ingress(nil), do: :ok
   defp open_speech_ingress(ingress), do: Ingress.open(ingress)

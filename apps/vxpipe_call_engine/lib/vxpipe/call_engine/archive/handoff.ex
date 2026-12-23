@@ -8,6 +8,16 @@ defmodule Vxpipe.CallEngine.Archive.Handoff do
   @discarded 5
   @retries 6
   @open 7
+  @recording_capture_failed 8
+  @terminal_reason 9
+  @recording_excluded 10
+  @reasons [
+    :agent_hangup,
+    :remote_hangup,
+    :maximum_duration_reached,
+    :api_hangup,
+    :no_key_pressed
+  ]
 
   @derive {Inspect, except: [:subscriber, :token, :counters]}
   @enforce_keys [:subscriber, :token, :counters, :capacity]
@@ -24,7 +34,7 @@ defmodule Vxpipe.CallEngine.Archive.Handoff do
   @spec new(pid(), pos_integer()) :: t()
   def new(subscriber, capacity)
       when is_pid(subscriber) and is_integer(capacity) and capacity > 0 do
-    counters = :atomics.new(@open, signed: false)
+    counters = :atomics.new(@recording_excluded, signed: false)
     :ok = :atomics.put(counters, @open, 1)
 
     %__MODULE__{
@@ -33,6 +43,43 @@ defmodule Vxpipe.CallEngine.Archive.Handoff do
       counters: counters,
       capacity: capacity
     }
+  end
+
+  # A missing writer or a timed-out cutoff leaves no failed artifact.
+  # The recorder can report that loss without enqueueing an out-of-order fact
+  # or having access to the archive subscriber.
+  @doc false
+  @spec recording_failure_reporter(t() | nil) :: (-> :ok) | nil
+  def recording_failure_reporter(nil), do: nil
+
+  def recording_failure_reporter(%__MODULE__{counters: counters}) do
+    fn -> :atomics.put(counters, @recording_capture_failed, 1) end
+  end
+
+  # The subscriber monitors the room supervisor, which exits with plain
+  # shutdown. Preserve the authority's decision without closing the archive
+  # before the remaining supervised children have finished writing.
+  def ended(%__MODULE__{counters: counters}, reason) when reason in @reasons do
+    _ = :atomics.compare_exchange(counters, @terminal_reason, 0, reason_code(reason))
+    :ok
+  end
+
+  def source_reason(%__MODULE__{counters: counters}, fallback) do
+    resolve_reason(:atomics.get(counters, @terminal_reason), fallback)
+  end
+
+  @doc false
+  def resolve_reason(0, fallback), do: fallback
+
+  for {reason, code} <- Enum.with_index(@reasons, 1) do
+    def resolve_reason(unquote(code), _), do: {:shutdown, unquote(reason)}
+    defp reason_code(unquote(reason)), do: unquote(code)
+  end
+
+  def exclusion_reporter(nil), do: nil
+
+  def exclusion_reporter(%__MODULE__{counters: counters}) do
+    fn -> :atomics.put(counters, @recording_excluded, 1) end
   end
 
   @spec offer(t(), term()) :: :ok | {:error, :full | :unavailable}
@@ -81,6 +128,8 @@ defmodule Vxpipe.CallEngine.Archive.Handoff do
       open?: open?,
       overflow: overflow,
       pending: pending,
+      recording_excluded?: counter(handoff, @recording_excluded) == 1,
+      recording_capture_failed?: counter(handoff, @recording_capture_failed) == 1,
       retries: counter(handoff, @retries),
       unavailable: unavailable
     }

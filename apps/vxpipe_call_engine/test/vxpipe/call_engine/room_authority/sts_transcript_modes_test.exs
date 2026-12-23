@@ -624,6 +624,67 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTranscriptModesTest do
     end
   end
 
+  test "a disconnected caller cannot release a delayed external lookup" do
+    ctx = %{native_turn: "pending", connection_id: "removed"}
+    state = %{connections: %{}, sts_last_input: "pending", sts_caller_turns: %{}}
+
+    assert {:reply, {:error, :forbidden}, ^state} =
+             CallEngine.RoomAuthority.NativeInput.admit(state, ctx, {self(), make_ref()})
+  end
+
+  test "native lookup waits for the selected external recognizer to finish the open caller turn" do
+    CallEngine.TestDataRequestHTTP.configure()
+    ctx = room(true, Voice.tools(%{}))
+    <<first::binary-size(6400), rest::binary>> = ctx.pcm
+    push_selected_stt(%{ctx | pcm: first})
+    assert_receive {:vxpipe_event, %ParticipantTurnStarted{}}, 2_000
+
+    assert :ok =
+             CallEngine.Capability.SpeechToSpeech.push_text(
+               ctx.capability,
+               "TOOL data_request {}"
+             )
+
+    assert_receive {:vxpipe_event, %ToolCallStarted{name: "data_request"}}, 1_000
+    refute_receive {:vxpipe_event, %CallEngine.Event.ToolCallFailed{}}, 150
+    assert :sys.get_state(ctx.data.writer).requests.attempts == %{}
+    push_selected_stt(%{ctx | pcm: rest}, 1)
+    assert_receive {:vxpipe_event, %ParticipantTurnCompleted{}}, 2_000
+    assert_receive {:registered, worker, attempt}, 2_000
+    assert attempt.caller_messages == ["HI"]
+    send(worker, :registered)
+    assert_receive {:sent, ^worker, _}
+    send(worker, {:ack, 202})
+    refute_received {:registered, _, _}
+  end
+
+  test "a hidden external final cannot release a pending native lookup" do
+    CallEngine.TestDataRequestHTTP.configure()
+
+    ctx =
+      room(true, Voice.tools(%{}), :morse, "provider", false, false,
+        media_policy: %{transcript_routes: %{"caller" => ["caller"]}}
+      )
+
+    <<first::binary-size(6400), rest::binary>> = ctx.pcm
+    push_selected_stt(%{ctx | pcm: first})
+    assert_receive {:vxpipe_event, %ParticipantTurnStarted{}}, 2_000
+
+    assert :ok =
+             CallEngine.Capability.SpeechToSpeech.push_text(
+               ctx.capability,
+               "TOOL data_request {}"
+             )
+
+    assert_receive {:vxpipe_event, %ToolCallStarted{name: "data_request"}}, 1_000
+    refute_receive {:vxpipe_event, %CallEngine.Event.ToolCallFailed{}}, 150
+    push_selected_stt(%{ctx | pcm: rest}, 1)
+    assert_receive {:vxpipe_event, %ParticipantTurnCompleted{}}, 2_000
+    assert_receive {:vxpipe_event, %CallEngine.Event.ToolCallFailed{}}, 2_000
+    assert :sys.get_state(ctx.data.writer).requests.attempts == %{}
+    refute_received {:registered, _, _}
+  end
+
   test "an external transcript visible only to the caller stays out of the export" do
     ctx =
       room(true, Voice.tools(%{}), :morse, "provider", false, false,

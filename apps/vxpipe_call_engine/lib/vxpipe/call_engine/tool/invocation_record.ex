@@ -127,7 +127,24 @@ defmodule Vxpipe.CallEngine.Tool.InvocationRecord do
     }
   end
 
+  @doc false
+  def holdable?(source, mode, status, kind),
+    do:
+      source == :interrupted and mode == :blocking and status in [:running, :terminal_queued] and
+        kind in [:host, :remote_mcp]
+
   def update_source(record, :detach), do: %{record | source_state: :detached}
+
+  def update_source(record, {:held, _, _} = held) do
+    {kind, _} = record.submission.binding.handler
+
+    if holdable?(record.source_state, record.conversation_mode, record.status, kind),
+      do: %{record | source_state: held},
+      else: record
+  end
+
+  def update_source(%{source_state: {:held, _, _}} = record, :interrupt),
+    do: %{record | source_state: :cancelled}
 
   def update_source(%{source_state: :active} = record, :interrupt),
     do: %{record | source_state: :interrupted}
@@ -146,7 +163,9 @@ defmodule Vxpipe.CallEngine.Tool.InvocationRecord do
       lease_id: lease_id,
       completion: record.completion,
       reply_mode: reply_mode(record.submission.binding, record.completion.outcome),
-      source_retired?: record.source_state != :active
+      held?: match?({:held, _, _}, record.source_state),
+      source_retired?:
+        record.source_state != :active and not match?({:held, _, _}, record.source_state)
     }
 
     {:ok, %{record | status: :completion_admitted, lease: lease}, lease}
@@ -154,10 +173,21 @@ defmodule Vxpipe.CallEngine.Tool.InvocationRecord do
 
   def lease(%__MODULE__{}, _consumer_id, _lease_id), do: :error
 
+  @doc false
+  def transfer_reply_mode(:participant_transfer_committed), do: :retain
+  def transfer_reply_mode(_effect), do: :standard
+
   # Only a trusted platform reservation grants the one-shot wait announcement.
   # A host tool returning the same JSON retains its normal continuation.
   defp reply_mode(%InvocationBinding{handler: {:platform, DataRequest}}, {:ok, result}),
     do: DataRequest.reply_mode(result)
+
+  # The room already published the receipt. Retirement may race the lease.
+  defp reply_mode(
+         %InvocationBinding{handler: {:participant_transfer, _}},
+         {:ok, %Vxpipe.CallEngine.Tool.PlatformResult{effect: effect}}
+       ),
+       do: transfer_reply_mode(effect)
 
   defp reply_mode(_binding, _outcome), do: :standard
 

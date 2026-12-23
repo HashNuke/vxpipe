@@ -163,6 +163,7 @@ defmodule Vxpipe.CallEngine.RoomMixerOpeningRecordingTest do
       maximum_buffered_timestamps: 8,
       maximum_sink_frames: 8,
       recording_token: make_ref(),
+      recording_caller: :standalone,
       clock: fn -> Process.get(:egress_clock_ms, 0) end,
       clock_origin_ms: 0,
       register: false

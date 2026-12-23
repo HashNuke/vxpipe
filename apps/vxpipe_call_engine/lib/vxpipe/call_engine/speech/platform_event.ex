@@ -1,5 +1,5 @@
 defmodule Vxpipe.CallEngine.Speech.PlatformEvent do
-  @moduledoc "Private data request input for native speech sessions."
+  @moduledoc "Private engine input for native speech sessions."
   alias Vxpipe.AgentRuntime.{DataRequestInput, Input}
 
   @derive {Inspect, only: [:event]}
@@ -11,6 +11,20 @@ defmodule Vxpipe.CallEngine.Speech.PlatformEvent do
     "call_variables_updated" => :call_variables_updated,
     "data_request_status" => :data_request_status
   }
+
+  def new(:transfer_denied) do
+    content =
+      JSON.encode!(%{
+        type: "platform_event",
+        event: "transfer_denied",
+        agent_mode: "listener",
+        data: %{transfer: "failed", original_agent: "available"},
+        instruction:
+          "Tell the caller once in their language that the transfer did not go through and you can still help. Do not retry, call tools or mention internal checks."
+      })
+
+    {:ok, %__MODULE__{event: :transfer_denied, content: content, outcome: :denied}}
+  end
 
   def new(%Input{origin: :engine, content: content})
       when is_binary(content) and byte_size(content) <= 65_536 do
@@ -39,6 +53,7 @@ defmodule Vxpipe.CallEngine.Speech.PlatformEvent do
 
   # Deterministic local speech providers acknowledge the outcome without
   # echoing any variable values into the caller's transcript or audio.
+  def local_reply(%__MODULE__{outcome: :denied}), do: "STILL HERE"
   def local_reply(%__MODULE__{outcome: true}), do: "DATA READY"
   def local_reply(%__MODULE__{outcome: "timeout"}), do: "TIMEOUT"
   def local_reply(%__MODULE__{outcome: false}), do: "REJECTED"

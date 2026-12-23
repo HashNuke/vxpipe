@@ -84,6 +84,7 @@ defmodule Vxpipe.CallEngine.Flow.AsteriskConnectionTest do
     }
 
     assert OutboundLegRequest.valid?(request)
+    assert OutboundLegRequest.valid?(%{request | ring_timeout_ms: 20_000})
     refute OutboundLegRequest.valid?(%{request | tenant_id: "other"})
     refute OutboundLegRequest.valid?(%{request | from: "1001"})
     refute OutboundLegRequest.valid?(%{request | to: "1001@outside"})
