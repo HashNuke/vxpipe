@@ -10,7 +10,6 @@ import { useJsonDrafts } from "./json-drafts";
 import { ParticipantSource } from "./participant-source";
 
 type Props = InspectorProps & {
-  ringField?: React.ReactNode;
   catalog: ModelCatalog;
   lookups: EditorLookups;
   selectedNodeId?: string | null;

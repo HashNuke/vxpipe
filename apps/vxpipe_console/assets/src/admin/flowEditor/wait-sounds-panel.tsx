@@ -17,7 +17,7 @@ const slots: [WaitSoundSlot, string][] = [["call_setup", "Call setup"], ["transf
 // Vite supplies an absolute asset path; esbuild supplies a path beside admin.js.
 const builtIn = { ring: new URL(phoneRing, import.meta.url).href, bossa: new URL(cafeBossa, import.meta.url).href };
 
-export function WaitSoundsPanel({ document, onChange, issues, phoneEntry }: InspectorProps & { phoneEntry?: boolean }) {
+export function WaitSoundsPanel({ document, onChange, issues }: InspectorProps) {
   const [editing, setEditing] = useState<WaitSoundSlot | null>(null);
   const preview = useWaitSoundPreview();
   function change(slot: WaitSoundSlot, value: string | null | undefined) {
@@ -26,7 +26,7 @@ export function WaitSoundsPanel({ document, onChange, issues, phoneEntry }: Insp
     if (value === undefined) delete sounds[slot]; else sounds[slot] = value;
     onChange(setWaitSounds(document, Object.keys(sounds).length ? sounds : undefined));
   }
-  return <WaitSoundsPanelView phoneEntry={phoneEntry} readOnly={document.readOnly} issues={issues}
+  return <WaitSoundsPanelView phoneEntry={!!document.source.incoming_call?.phone_handler} readOnly={document.readOnly} issues={issues}
     rows={slots.map(([slot, label]) => {
       const value = document.source.wait_sounds === null ? null : document.source.wait_sounds?.[slot];
       const ring = slot === "call_setup" || slot === "transfer_to_human";

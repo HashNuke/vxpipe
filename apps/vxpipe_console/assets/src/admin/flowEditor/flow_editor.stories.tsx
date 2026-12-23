@@ -239,44 +239,10 @@ export const InvalidAgentReplyConfiguration: Story = actionStory({ status: 422, 
   reason: "The agent reply configuration could not be validated. Review the highlighted settings.",
 } }, "Couldn't save: Agent intake › Model inference The agent reply configuration could not be validated. Review the highlighted settings.");
 
-import { FlowEditorLayoutView } from "./flow-editor-layout";
-import { FlowEditorHeader } from "./editor-header";
-import { FlowCanvasView } from "./flow-canvas";
-import { canvasGraph } from "./flow-layout";
-import { EntryHandlerView } from "./phone-routing";
-import { InspectorShell } from "./inspector-primitives";
+import { libraryPhones } from "./library-phones-fixture";
 
-const library = pageSnapshot("default").document;
-library.source.participants = {
-  caller: { type: "human", name: "Library", connection: { service: "telnyx", mode: "receive", admission: "start_call", number: "+15550001000" } },
-  desk: { type: "human", name: "Librarian", connection: { service: "telnyx", mode: "dial", number: "+15550001234" } },
-  second: { type: "human", name: "Backup librarian", connection: { service: "telnyx", mode: "dial", number: "+15550001235" } },
-};
-library.source.incoming_call!.handled_by = "desk";
-const libraryGraph = canvasGraph(library, "$entry");
-libraryGraph.nodes[0]!.data.route = { primary: "Librarian · 20s", fallback: "Backup librarian · 15s" };
-libraryGraph.nodes[0]!.position.x += 200;
-for (const node of libraryGraph.nodes.slice(1)) node.position.y -= 200;
-libraryGraph.edges[0]!.label = "First";
-libraryGraph.edges.push({ ...libraryGraph.edges[0]!, id: "$entry-backup", target: "second",
-  ariaLabel: "If unanswered, call Backup librarian", label: "If unanswered", style: { strokeDasharray: "6 4" } });
-
-const noop = () => {};
 export const HumanFirst: Story = {
-  args: { theme: "light" },
-  render: ({ theme }) => <EditorTheme theme={theme}>
-    <FlowEditorLayoutView onSelectNode={noop} onSelectEdge={noop} inspectorTitle="Call settings"
-      inspector={<InspectorShell title="Call settings" subtitle="Connection">
-        <EntryHandlerView path={["incoming_call", "handled_by"]} handler="desk" readOnly onHandler={noop}
-          choices={[{ value: "desk", label: "Librarian" }]} phone={{
-            number: "+15550001234", seconds: 20, waitSound: "Phone ring", fallback: "second",
-            alternatives: [{ kind: "phone", value: "second", label: "Backup librarian", seconds: 15 }], onFallback: noop,
-          }} />
-      </InspectorShell>}
-      renderCanvas={actions => <FlowCanvasView {...actions} graph={libraryGraph} canConnect={() => false} onConnect={noop} />}
-      renderHeader={() => <FlowEditorHeader readOnly flowName="Library" revision={1} backHref="#"
-        onEditFlowName={noop} onSaveDraft={noop} onPublish={noop} onShowIssues={noop} />} />
-  </EditorTheme>,
+  args: { theme: "light", initialDocument: libraryPhones("second", false) },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).findByText("Backup librarian · 15s")).resolves.toBeVisible();
     await waitFor(() => expect(canvasElement.querySelector('[data-id="$entry-backup"]')).toHaveAttribute("aria-label", "If unanswered, call Backup librarian"));

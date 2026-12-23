@@ -5,6 +5,7 @@ import type { FlowSource } from "./types";
 const source = fixture.bases.incoming as FlowSource;
 
 const locations = [
+  [["incoming_call", "phone_handler", "fallback"], "$settings", "connection", "Call settings › If unanswered"],
   [["participants", "assistant", "model_type"], "assistant", "voice", "Agent assistant › Model type"],
   [["participants", "assistant", "prompt"], "assistant", "prompt", "Agent assistant › Prompt"],
   [["participants", "assistant", "first_message", "text"], "assistant", "prompt", "Agent assistant › First message"],

@@ -1,3 +1,4 @@
+import { libraryPhones } from "./library-phones-fixture";
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
@@ -273,7 +274,7 @@ test.each(["deleted", "caller"])("an invalid handler %s cannot be reselected and
 });
 
 test("wait sounds explain when callers hear the human ring", () => {
-  render(<WaitSoundsPanel phoneEntry document={editorFixture} onChange={() => {}} />);
+  render(<WaitSoundsPanel document={libraryPhones("second")} onChange={() => {}} />);
   expect(screen.getByText(/entry and transfers/i)).toBeVisible();
 });
 

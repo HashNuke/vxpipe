@@ -35,6 +35,7 @@ export function selectedConnection(
     return next;
   }
 
+  if (role === "transfer" && previous.mode === "dial" && previous.ring_timeout_ms !== undefined) next.ring_timeout_ms = previous.ring_timeout_ms;
   const wasExtension = isAsteriskService(previous.service);
   if (isAsteriskService(service)) {
     next.connection_type = "sip";

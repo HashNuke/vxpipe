@@ -76,6 +76,7 @@ export function locateIssue(source: FlowSource, path: string[]): IssueLocation |
     return location(key, participant.type === "human" && tab === "prompt" ? "connection" : tab, `${title} › ${field === "capabilities" && path[3] ? capabilityNames[path[3]] : label}`);
   }
   if (root === "incoming_call" || root === "outgoing_call") {
+    if (root === "incoming_call" && key === "phone_handler") return location("$settings", "connection", field === "fallback" ? "Call settings › If unanswered" : "Call settings › Handled by");
     if (key === "ring_timeout_ms") return location("$settings", "connection", "Call settings › Ring timeout");
     if (key && !["caller", "callee", "handled_by"].includes(key)) return null;
     return location("$settings", "connection", `Call settings › ${key === "handled_by" ? "Handled by" : "Connection"}`);
