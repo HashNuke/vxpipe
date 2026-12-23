@@ -75,13 +75,12 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
   test "silent acknowledgment waits ten seconds and emits only one timeout request" do
     {_plan, room, caller, voice, _sink} = start_call()
     submit(room, caller, "Wait ten seconds", "silent-idle")
+    room_pid = watch_deadline(room, :quiet)
     invoke_idle(10)
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "silent-idle"}}
-    settled_at = System.monotonic_time(:millisecond)
-    refute_receive {:test_tts_control, ^voice, _}, 100
-    refute_receive {:test_agent_runtime_stream, _, _}, 9_700
+    refute_received {:test_tts_control, ^voice, _}
+    deliver_deadline(room_pid, :quiet, 10_000..10_000)
     assert_receive {:test_agent_runtime_stream, followup, request}, 1_000
-    assert System.monotonic_time(:millisecond) - settled_at >= 9_800
     assert JSON.decode!(List.last(request.messages).content)["event"] == "idle_timeout"
 
     assert Enum.count(
@@ -574,6 +573,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
       {_plan, room, caller, voice, sink} = start_call()
       submit(room, caller, "Wait a moment", "sink-idle")
       :ok = TestAudioOutputSink.defer_finish(sink, true)
+      room_pid = watch_deadline(room, :armed)
       invoke_idle(1, speaker_preamble("Okay, I will wait."))
       assert_receive {:test_tts_control, ^voice, _speak}
       assert_receive {:test_tts_control, ^voice, _flush}
@@ -598,12 +598,14 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
         assert_receive {:vxpipe_connection_unavailable, :agent_unavailable}, 1_000
       end
 
+      deliver_deadline(room_pid, :armed, 29_000..30_000)
+
       assert_receive {:vxpipe_event,
                       %ToolCallCompleted{
                         tool_call_id: "idle-operation",
                         result: %{"status" => "cancelled", "reason" => "acknowledgment_timeout"}
                       }},
-                     31_000
+                     1_000
 
       refute_receive {:test_agent_runtime_stream, _, _}, 1_100
       [{room_pid, _}] = Registry.lookup(CallEngine.RoomRegistry, {room.tenant_id, room.room_id})
@@ -734,6 +736,39 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
     assert Enum.count(completions, &(&1.content =~ ~s("status":"expired"))) == 1
     reply(followup, :listener, nil)
     refute_receive {:test_agent_runtime_stream, _, _}, 100
+  end
+
+  # Observe the actual scheduled message and timer reference. Keep the one-second
+  # playback test and missing-provider deadline on the real scheduler.
+  defp watch_deadline(room, phase) do
+    [{pid, _}] = Registry.lookup(CallEngine.RoomRegistry, {room.tenant_id, room.room_id})
+    trace = :trace.session_create(__MODULE__, self(), [])
+    on_exit(fn -> :trace.session_destroy(trace) end)
+    match = [{[:_, pid, {:vxpipe_idle_wait_deadline, :_, phase}, []], [], [{:return_trace}]}]
+    1 = :trace.function(trace, {:erlang, :send_after, 4}, match, [:local])
+    1 = :trace.process(trace, pid, true, [:call])
+    pid
+  end
+
+  defp deliver_deadline(pid, phase, delays) do
+    assert_receive {:trace, ^pid, :call,
+                    {:erlang, :send_after,
+                     [ms, ^pid, {:vxpipe_idle_wait_deadline, token, ^phase} = message, []]}},
+                   1_000
+
+    assert ms in delays
+    assert_receive {:trace, ^pid, :return_from, {:erlang, :send_after, 4}, timer}, 1_000
+    assert %{token: ^token, phase: ^phase, timer: ^timer} = :sys.get_state(pid).idle_wait
+    remaining = Process.cancel_timer(timer)
+    assert is_integer(remaining)
+    assert remaining > 0
+    other = if phase == :quiet, do: :armed, else: :quiet
+    send(pid, {:vxpipe_idle_wait_deadline, token, other})
+    assert %{token: ^token, phase: ^phase} = :sys.get_state(pid).idle_wait
+    refute_received {:test_agent_runtime_stream, _, _}
+    send(pid, message)
+    send(pid, message)
+    _ = :sys.get_state(pid)
   end
 
   defp invoke_idle(seconds, text \\ "") do

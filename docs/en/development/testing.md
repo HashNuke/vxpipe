@@ -47,6 +47,50 @@ application-owned room trees. On a host also serving the app, run builds and
 focused tests sequentially; the app container's memory limit does not constrain
 host `mix` processes.
 
+## Measuring test time and overlap
+
+After setup, run the two commands separately from the umbrella root. Each writes
+to a **new** directory. Keep local reports outside the checkout. The commands
+use the offline test configuration and require no provider credentials.
+
+```shell
+bin/profile-tests "$HOME/.cache/vxpipe-timing-1" 12501
+bin/test-overlap "$HOME/.cache/vxpipe-overlap-1"
+python3 -B -m unittest discover -s test/shell -p suite_profile_test.py
+```
+
+The optional integer sets the ExUnit seed. `bin/profile-tests` keeps the standard
+formatter, concurrency and exit status, and rejects incomplete results even if
+Mix exits successfully. In `events.jsonl`, a start record identifies the app,
+seed, maximum cases and exclusions. Each test includes its module, expanded
+name, child-relative path, line, async flag, outcome and microseconds. The
+finish record includes ExUnit phase durations in microseconds. `run.json`
+records the Git revision, dirty flag, wall seconds and command status. Compare
+like-for-like runs on the same host with warm builds and matching seeds.
+Summed case times can overlap and omit cleanup. Use elapsed wall time to
+evaluate a scheduling change.
+
+`bin/test-overlap` parses test declarations under `apps/*/test`, including
+excluded files, then runs the outgoing-leg and idle-room suites twice each in
+separate test VMs, with one active case at a time. It requires OTP native line
+coverage. It compiles each selected test file in memory with a setup hook.
+The hook resets counters before setup and reads them after fixture cleanup.
+Keep pilot files limited to offline cases with a single unconditional setup.
+A failed or incomplete run produces no final report.
+
+Inspect `report.json` alongside the source and per-run JSON lines. Static
+groups compare assertion syntax and test bodies. Generated cases share source
+but have separate expanded names. The report lists each instrumented module,
+unmeasured test files, checks it cannot see directly, and empty or varying
+coverage. In `review`, the first test's observed lines are contained in the
+second's and its direct assertions appear in order, including repetitions.
+Pairs are ranked by the first test's mean instrumented duration. This is a
+review aid. Line sets omit branch outcomes, order and values. Compare fixture
+setup, parameters, tags, helper assertions, process ownership and effects.
+Check representative faults against both tests independently before proposing
+a consolidation. Reports can include test names and source expressions.
+Keep them private.
+
 ## Browser and native media
 
 Every UI change needs rendered inspection. Run `agent-browser` with Chrome for
