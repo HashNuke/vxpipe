@@ -622,8 +622,13 @@ function guardrails(fields: Fields, source: ObjectValue, item: ObjectValue, path
 }
 
 function connection(fields: Fields, source: ObjectValue, key: string, value: unknown, path: string[]): void {
-  const item = fields.object(value, path, ["service", "mode", "admission", "number", "number_from_variable", "caller_id", "sip_credential_id", "connection_type"]);
+  const item = fields.object(value, path, ["ring_timeout_ms", "service", "mode", "admission", "number", "number_from_variable", "caller_id", "sip_credential_id", "connection_type"]);
   const callee = record(source.outgoing_call) && source.outgoing_call.callee === key;
+  if (Object.hasOwn(item, "ring_timeout_ms")) {
+    const ms = item.ring_timeout_ms;
+    if (callee || item.mode !== "dial" || item.service === "web" || item.admission === "start_call") fields.issue([...path,"ring_timeout_ms"],"Only staff phones accept a ring time.");
+    else if (typeof ms !== "number" || !Number.isInteger(ms / 1000) || ms < 5000 || ms > 60000) fields.issue([...path, "ring_timeout_ms"], "Enter a whole number from 5 to 60 seconds.");
+  }
   fields.identifier(item.service, [...path, "service"]);
   fields.enumeration(item.mode, [...path, "mode"], ["receive", "dial"]);
   if (item.mode === "receive") fields.enumeration(item.admission, [...path, "admission"], ["start_call", "transfer"]);

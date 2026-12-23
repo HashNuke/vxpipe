@@ -63,11 +63,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Authorizer do
          state
        ) do
     source.kind == :entry and request.request_origin == :entry and
-      request.trigger.reason in [:opening_completed, :key_wait_elapsed] and
+      Vxpipe.CallEngine.RoomAuthority.EntryBackup.authorized?(request, state) and
       activation == request.source_activation_id and
       Vxpipe.CallEngine.RoomAuthority.active_participant(state) ==
         {source, activation, request.source_capability} and
-      request.destination_flow_key == state.participant_transfer_runtime.plan.entry_receiver and
       request.destination_flow_key in Vxpipe.CallEngine.Flow.Participant.transfer_allowlist(
         source
       )

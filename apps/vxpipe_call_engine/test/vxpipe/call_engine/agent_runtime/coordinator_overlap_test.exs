@@ -228,12 +228,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorOverlapTest do
       assert {:accepted, :non_blocking} = submit_invocation(runtime, :non_blocking, "held-save")
       assert_receive {:submitted_host_tool_started, executing, "held-save"}
       send(executing, :release_submitted_host_tool)
-      assert_receive {:test_agent_runtime_stream, second, _}
-      worker = :sys.get_state(runtime.coordinator).current.task.pid
-      monitor = Process.monitor(worker)
+      assert_receive {:test_agent_runtime_stream, second, request}
       reply(second, :speaker, "Saved Florida.")
-      assert_receive {:DOWN, ^monitor, :process, ^worker, :normal}
-      _ = :sys.get_state(runtime.coordinator)
+      await_held_result(runtime.coordinator, request.correlation)
       connection = if unquote(scope) == :connection, do: first.connection_id
 
       assert :ok =
@@ -269,11 +266,8 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorOverlapTest do
     assert_receive {:test_agent_runtime_stream, fast_reply, request}
     assert List.last(request.messages).content =~ "fast"
     send(slow, :release_submitted_host_tool)
-    worker = :sys.get_state(runtime.coordinator).current.task.pid
-    monitor = Process.monitor(worker)
     reply(fast_reply, :speaker, "Fast result.")
-    assert_receive {:DOWN, ^monitor, :process, ^worker, :normal}
-    _ = :sys.get_state(runtime.coordinator)
+    await_held_result(runtime.coordinator, request.correlation)
     refute_received {:test_agent_runtime_stream, _, _}
     refute_received {:vxpipe_capability_text, _, _, "Fast result."}
 
@@ -284,6 +278,27 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorOverlapTest do
     reply(slow_reply, :speaker, "Slow result.")
     assert :ok = Coordinator.settle_output(runtime.coordinator, fast_command, "Fast result.")
     assert_receive {:vxpipe_capability_text, _, _, "Slow result."}
+  end
+
+  # An intermediate worker can exit before the test installs a monitor.
+  # Wait for the coordinator to own the result behind the playback barrier.
+  defp await_held_result(
+         coordinator,
+         correlation,
+         deadline \\ System.monotonic_time(:millisecond) + 2_000
+       ) do
+    case :sys.get_state(coordinator).held_output do
+      %{correlation: ^correlation, final: {:result, {:ok, _}}} ->
+        :ok
+
+      _ ->
+        assert System.monotonic_time(:millisecond) < deadline
+
+        receive do
+        after
+          10 -> await_held_result(coordinator, correlation, deadline)
+        end
+    end
   end
 
   defp start_runtime(options) do

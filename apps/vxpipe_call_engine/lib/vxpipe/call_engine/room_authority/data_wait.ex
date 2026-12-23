@@ -50,7 +50,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
 
     ctx =
       context
-      |> Map.take([:command_id, :correlation_id, :request_origin | @identity])
+      |> Map.take([
+        :command_id,
+        :correlation_id,
+        :request_origin,
+        :native_turn,
+        :native_call | @identity
+      ])
       |> Map.put(:admit_by, until_ms - 10)
       |> Map.put(:delivery, delivery)
 
@@ -80,8 +86,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.DataWait do
   # Keep the writer's request identity even when the tool expires. A late
   # admission must still get a deadline and a delivery-failure decision.
   def admit(state, ctx, from) do
-    with true <- map_size(state.data_admissions) < 16 and complete?(ctx),
-         true <- active?(state, ctx) and Deadline.open?(ctx.admit_by),
+    if complete?(ctx) and active?(state, ctx) and Deadline.open?(ctx.admit_by),
+      do: Vxpipe.CallEngine.RoomAuthority.NativeInput.admit(state, ctx, from),
+      else: {:reply, {:error, :forbidden}, state}
+  end
+
+  def reserve(state, ctx, from) do
+    with true <- map_size(state.data_admissions) < 16,
          true <- DataInput.available?(state, ctx, nil),
          writer when is_pid(writer) <- CallVariables.whereis(ctx.incarnation_id) do
       messages = CallerMessages.snapshot(state, ctx)

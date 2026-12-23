@@ -7,7 +7,12 @@ defmodule Vxpipe.Persistence.DataRequestCodecTest do
   test "a pre-mode data request decodes as agent-directed with the same plan bytes" do
     plan = plan(:agent)
     legacy = update_in(plan.data_requests["desk"].settings, &Map.delete(&1, :retry_mode))
-    stored = legacy |> Map.delete(:diagnostic) |> :erlang.term_to_binary([:deterministic])
+
+    stored =
+      legacy
+      |> Map.drop([:diagnostic, :phone_handler])
+      |> :erlang.term_to_binary([:deterministic])
+
     assert {:ok, ^plan} = ResolvedPlanCodec.decode(stored)
     assert ResolvedPlanCodec.encode(plan) == stored
   end

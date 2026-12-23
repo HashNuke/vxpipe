@@ -14,6 +14,13 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
 
   @moduletag :laws
 
+  # connect/2 has already validated the answer and admitted the media stream.
+  laws "only a fresh outgoing SIP stream needs return audio" do
+    law(fresh_outbound(), expects: Owner.prime?(:outgoing, false))
+    law(inbound_stream(), expects: not Owner.prime?(:incoming, false))
+    law(existing_stream(), expects: not Owner.prime?(:outgoing, true))
+  end
+
   # Vxpipe selects the profile. Sipper owns the registrar grant and wire timers.
   laws "Telnyx registration" do
     law(no_auth_failover(),
@@ -37,6 +44,18 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
           contact_profile: :explicit_tls_transport
         ]
     )
+  end
+
+  # Model the accepted sequence before string encoding. The UDP test checks
+  # the stream prefix and exact sequence on the emitted event.
+  def press_key(sequence, repeated) do
+    if RTP.permitted_digit?(true, repeated), do: sequence
+  end
+
+  laws "only distinct negotiated presses supply an event sequence" do
+    law(first(), expects: press_key(4, false) == 4)
+    law(repeated(), expects: press_key(5, true) == nil)
+    law(next(), expects: press_key(6, false) == 6)
   end
 
   laws "SIP negotiated keypad" do

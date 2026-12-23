@@ -162,7 +162,8 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
   def runtimes(%{kind: :human} = human, flow) do
     transcription = resolve(human, flow, :speech_to_text, :staff_transcription, :optional)
 
-    if Flow.Participant.transfer_destination?(human) do
+    if Flow.Participant.transfer_destination?(human) and
+         not Flow.PhoneHandler.direct_only?(flow, human.flow_key) do
       [transcription, resolve(human, flow, :text_to_speech, :staff_briefing, :required)]
     else
       [transcription]

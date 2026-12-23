@@ -70,6 +70,12 @@ function validateRecoveryDestination(fields: Fields, source: ObjectValue, partic
   fields.issue(path, "must reference a permitted human agent with a distinct fixed number on the inbound telephone service");
 }
 
+export function canReceiveEntry(connection: unknown): boolean {
+  return record(connection) && connection.mode === "receive" && connection.admission === "start_call";
+}
+
+export const transferOnlyMessage = "This person can only receive transfers. Choose another handler.";
+
 function direction(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
   const outgoing = Object.hasOwn(source, "outgoing_call");
   const incoming = Object.hasOwn(source, "incoming_call");
@@ -79,13 +85,17 @@ function direction(fields: Fields, source: ObjectValue, participants: ObjectValu
   }
   const block = outgoing ? "outgoing_call" : "incoming_call";
   const callerField = outgoing ? "callee" : "caller";
-  const flow = fields.object(source[block], [block], outgoing ? ["callee", "handled_by", "ring_timeout_ms"] : ["caller", "handled_by"]);
+  const flow = fields.object(source[block], [block], outgoing ? ["callee", "handled_by", "ring_timeout_ms"] : ["caller", "handled_by", "phone_handler"]);
   const entry = flow[callerField];
   const handler = flow["handled_by"];
   const entryPath = [block, callerField];
   const handlerPath = [block, "handled_by"];
   for (const [key, path] of [[entry, entryPath], [handler, handlerPath]] as const) {
-    if (fields.identifier(key, path) && !Object.hasOwn(participants, key)) fields.issue(path, "must reference a caller, callee or agent");
+    if (path === handlerPath && (key === "" || key === undefined)) {
+      fields.issue(path, "Choose who will answer this call.");
+    } else if (fields.identifier(key, path) && !Object.hasOwn(participants, key)) {
+      fields.issue(path, path === handlerPath ? "Choose who will answer this call." : "must reference a caller, callee or agent");
+    }
   }
   if (entry === handler) fields.issue(handlerPath, "must differ from the caller or callee");
   const caller = typeof entry === "string" && Object.hasOwn(participants, entry) ? participants[entry] : undefined;
@@ -94,13 +104,39 @@ function direction(fields: Fields, source: ObjectValue, participants: ObjectValu
     for (const field of ["capabilities", "while_present"]) if (Object.hasOwn(caller, field)) fields.issue(["participants", entry, field], "Entry uses the call defaults");
   }
   if (record(caller) && caller.type !== "human") fields.issue(entryPath, "must reference a human caller or callee");
+  if (incoming && Object.hasOwn(flow,"phone_handler")) {
+    const path = [block,"phone_handler"];
+    const route = fields.object(flow.phone_handler,path,["fallback"]);
+    const primary = staffPhone(receiver);
+    const inbound = record(caller) && record(caller.connection) ? caller.connection.number : undefined;
+    if (!primary || primary === inbound) fields.issue(path,"Choose a staff phone with a distinct fixed number.");
+    if (Object.hasOwn(route,"fallback")) {
+      const key = route.fallback;
+      const backup = typeof key === "string" && Object.hasOwn(participants, key) ? participants[key] : undefined;
+      const number = staffPhone(backup);
+      if (!(record(backup) && backup.type === "agent") && (!number || number === inbound || number === primary))
+        fields.issue([...path,"fallback"],"This destination is unavailable. Choose another backup or end the call.");
+    }
+  } else if (incoming && record(receiver) && receiver.type === "human" && !canReceiveEntry(receiver.connection)) {
+    fields.issue(handlerPath, staffPhone(receiver) ? unmarkedPhone : transferOnlyMessage);
+  }
   if (outgoing && record(receiver) && receiver.type !== "agent") fields.issue(handlerPath, "must reference an AI agent");
   if (record(caller) && record(caller.connection)) {
     const connection = caller.connection;
     const valid = outgoing
       ? connection.service !== "web" && connection.mode === "dial" && (connection.admission === undefined || connection.admission === "start_call")
-      : connection.mode === "receive" && connection.admission === "start_call";
+      : canReceiveEntry(connection);
     if (!valid) fields.issue(entryPath, "must have the direction's initial connection intent");
   }
   if (outgoing && Object.hasOwn(flow, "ring_timeout_ms")) fields.integer(flow.ring_timeout_ms, [block, "ring_timeout_ms"], 5000, 60000, "must be between 5 and 60 seconds");
+}
+
+export const unmarkedPhone = "Select this phone again to enable dialing on answer.";
+
+export function staffPhone(value: unknown): string | undefined {
+  if (!record(value) || value.type !== "human" || !record(value.connection)) return;
+  const c = value.connection;
+  if (c.mode === "dial" && typeof c.service === "string" && c.service && c.service !== "web" &&
+      (c.admission === undefined || c.admission === "transfer") && !c.number_from_variable &&
+      typeof c.number === "string" && c.number) return c.number;
 }

@@ -10,6 +10,7 @@ defmodule Vxpipe.CallEngine.RoomRecording.Streams do
   alias Vxpipe.CallEngine.RoomRecording.{
     Configuration,
     Output,
+    State,
     SubscriptionState
   }
 
@@ -42,11 +43,11 @@ defmodule Vxpipe.CallEngine.RoomRecording.Streams do
   end
 
   @doc false
-  def prepare_output(%SubscriptionState{} = state, mode, format, configuration) do
+  def prepare_output(%SubscriptionState{} = state, mode, format, configuration, pending \\ nil) do
     if Map.has_key?(state.outputs, mode) do
       {:ok, state}
     else
-      reconnection = next_reconnection(state.outputs, mode)
+      reconnection = next_reconnection(state.outputs, mode, pending)
 
       with {:ok, stream} <-
              Stream.new(
@@ -78,14 +79,24 @@ defmodule Vxpipe.CallEngine.RoomRecording.Streams do
 
   def identity_with_reconnection(configuration, _mode, _reconnection), do: configuration.identity
 
-  @doc false
-  @spec next_reconnection(%{optional(Stream.mode()) => Output.t()}, Stream.mode()) ::
-          nil | non_neg_integer()
-  def next_reconnection(_outputs, :room_track), do: nil
+  defp next_reconnection(_outputs, :room_track, _pending), do: nil
 
-  def next_reconnection(outputs, {:individual_track, participant, _, _}) do
-    smallest_free(used_reconnections(outputs, participant))
+  defp next_reconnection(outputs, {:individual_track, participant, _, _}, pending) do
+    outputs
+    |> used_reconnections(participant)
+    |> MapSet.union(staged_reconnections(pending, participant))
+    |> smallest_free()
   end
+
+  # A candidate reserves names before its writers are adopted. The live
+  # microphone can still start while the room decides whether to transfer.
+  defp staged_reconnections(%{failed?: false, outputs: outputs}, participant) do
+    for {{_, {:individual_track, ^participant, _, _}}, %{output: output}} <- outputs,
+        into: MapSet.new(),
+        do: output.reconnection
+  end
+
+  defp staged_reconnections(_pending, _participant), do: MapSet.new()
 
   @doc false
   def used_reconnections(outputs, participant) when is_map(outputs) do
@@ -137,12 +148,12 @@ defmodule Vxpipe.CallEngine.RoomRecording.Streams do
     Enum.find(0..MapSet.size(used_set), &(not MapSet.member?(used_set, &1)))
   end
 
-  @spec pull(SubscriptionState.t(), Configuration.t()) ::
+  @spec pull(SubscriptionState.t(), State.t()) ::
           {:ok, SubscriptionState.t(), non_neg_integer(), non_neg_integer()} | {:error, term()}
-  def pull(%SubscriptionState{} = state, %Configuration{} = configuration) do
-    case RoomMixer.take(state.subscription, configuration.maximum_pull_frames) do
+  def pull(%SubscriptionState{} = state, %State{} = recording) do
+    case RoomMixer.take(state.subscription, recording.configuration.maximum_pull_frames) do
       {:ok, frames} ->
-        {state, accepted, rejected} = offer_frames(frames, state, configuration)
+        {state, accepted, rejected} = offer_frames(frames, state, recording)
         {:ok, state, accepted, rejected}
 
       {:error, reason} ->
@@ -150,13 +161,16 @@ defmodule Vxpipe.CallEngine.RoomRecording.Streams do
     end
   end
 
-  def offer_frames(frames, state, configuration) do
+  def offer_frames(frames, state, recording) do
     Enum.reduce(frames, {state, 0, 0}, fn frame, {state, accepted, rejected} ->
-      offer_frame(frame, state, configuration, accepted, rejected)
+      offer_frame(frame, state, recording, accepted, rejected)
     end)
   end
 
-  defp offer_frame(%MixedFrame{} = frame, state, configuration, accepted, rejected) do
+  defp offer_frame(%MixedFrame{} = frame, state, recording, accepted, rejected) do
+    configuration = recording.configuration
+    state = bind_input(state, frame, recording)
+
     with {:ok, output, state} <- output(state, frame, configuration),
          {sequence, output} <- next_sequence(output),
          state = put_output(state, frame.mode, output),
@@ -168,6 +182,48 @@ defmodule Vxpipe.CallEngine.RoomRecording.Streams do
     else
       {:error, _reason} -> {state, accepted, rejected + 1}
     end
+  end
+
+  # Leave a failed open visible to readiness without retrying on every frame.
+  defp bind_input(%{pending_inputs: pending} = state, frame, recording)
+       when map_size(pending) > 0 do
+    case SubscriptionState.take_input(pending, frame.mode, frame.policy_revision) do
+      {:ok, remaining} ->
+        required = MapSet.put(state.required_modes, frame.mode)
+        stream = %{state | pending_inputs: remaining, required_modes: required}
+        prepare_input(stream, frame, recording)
+
+      :unprepared ->
+        state
+    end
+  end
+
+  defp bind_input(state, _frame, _recording), do: state
+
+  defp prepare_input(state, frame, recording) do
+    configuration = recording.configuration
+
+    case prepare_output(state, frame.mode, frame, configuration, recording.pending_policy) do
+      {:ok, stream} ->
+        stream
+
+      {:error, _reason} ->
+        {:individual_track, participant, connection, _} = frame.mode
+        report_open_failure(configuration, participant, connection, :writer_unavailable)
+        state
+    end
+  end
+
+  @doc false
+  def report_open_failure(configuration, participant, connection, reason) do
+    if report = configuration.on_track_open_failure, do: report.()
+
+    Logger.warning("recording_track_open_failed",
+      call_id: configuration.identity.call_id,
+      participant_id: participant,
+      connection_id: connection,
+      reason: reason
+    )
   end
 
   defp output(state, frame, configuration) do
@@ -183,18 +239,8 @@ defmodule Vxpipe.CallEngine.RoomRecording.Streams do
   end
 
   defp open_output(state, frame, configuration) do
-    reconnection = next_reconnection(state.outputs, frame.mode)
-
-    with {:ok, stream} <-
-           Stream.new(
-             identity_with_reconnection(configuration, frame.mode, reconnection),
-             frame.mode,
-             frame
-           ),
-         {:ok, writer_handle} <- open_writer(configuration, stream, self()) do
-      log_track_opened(stream, frame.mode)
-      output = %Output{writer_handle: writer_handle, next_sequence: 0, reconnection: reconnection}
-      {:ok, output, put_output(state, frame.mode, output)}
+    with {:ok, stream} <- prepare_output(state, frame.mode, frame, configuration) do
+      {:ok, Map.fetch!(stream.outputs, frame.mode), stream}
     end
   end
 

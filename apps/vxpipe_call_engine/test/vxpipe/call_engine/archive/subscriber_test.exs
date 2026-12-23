@@ -9,6 +9,22 @@ defmodule Vxpipe.CallEngine.Archive.SubscriberTest do
     TestCollectingArchiveWriter
   }
 
+  for reason <- [
+        :agent_hangup,
+        :remote_hangup,
+        :maximum_duration_reached,
+        :api_hangup,
+        :no_key_pressed
+      ] do
+    test "the first #{reason} decision survives generic supervisor shutdown" do
+      handoff = Handoff.new(self(), 1)
+      assert Handoff.source_reason(handoff, :room_start_failed) == :room_start_failed
+      assert :ok = Handoff.ended(handoff, unquote(reason))
+      assert :ok = Handoff.ended(handoff, :api_hangup)
+      assert Handoff.source_reason(handoff, :shutdown) == {:shutdown, unquote(reason)}
+    end
+  end
+
   test "readiness requires a bound open producer but does not wait for archival storage" do
     subscriber =
       start_supervised!(

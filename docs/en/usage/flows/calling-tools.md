@@ -148,10 +148,14 @@ the actual outcome when the lookup finishes. If earlier speech is still playing,
 the agent can prepare its reply and wait to speak. A caller who interrupts can
 correct the request before the prepared reply plays.
 
-Tool visibility controls what arguments/results can enter permitted history and
-inspection. It is separate from whether a tool is allowed to run. The Console's
-default is hidden; exposing tool data requires an explicit visibility choice.
-Model results, stored history and user-facing audio are not interchangeable.
+Tool visibility controls which tool events live clients receive. The default,
+**Hidden**, keeps tool details out of those events. It does not prevent the
+tool from running or change what the call archive retains.
+
+For example, a lookup can send an account number and return a balance. An
+authorized reviewer may still see both in Call Details, even when transcript
+saving is off. Leave sensitive values out of tool arguments and results if
+they must stay out of call history.
 
 The common runtime bounds concurrency, deadlines and result size. Unsupported
 native provider operations fail explicitly; shared execution does not imply that

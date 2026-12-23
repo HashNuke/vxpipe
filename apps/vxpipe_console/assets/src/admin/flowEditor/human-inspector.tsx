@@ -1,3 +1,4 @@
+import { RingDurationField } from "./phone-routing";
 import { KeypadSection } from "./keypad-section";
 import { ParticipantSource } from "./participant-source";
 import { briefingVariables } from "./briefing-variables";
@@ -36,6 +37,17 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
     <HumanInspectorTabs document={document} issues={issues} focusRequest={props.focusRequest} nodeId={participantKey === entry ? "$entry" : participantKey} tab={tab} onTabChange={onTabChange} connection={<div className="space-y-5">
       <ParticipantNameField document={document} onChange={onChange} issues={issues} participantKey={participantKey} />
       <ParticipantConnection {...props} participantKey={participantKey} lookups={lookups} />
+      {target.connection.mode === "dial" && target.connection.service !== "web" && participantKey !== entry && <div className="space-y-2">
+        <RingDurationField participantKey={participantKey} issues={issues} readOnly={document.readOnly}
+          transferLimit={document.source.transfer_policy?.attempt_timeout_ms} value={target.connection.ring_timeout_ms}
+          onChange={ms => onChange(editSource(document, source => {
+            const human = participant(source,participantKey);
+            if (human.type !== "human") return;
+            if (ms === undefined) delete human.connection.ring_timeout_ms;
+            else human.connection.ring_timeout_ms = ms;
+          }))} />
+        <p className="text-xs text-muted-foreground">Only transfers require a private briefing and key 1. Direct calls connect on answer.</p>
+      </div>}
       {transferDestination && <PrivateBriefingField {...props} participantKey={participantKey} value={target.transfer_notice ?? ""} />}
     </div>} data={<KeypadSection key={participantKey} {...props} participantKey={participantKey} />} voice={<ParticipantCapabilities {...props} participantKey={participantKey} catalog={catalog} kinds={voiceKinds} />} presence={<MediaPolicyFields {...props} participantKey={participantKey} />} />
   </ParticipantInspectorView>;

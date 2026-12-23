@@ -16,15 +16,28 @@ defmodule Vxpipe.CallEngine.Archive.CompletionFact do
       incarnation_id: context.incarnation_id,
       occurred_at: source_stopped_at,
       source_policy: context.source_policy,
-      payload: %{
-        "accepted" => stats.accepted,
-        "discarded" => stats.discarded,
-        "incomplete" => stats.incomplete?,
-        "overflow" => stats.overflow,
-        "retries" => stats.retries,
-        "source_reason" => source_reason,
-        "unavailable" => stats.unavailable
-      }
+      payload:
+        %{
+          "accepted" => stats.accepted,
+          "discarded" => stats.discarded,
+          "incomplete" => stats.incomplete?,
+          "overflow" => stats.overflow,
+          "retries" => stats.retries,
+          "source_reason" => source_reason,
+          "unavailable" => stats.unavailable
+        }
+        |> put_recording_failure(stats)
+        |> put_exclusion(stats)
     )
   end
+
+  defp put_exclusion(payload, %{recording_excluded?: true}),
+    do: Map.put(payload, "recording_excluded", true)
+
+  defp put_exclusion(payload, _stats), do: payload
+
+  defp put_recording_failure(payload, %{recording_capture_failed?: true}),
+    do: Map.put(payload, "recording_capture_failed", true)
+
+  defp put_recording_failure(payload, _stats), do: payload
 end

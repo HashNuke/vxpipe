@@ -15,3 +15,11 @@ test.each([0, 1, 5])("agent card displays %i variables with a compact name-only 
   expect(screen.queryByText(/Help the caller/)).not.toBeInTheDocument();
   expect(screen.getByText("2 tools")).toBeInTheDocument();
 });
+
+test("the Entry card lists the primary phone before its single fallback", () => {
+  const entry = canvasGraph(editorFixture).nodes.find(node => node.id === "$entry")!;
+  const route = { primary: "Librarian · 20s", fallback: "Backup librarian · 15s" };
+  render(<ReactFlowProvider><FlowNode data={{ ...entry.data, route }} /></ReactFlowProvider>);
+  expect(screen.getAllByRole("term").map(term => term.textContent)).toEqual(["First", "If unanswered"]);
+  expect(screen.getAllByRole("definition").map(item => item.textContent)).toEqual([route.primary, route.fallback]);
+});

@@ -56,6 +56,289 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     if tags[:waiting], do: ctx, else: Voice.request(ctx)
   end
 
+  alias Vxpipe.CallEngine.RoomAuthority.DataWait
+  alias Vxpipe.CallEngine.Speech.{Event, Session}
+
+  # Use a real native room with a controlled session. Only the test provider
+  # emits the ordered speech events. Duplex requires an explicit response
+  # boundary so closing input alone does not allocate output.
+  defp emit(provider, turn, kind, opts \\ []) do
+    _ =
+      :sys.replace_state(provider, fn state ->
+        args = Keyword.put(opts, :turn_ref, turn)
+
+        fields =
+          if kind == :turn_ended,
+            do: Keyword.put(args, :endpointing, state.descriptor.endpointing),
+            else: args
+
+        :ok = Event.emit(state.channel, kind, fields)
+        state
+      end)
+  end
+
+  defp expect_state(authority, check, deadline) do
+    state = :sys.get_state(authority)
+
+    cond do
+      check.(state) ->
+        :ok
+
+      System.monotonic_time(:millisecond) >= deadline ->
+        flunk("caller transition never committed")
+
+      true ->
+        expect_state(authority, check, deadline)
+    end
+  end
+
+  for outcome <- [:played, :interrupted, :busy] do
+    @tag outcome: outcome,
+         bursts: outcome == :busy,
+         waiting: true,
+         deliver: true,
+         model: "morse-duplex"
+    test "a lookup proposed during a spoken preamble waits for playback (#{outcome})",
+         ctx do
+      alias Vxpipe.CallEngine.Capability.SpeechToSpeech
+      cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+      provider = Session.provider(:sys.get_state(cap).session)
+      :sys.replace_state(provider, &%{&1 | clock: :manual})
+      turn = make_ref()
+      emit(provider, turn, :speech_started)
+      emit(provider, turn, :input_transcript, text: "Check now", final: true)
+      emit(provider, turn, :turn_ended, text: "")
+      assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ParticipantTurnCompleted{}}, 1_000
+      assert :ok = SpeechToSpeech.push_text(cap, "HI")
+      next_burst(ctx.sink, provider, 2000)
+      assert :ok = DuplexSTSSession.advance(provider, 500)
+
+      if ctx.outcome == :busy,
+        do: assert(:busy == DuplexSTSSession.data_output_boundary(provider)),
+        else: assert(:idle == DuplexSTSSession.data_output_boundary(provider))
+
+      assert :ok = SpeechToSpeech.push_text(cap, "TOOL data_request {}")
+      assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallStarted{}}, 1_000
+
+      expect_state(
+        ctx.authority,
+        fn state ->
+          Enum.any?(state.sts_turns, fn {_, turn} -> not is_nil(turn.lookup) end)
+        end,
+        System.monotonic_time(:millisecond) + 1_000
+      )
+
+      assert :sys.get_state(ctx.writer).requests.attempts == %{}
+
+      case ctx.outcome do
+        :interrupted ->
+          [output] = Map.values(:sys.get_state(ctx.authority).sts_turns)
+          assert {:ok, _} = SpeechToSpeech.interrupt(cap)
+          assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.AgentTurnInterrupted{}}, 1_000
+
+          send(
+            ctx.authority,
+            {:vxpipe_sts_turn_completed, cap, output.agent_id, output.provider_turn,
+             output.source_sequence}
+          )
+
+        :busy ->
+          play_burst(ctx.sink)
+
+        :played ->
+          finish(ctx.sink, "RECEIVED HI")
+      end
+
+      if ctx.outcome == :played do
+        assert_receive {:registered, worker, _}, 2_000
+        send(worker, :registered)
+        assert_receive {:sent, ^worker, _}
+        send(worker, {:ack, 202})
+      else
+        assert_receive {:vxpipe_event, %Vxpipe.CallEngine.Event.ToolCallFailed{}}, 1_000
+        assert :sys.get_state(ctx.writer).requests.attempts == %{}
+      end
+
+      refute_received {:registered, _, _}
+    end
+  end
+
+  @tag waiting: true, deliver: true, model: "morse-duplex"
+  test "one native proposal dispatches once after the matching caller final and end", ctx do
+    cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+    provider = Session.provider(:sys.get_state(cap).session)
+    turn = make_ref()
+    emit(provider, turn, :speech_started)
+    deadline = System.monotonic_time(:millisecond) + 2_500
+    expect_state(ctx.authority, &(map_size(&1.sts_caller_turns) == 1), deadline)
+
+    assert :ok =
+             Vxpipe.CallEngine.Capability.SpeechToSpeech.push_text(cap, "TOOL data_request {}")
+
+    expect_state(
+      ctx.authority,
+      fn state ->
+        Enum.any?(state.sts_caller_turns, fn {_, turn} -> not is_nil(turn.lookup) end)
+      end,
+      deadline
+    )
+
+    refute_received {:registered, _, _}
+    emit(provider, turn, :input_transcript, text: "Check now", final: true)
+    emit(provider, turn, :turn_ended, text: "")
+    assert_receive {:registered, worker, attempt}, 2_000
+    send(worker, :registered)
+    assert_receive {:sent, ^worker, body}, 1_000
+    assert body["request_id"] == attempt.id
+    send(worker, {:ack, 202})
+    refute_received {:registered, _, _}
+  end
+
+  for boundary <- [
+        :cut_short,
+        :prior_interruption,
+        :late_prior,
+        :multiple_prior,
+        :before_both,
+        :after_final,
+        :after_end,
+        :empty,
+        :superseded,
+        :missing,
+        :older_final
+      ] do
+    @tag waiting: true, model: "morse-duplex", boundary: boundary
+    test "native lookup proposed #{boundary} awaits only its own completed speech", ctx do
+      turn = make_ref()
+      cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+      provider = Session.provider(:sys.get_state(cap).session)
+      older = make_ref()
+
+      prior = make_ref()
+
+      if ctx.boundary in [:prior_interruption, :late_prior, :multiple_prior] do
+        earlier = if ctx.boundary == :multiple_prior, do: [make_ref(), make_ref()], else: []
+
+        for ref <- earlier do
+          emit(provider, ref, :speech_started)
+          emit(provider, ref, :turn_ended, text: "")
+        end
+
+        expect_state(
+          ctx.authority,
+          &(map_size(&1.sts_caller_turns) == length(earlier)),
+          System.monotonic_time(:millisecond) + 1_000
+        )
+
+        send(
+          ctx.authority,
+          {:vxpipe_sts_turn_started, cap, ctx.context.agent_participant_id, prior, 1}
+        )
+
+        _ = :sys.get_state(ctx.authority)
+
+        for ref <- earlier,
+            do: emit(provider, ref, :input_transcript, text: "Earlier", final: true)
+      end
+
+      if ctx.boundary == :older_final do
+        emit(provider, older, :speech_started)
+        emit(provider, older, :turn_ended, text: "")
+      end
+
+      emit(provider, turn, :speech_started)
+
+      if ctx.boundary == :older_final do
+        emit(provider, older, :input_transcript, text: "Earlier", final: true)
+      end
+
+      final = fn ->
+        emit(provider, turn, :input_transcript,
+          text: if(ctx.boundary == :empty, do: "", else: "Please check now"),
+          final: true
+        )
+      end
+
+      close = fn -> emit(provider, turn, :turn_ended, text: "") end
+      if ctx.boundary == :after_final, do: final.()
+      if ctx.boundary == :after_end, do: close.()
+
+      expect_state(
+        ctx.authority,
+        &(Map.keys(&1.sts_caller_turns) == [turn]),
+        System.monotonic_time(:millisecond) + 2_000
+      )
+
+      [current] = Map.values(:sys.get_state(ctx.authority).sts_caller_turns)
+
+      context =
+        Map.merge(ctx.context, %{
+          request_origin: :sts,
+          native_turn: current.command_id,
+          deadline_ms: System.monotonic_time(:millisecond) + 1200
+        })
+
+      task = Task.async(fn -> DataWait.request(context) end)
+      ref = task.ref
+      refute_receive {^ref, _}, 80
+      assert :sys.get_state(ctx.writer).requests.attempts == %{}
+
+      if ctx.boundary in [:cut_short, :prior_interruption] do
+        expect_state(
+          ctx.authority,
+          &(not is_nil(&1.sts_caller_turns[turn].lookup)),
+          System.monotonic_time(:millisecond) + 500
+        )
+
+        output = prior
+        agent = ctx.context.agent_participant_id
+
+        if ctx.boundary == :cut_short,
+          do: send(ctx.authority, {:vxpipe_sts_turn_started, cap, agent, output, 1})
+
+        send(ctx.authority, {:vxpipe_sts_interrupted, cap, agent, output, 0, nil, 1})
+        send(ctx.authority, {:vxpipe_sts_turn_completed, cap, agent, output, 1})
+      end
+
+      if ctx.boundary == :superseded, do: emit(provider, make_ref(), :speech_started)
+      unless ctx.boundary in [:after_final, :missing], do: final.()
+      if ctx.boundary == :after_final, do: final.()
+      unless ctx.boundary == :after_end, do: close.()
+
+      if ctx.boundary in [:late_prior, :multiple_prior] do
+        expect_state(
+          ctx.authority,
+          &(map_size(&1.sts_caller_turns) == 0),
+          System.monotonic_time(:millisecond) + 500
+        )
+
+        send(
+          ctx.authority,
+          {:vxpipe_sts_interrupted, cap, ctx.context.agent_participant_id, prior, 0, nil, 1}
+        )
+      end
+
+      if ctx.boundary in [:empty, :superseded, :missing, :cut_short] do
+        assert {:error, _} = Task.await(task, 2_000)
+
+        if ctx.boundary == :missing do
+          final.()
+
+          expect_state(
+            ctx.authority,
+            &(map_size(&1.sts_caller_turns) == 0),
+            System.monotonic_time(:millisecond) + 1_000
+          )
+        end
+
+        assert :sys.get_state(ctx.writer).requests.attempts == %{}
+      else
+        assert {:dispatch, attempt} = Task.await(task, 2_000)
+        assert Map.keys(:sys.get_state(ctx.writer).requests.attempts) == [attempt.id]
+      end
+    end
+  end
+
   @tag :lookup_rejoin
   test "a generic agent joining with the departed ID cannot inherit its request", ctx do
     Voice.rejoin_without_activation(ctx)

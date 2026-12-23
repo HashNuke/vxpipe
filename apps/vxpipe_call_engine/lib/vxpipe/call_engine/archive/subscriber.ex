@@ -336,7 +336,7 @@ defmodule Vxpipe.CallEngine.Archive.Subscriber do
     CompletionFact.build(
       state.archive_context,
       Handoff.stats(state.handoff),
-      state.source_reason,
+      Handoff.source_reason(state.handoff, state.source_reason),
       state.source_stopped_at
     )
   end

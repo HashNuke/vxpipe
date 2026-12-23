@@ -1,3 +1,4 @@
+import { guardrailEvents, guardrailEventTitles } from "./guardrails";
 import type { FlowPublication } from "../flowPublication";
 import { catalogCapabilities } from "../modelCatalog";
 import { effectiveParticipantName } from "./participant-names";
@@ -65,12 +66,17 @@ export function locateIssue(source: FlowSource, path: string[]): IssueLocation |
     if (!field) return location(key, participant.type === "agent" ? "prompt" : "connection", `${title} › Key`);
     if (field === "name") return location(key, participant.type === "agent" ? "prompt" : "connection", `${title} › Name`);
     if (field === "keypad_actions") return location(key, participant.type === "human" ? "data" : "variables", `${title} › Keypad`);
+    if (field === "guardrails") {
+      const event = guardrailEvents.find(key => key === path[3]);
+      if (event) return location(key, "guardrails", `${title} › ${guardrailEventTitles[event]}`);
+    }
     if (!Object.hasOwn(participantFields, field)) return null;
     const [tab, label] = participantFields[field]!;
     if (field === "capabilities" && path[3] && !catalogCapabilities.some((kind) => kind === path[3])) return null;
     return location(key, participant.type === "human" && tab === "prompt" ? "connection" : tab, `${title} › ${field === "capabilities" && path[3] ? capabilityNames[path[3]] : label}`);
   }
   if (root === "incoming_call" || root === "outgoing_call") {
+    if (root === "incoming_call" && key === "phone_handler") return location("$settings", "connection", field === "fallback" ? "Call settings › If unanswered" : "Call settings › Handled by");
     if (key === "ring_timeout_ms") return location("$settings", "connection", "Call settings › Ring timeout");
     if (key && !["caller", "callee", "handled_by"].includes(key)) return null;
     return location("$settings", "connection", `Call settings › ${key === "handled_by" ? "Handled by" : "Connection"}`);

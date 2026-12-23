@@ -33,6 +33,9 @@ defmodule Vxpipe.Gateway.TestTelephonyAdapter do
         send(observer(options), {:test_telephony_dial_pending, self()})
 
         receive do
+          :misleading_dial_error ->
+            {:error, :not_submitted}
+
           :reject_test_caller_id ->
             {:error, :caller_id_rejected}
 

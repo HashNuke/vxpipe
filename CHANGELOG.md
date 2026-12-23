@@ -4,6 +4,10 @@
 
 ### Added
 
+- Define an incoming staff phone with its own ring time and one optional backup in a flow.
+  The caller stays on hold while the primary ring stops and the backup connects.
+  Outgoing SIP calls send a silent frame on answer so phones that wait for return audio can send the greeting promptly.
+  Call Details shows when the phone was busy, went unanswered, declined the call or failed to connect.
 - Let Vxpipe [retry a timed-out data request](docs/en/usage/flows/in-call-data-requests.md#choose-who-retries)
   after the agent explains the retry and the caller has a second to interrupt.
   The editor enables this for new data requests. Existing flows keep their
@@ -21,6 +25,9 @@
 
 ### Changed
 
+- Incoming flows now reject dialed or transfer-only staff as the first handler
+  during validation. Select an agent or a human configured to receive new calls.
+  Transfers to dialed staff still work.
 - The [flow editor skill](skills/vxpipe-flow-editor/SKILL.md) now explains
   how to separate lookup consent from a transfer, verify a retry and confirm
   that a call has a playable recording.
@@ -30,9 +37,46 @@
 
 ### Fixed
 
+- A completed transfer no longer prompts the departing desk to reply.
+- When a caller presses a transfer key during a greeting, the desk
+  can now explain a refusal and answer the next question.
+- Native transfer checks wait briefly for the current caller’s permitted
+  final words when the request arrives before transcription finishes.
+  A newer turn invalidates approval for the earlier request.
+- After asking a caller to wait for a single blocking lookup, an LLM desk
+  without guardrails can answer when the result arrives. The follow-up
+  cannot call another tool.
+- A speech-to-speech lookup proposed mid-sentence waits for the caller’s
+  final transcript and turn end before reserving a request, including
+  calls with a separate speech recognizer. If the agent has already
+  started speaking, the lookup waits for that audio to finish. An
+  interruption cancels the pending proposal.
+- Keypad transfers wait for approval before playing hold audio. Blocked
+  transfers skip the connection beep. The original desk can tell the
+  caller it is still available without automatically retrying.
+- Call Details restores retained caller lines from completed native speech
+  turns and links native replies to their first recorded frames.
+- The room recording follows the caller across reconnects and leaves out
+  joining music played only to staff.
+- Call Details shows “Recorded with exclusions” when recording policy
+  suppressed audio. Confirmed capture failures take priority and remaining
+  audio stays playable.
+- Call details retain whether the remote party, agent, API or duration limit ended
+  the call when the room reports that outcome.
+- Speech-to-speech agents allow up to five seconds for audio already in
+  progress to finish before ending a call. Callers can still hang up immediately.
+- Approved greetings and hold lines can play even when the agent cannot
+  read its own transcript. Blocked speech stays silent.
+- A caller no longer waits alone after the last connected staff phone hangs up.
+  Active transfers continue, and ending the call cancels outstanding invitations.
+- SIP keypad presses now reach menu and in-call actions. Repeated packets for
+  the same press trigger only one action.
+- Distinguish turn checks in the flow editor, explain how to replace an invalid
+  call handler and flag unsupported speech recovery on Asterisk.
 - [Call recordings](docs/en/usage/call-details.md#recording-and-published-details)
   now include the last moments of speech buffered when a call ends. A goodbye
-  could previously be cut off mid-word.
+  could previously be cut off mid-word. Call Details distinguishes known
+  recording exclusions from incomplete audio when coverage is available.
 - Asterisk and SIP calls now start with the configured recording service.
   Saving or publishing a flow warns when new calls cannot be recorded,
   even if older recordings are still available.

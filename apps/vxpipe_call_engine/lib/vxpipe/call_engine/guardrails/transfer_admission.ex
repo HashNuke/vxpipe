@@ -543,6 +543,7 @@ defmodule Vxpipe.CallEngine.Guardrails.TransferAdmission do
       "correlation" => %{"command_id" => attrs[:command_id]},
       "destination" => attrs[:destination],
       "reason" => attrs[:reason],
+      "triggering_input" => attrs[:triggering_input],
       "text" => attrs[:text] || ""
     }
   end

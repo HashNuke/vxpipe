@@ -3,7 +3,7 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { FlowLevelInspector } from "./flow-level-inspector";
-import { removeParticipant } from "./participants";
+import { addParticipant, renameParticipant, removeParticipant } from "./participants";
 import { HumanInspector } from "./human-inspector";
 import { editorFixture } from "./editorFixtures";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
@@ -188,6 +188,7 @@ test("participant forms omit descriptions and preserve saved values when editing
   view.unmount();
   const initial = structuredClone(editorFixture);
   initial.source.participants.caller!.description = "Saved caller context";
+  initial.source.participants.specialist = { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } };
   render(<Harness entry initial={initial} />);
   expect(screen.queryByRole("textbox", { name: "Description" })).not.toBeInTheDocument();
   await choose("Handled by", "specialist");
@@ -224,11 +225,17 @@ test("an inherited provider absent from the catalog stays visible without changi
 });
 
 test("entry owns incoming handler selection and excludes the caller", async () => {
-  render(<Harness entry />);
+  const initial = structuredClone(editorFixture);
+  initial.source.participants.reception = { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } };
+  initial.source.participants.phone = { type: "human", connection: { service: "phone", mode: "dial", number: "+15550001000" } };
+  render(<Harness entry initial={initial} />);
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Handled by" }), { key: "ArrowDown" });
   expect(screen.queryByRole("option", { name: "caller" })).not.toBeInTheDocument();
-  fireEvent.click(await screen.findByRole("option", { name: "specialist" }));
-  expect(saved().incoming_call.handled_by).toBe("specialist");
+  for (const name of ["specialist"]) {
+    expect(screen.getByRole("option", { name: `${name} (Transfers only)` })).toHaveAttribute("aria-disabled", "true");
+  }
+  fireEvent.click(await screen.findByRole("option", { name: "reception" }));
+  expect(saved().incoming_call.handled_by).toBe("reception");
 });
 
 test("outgoing entry can select only agent handlers", async () => {
@@ -361,4 +368,78 @@ test("phone briefing shows the automatic press-1 note, web does not", () => {
   view.unmount();
   render(<Harness />);
   expect(screen.queryByText(/Automatically added at the end/)).not.toBeInTheDocument();
+});
+
+test("the private briefing describes acceptance only for ordinary transfers", async () => {
+  const initial = structuredClone(editorFixture);
+  initial.source.participants.specialist = { type: "human", connection: { mode: "dial", service: "phone", number: "+15550001234" } };
+  render(<Harness initial={initial} />);
+  fireEvent.change(screen.getByLabelText("Ring for"),{target:{value:"20"}});
+  expect(saved().participants.specialist.connection.ring_timeout_ms).toBe(20000);
+  expect(screen.queryByText("If unanswered")).toBeNull();
+  expect(screen.getByText(/Only transfers require/i)).toBeVisible();
+  await choose("Transfer connection", /WebRTC/);
+  expect(screen.queryByText("Ring for")).toBeNull();
+  expect(screen.queryByText(/Only transfers require/i)).toBeNull();
+});
+
+test("selecting a staff phone explicitly enables automatic dialing and owns a single backup", async () => {
+  const initial = structuredClone(editorFixture);
+  initial.source.participants.phone = {type:"human",connection:{mode:"dial",service:"phone",number:"+15550001004",caller_id:{type:"number",number:"+15550001001"}}};
+  render(<Harness entry initial={initial} />);
+  await choose("Handled by","phone");
+  expect(saved().incoming_call.phone_handler).toEqual({});
+  await choose("If unanswered",/intake/i);
+  expect(saved().incoming_call.phone_handler).toEqual({fallback:"intake"});
+  expect(validateSource(saved()).filter(x=>x.path[0]==="incoming_call")).toEqual([]);
+  await choose("Handled by",/intake/i);
+  expect(saved().incoming_call).not.toHaveProperty("phone_handler");
+});
+
+test("staff routing validates distinct fixed targets, time and backup references", () => {
+  const initial = structuredClone(editorFixture);
+  const source = initial.source;
+  source.participants.phone = {type:"human",connection:{mode:"dial",service:"phone",number:"+15550001004",ring_timeout_ms:20000,caller_id:{type:"number",number:"+15550001001"}}};
+  source.incoming_call = {caller:"caller",handled_by:"phone",phone_handler:{fallback:"intake"}};
+  const problems = () => validateSource(source).map(x=>x.path.join("."));
+  expect(problems()).not.toContain("incoming_call.phone_handler");
+  expect(problems()).not.toContain("participants.phone.connection.ring_timeout_ms");
+  const renamed = renameParticipant(initial,"intake","front");
+  expect(renamed.source.incoming_call?.phone_handler?.fallback).toBe("front");
+  expect(validateSource(removeParticipant(renamed,"front").source).map(x=>x.path.join("."))).toContain("incoming_call.phone_handler.fallback");
+  const reused = addParticipant(removeParticipant(renamed,"front"),"front","agent");
+  expect(validateSource(reused.source).map(x=>x.path.join("."))).toContain("incoming_call.phone_handler.fallback");
+  source.incoming_call.phone_handler = {fallback:"phone"};
+  source.participants.phone.connection.ring_timeout_ms=5500;
+  expect(problems()).toContain("participants.phone.connection.ring_timeout_ms");
+  expect(problems()).toContain("incoming_call.phone_handler.fallback");
+});
+
+test("repair a single legacy staff phone by explicitly selecting it again",async () => {
+  const initial = structuredClone(editorFixture);
+  delete initial.source.participants.intake;
+  initial.source.participants.specialist = {type:"human",connection:{service:"phone",mode:"dial",number:"+15555550199"}};
+  initial.source.incoming_call = {caller:"caller",handled_by:"specialist"};
+  render(<Harness entry initial={initial}/>);
+  expect(saved().incoming_call).not.toHaveProperty("phone_handler");
+  await choose("Handled by","specialist");
+  expect(saved().incoming_call.phone_handler).toEqual({});
+});
+
+test.each([{},null,42])("reselect the only agent to clear incompatible settings %j",async route => {
+  const initial = structuredClone(editorFixture);
+  Reflect.set(initial.source.incoming_call!, "phone_handler", route);
+  render(<Harness entry initial={initial}/>);
+  await choose("Handled by",/intake/i);
+  expect(saved().incoming_call).not.toHaveProperty("phone_handler");
+});
+
+test.each([null,""])("repair an invalid saved fallback %j with End call",async fallback => {
+  const initial = structuredClone(editorFixture);
+  delete initial.source.participants.intake;
+  initial.source.participants.specialist = {type:"human",connection:{service:"phone",mode:"dial",number:"+15555550199"}};
+  initial.source.incoming_call = {caller:"caller",handled_by:"specialist",phone_handler:{fallback:fallback as string}};
+  render(<Harness entry initial={initial}/>);
+  await choose("If unanswered","End call");
+  expect(saved().incoming_call.phone_handler).toEqual({});
 });

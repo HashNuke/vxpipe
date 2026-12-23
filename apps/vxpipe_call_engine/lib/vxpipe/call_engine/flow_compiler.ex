@@ -84,6 +84,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
         entry_caller: flow.entry_caller,
         entry_receiver: flow.entry_receiver,
         direction: flow.direction,
+        phone_handler: flow.phone_handler,
         ring_timeout_ms: flow.ring_timeout_ms,
         dtmf_source: flow.dtmf_source,
         wait_sounds: flow.wait_sounds,
@@ -103,7 +104,10 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   defp plan_participants(flow) do
     Map.put_new_lazy(flow.participants, "__entry__", fn ->
       {:ok, entry} =
-        Flow.Participant.new("__entry__", %{type: "entry"}, entry_receiver: flow.entry_receiver)
+        Flow.Participant.new("__entry__", %{type: "entry"},
+          entry_receiver: flow.entry_receiver,
+          entry_backup: Flow.PhoneHandler.backup(flow.phone_handler)
+        )
 
       entry
     end)

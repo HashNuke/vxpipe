@@ -56,6 +56,368 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
     :ok
   end
 
+  test "automatic Entry bridges the staff phone when media is ready without a voice or press 1" do
+    {plan, room, _dial, authority} = start_desk(nil)
+    bridge_staff(plan, room, authority, plan.participants["desk"])
+  end
+
+  test "release after a committed bridge cannot bring the backup into the room" do
+    {plan, room, dial, authority} = start_desk("backup")
+    bridge_staff(plan, room, authority, plan.participants["desk"])
+    send(authority, {:vxpipe_staff_released, dial.entry_attempt, self(), :busy})
+    assert :sys.get_state(authority).pending_participant_transfer == nil
+    refute_received {:test_outbound_leg_connect, _, _, _}
+  end
+
+  test "caller abandonment stops the authority monitored by the ringing leg" do
+    {_, _, dial, authority} = start_desk("backup")
+    monitor = Process.monitor(dial.room_owner)
+    assert :ok = stop_supervised({TestTransferConnection, "caller-connection"})
+
+    assert_receive {:DOWN, ^monitor, :process, ^authority,
+                    {:shutdown, {:startup_failure, :caller_disconnected}}},
+                   2000
+
+    refute_received {:test_outbound_leg_connect, _, _, _}
+  end
+
+  test "an agent backup that misses readiness ends without a third destination" do
+    {_, _, dial, authority} = start_desk("agent")
+    monitor = Process.monitor(authority)
+    send(authority, {:vxpipe_staff_released, dial.entry_attempt, self(), :busy})
+    assert_receive {:test_tts_transport_started, _, _}, 2000
+    pending = :sys.get_state(authority).pending_participant_transfer
+    send(authority, {:vxpipe_participant_transfer_deadline, pending.task.ref})
+
+    assert_receive {:DOWN, ^monitor, :process, ^authority,
+                    {:shutdown, {:startup_failure, :entry_start_failed}}},
+                   2000
+
+    refute_received {:test_outbound_leg_connect, _, _, _}
+  end
+
+  test "a local timeout waits for release and the second failure ends the room" do
+    {_, _, dial, authority} = start_desk("backup")
+    monitor = Process.monitor(authority)
+    pending = :sys.get_state(authority).pending_participant_transfer
+    send(authority, {:vxpipe_participant_transfer_deadline, pending.task.ref})
+    assert_receive {:test_outbound_leg_disconnect, _, _}, 2000
+    send(authority, {:vxpipe_staff_released, dial.entry_attempt, authority, :busy})
+    assert is_nil(:sys.get_state(authority).pending_participant_transfer)
+    refute_received {:test_outbound_leg_connect, _, _, _}
+    send(authority, {:vxpipe_staff_released, dial.entry_attempt, self(), :no_answer})
+    assert_receive {:test_outbound_leg_connect, _, backup, _}, 2000
+    send(authority, {:entry_cleanup_elapsed, dial.entry_attempt})
+    send(authority, {:vxpipe_staff_released, backup.entry_attempt, self(), :failed})
+
+    assert_receive {:DOWN, ^monitor, :process, ^authority,
+                    {:shutdown, {:startup_failure, :entry_start_failed}}},
+                   2000
+
+    refute_received {:test_outbound_leg_connect, _, _, _}
+  end
+
+  test "a late release cannot dial after cleanup expires" do
+    {_, _, dial, authority} = start_desk("backup")
+    monitor = Process.monitor(authority)
+    pending = :sys.get_state(authority).pending_participant_transfer
+    send(authority, {:vxpipe_participant_transfer_deadline, pending.task.ref})
+    assert_receive {:test_outbound_leg_disconnect, _, _}, 2000
+    send(authority, {:entry_cleanup_elapsed, dial.entry_attempt})
+    send(authority, {:vxpipe_staff_released, dial.entry_attempt, self(), :no_answer})
+
+    assert_receive {:DOWN, ^monitor, :process, ^authority,
+                    {:shutdown, {:startup_failure, :entry_start_failed}}},
+                   2000
+
+    refute_received {:test_outbound_leg_connect, _, _, _}
+  end
+
+  test "an agent backup only starts on failure and receives the original caller" do
+    {plan, _, dial, authority} = start_desk("agent")
+    refute_received {:test_tts_transport_started, _, _}
+    send(authority, {:vxpipe_staff_released, dial.entry_attempt, self(), :busy})
+    assert_receive {:test_tts_transport_started, voice, _}, 2000
+
+    TestTextToSpeechTransport.deliver_control(
+      voice,
+      ~s({"type":"Connected","request_id":"backup-ready"})
+    )
+
+    CallEngine.TestCallStartup.await_ready(plan.room_id)
+    state = :sys.get_state(authority)
+    assert MapSet.member?(state.participant_ids, plan.participants["agent"].participant_id)
+    assert MapSet.member?(state.participant_ids, plan.participants["caller"].participant_id)
+    refute_received {:test_outbound_leg_connect, _, _, _}
+  end
+
+  for result <- [:not_submitted, :failed, :caller_id_rejected] do
+    @result result
+    test "a synchronous #{@result} result can retry only with proof that no dial started" do
+      context = %{observer: self(), owner: self(), block?: true, result: @result}
+      {_, _, _, authority} = start_desk("backup", context)
+      monitor = Process.monitor(authority)
+      assert_receive {:blocked_dial, worker}
+      send(worker, :release_test_dial)
+
+      if @result == :not_submitted do
+        assert_receive {:test_outbound_leg_connect, second, %{to: "+15550001002"}, _}, 2000
+        send(second, :release_test_dial)
+      end
+
+      assert_receive {:DOWN, ^monitor, :process, ^authority,
+                      {:shutdown, {:startup_failure, :entry_start_failed}}},
+                     2000
+
+      refute_received {:test_outbound_leg_connect, _, _, _}
+    end
+  end
+
+  for status <- [:accepted, :unknown] do
+    @submission status
+    test "early release waits for the exact owner of a #{status} submission" do
+      context = %{
+        observer: self(),
+        owner: self(),
+        block?: true,
+        hold_cleanup: true,
+        submission_status: @submission
+      }
+
+      {_, _, dial, authority} = start_desk("backup", context)
+      monitor = Process.monitor(authority)
+      send(authority, {:vxpipe_staff_released, dial.entry_attempt, self(), :busy})
+      send(authority, {:vxpipe_staff_released, dial.entry_attempt, authority, :failed})
+
+      assert :sys.get_state(authority).pending_participant_transfer.request.destination_flow_key ==
+               "desk"
+
+      refute_received {:test_outbound_leg_connect, _, _, _}
+      assert_receive {:blocked_dial, worker}
+      send(worker, :release_test_dial)
+
+      if @submission == :accepted do
+        assert_receive {:test_outbound_leg_disconnect, cleanup, _}, 2000
+        refute_received {:test_outbound_leg_connect, _, _, _}
+        send(cleanup, :finish_cleanup)
+        assert_receive {:test_outbound_leg_connect, _, %{to: "+15550001002"}, _}, 2000
+      else
+        assert_receive {:test_outbound_leg_disconnect, cleanup, _}, 2000
+        send(cleanup, :finish_cleanup)
+
+        assert_receive {:DOWN, ^monitor, :process, ^authority,
+                        {:shutdown, {:startup_failure, :entry_start_failed}}},
+                       2000
+
+        refute_received {:test_outbound_leg_connect, _, _, _}
+      end
+    end
+  end
+
+  for {reason, cause} <- [
+        rejected: "staff_rejected",
+        no_answer: "staff_unanswered",
+        connection_failed: "staff_connection_failed",
+        failed: "destination_connection_unavailable",
+        hangup: "destination_connection_unavailable"
+      ] do
+    test "confirmed #{reason} is recorded before the single backup" do
+      {_, _, dial, authority} = start_desk("backup")
+      send(authority, {:vxpipe_staff_released, dial.entry_attempt, self(), unquote(reason)})
+
+      receive do
+        {:test_outbound_leg_connect, _, _, _} ->
+          flunk("backup dial preceded the failure fact")
+
+        {:test_archive_fact, %{kind: :participant_transfer_failed, payload: payload}} ->
+          assert payload["cause"] == unquote(cause)
+      after
+        1500 -> flunk("missing primary failure fact")
+      end
+
+      assert_receive {:test_outbound_leg_connect, _, %{to: "+15550001002"}, _}, 2000
+    end
+  end
+
+  test "only confirmed release of the current primary can ring one backup" do
+    {plan, room, dial, authority} = start_desk("backup")
+    token = dial.entry_attempt
+    assert is_reference(token)
+    send(authority, {:vxpipe_staff_released, make_ref(), self(), :busy})
+
+    assert :sys.get_state(authority).pending_participant_transfer.request.destination_flow_key ==
+             "desk"
+
+    send(authority, {:vxpipe_staff_released, token, self(), :busy})
+    assert_receive {:test_outbound_leg_disconnect, _, _}, 2000
+
+    assert_receive {:test_outbound_leg_connect, _,
+                    %OutboundLegRequest{to: "+15550001002", ring_timeout_ms: 15_000} = backup, _},
+                   2000
+
+    assert backup.call_id == plan.call_id
+
+    assert_receive {:test_archive_fact,
+                    %{
+                      kind: :participant_transfer_failed,
+                      payload: %{"cause" => "staff_busy", "destination_flow_key" => "desk"}
+                    }},
+                   1000
+
+    assert_receive {:test_archive_fact,
+                    %{
+                      kind: :participant_transfer_started,
+                      payload: %{
+                        "trigger" => %{"reason" => "primary_failed"},
+                        "destination_flow_key" => "backup"
+                      }
+                    }},
+                   1000
+
+    assert backup.incarnation_id == room.incarnation_id
+    send(authority, {:vxpipe_staff_released, token, self(), :busy})
+    await_transfer_preparation(authority, System.monotonic_time(:millisecond) + 2000)
+
+    assert :sys.get_state(authority).pending_participant_transfer.request.destination_flow_key ==
+             "backup"
+
+    refute_received {:test_outbound_leg_connect, _, _, _}
+    bridge_staff(plan, room, authority, plan.participants["backup"])
+  end
+
+  defp start_desk(backup, context \\ self()) do
+    source = %{
+      schema_version: Flow.schema_version(),
+      wait_sounds: %{call_setup: nil},
+      incoming_call: %{caller: "caller", handled_by: "desk", phone_handler: %{}},
+      defaults: %{model_type: "llm", capabilities: %{}},
+      participants: %{
+        "caller" => %{
+          type: "human",
+          connection: %{service: "web", mode: "receive", admission: "start_call"}
+        },
+        "desk" => %{
+          type: "human",
+          connection: %{
+            service: "primary-phone",
+            mode: "dial",
+            number: "+15550001001",
+            caller_id: %{type: "number", number: "+15550001201"}
+          }
+        }
+      }
+    }
+
+    source =
+      if backup do
+        second =
+          source.participants["desk"]
+          |> put_in([:connection, :number], "+15550001002")
+          |> put_in([:connection, :ring_timeout_ms], 15_000)
+
+        source
+        |> put_in([:participants, backup], second)
+        |> put_in([:incoming_call, :phone_handler], %{fallback: backup})
+      else
+        source
+      end
+
+    source =
+      if backup == "agent" do
+        source
+        |> put_in([:participants, backup], %{
+          type: "agent",
+          prompt: "Help the caller.",
+          capabilities: %{
+            model_inference: %{provider: "fixture", model: "test:scripted"},
+            text_to_speech: %{
+              provider: "deepgram",
+              model: "flux-test-voice",
+              options: %{encoding: "linear16", sample_rate: 48_000}
+            }
+          }
+        })
+        |> put_in([:defaults, :capabilities, :speech_to_text], %{
+          provider: "morse",
+          model: "morse"
+        })
+      else
+        source
+      end
+
+    assert {:ok, flow} = Flow.new(source, resource_id: "direct", revision: 1)
+
+    assert {:ok, invocation} =
+             CallInvocation.new(%{flow: %{id: "direct", revision: 1}, transport: %{type: "web"}},
+               tenant_id: "tenant",
+               actor_id: "actor",
+               call_id: unique_id("call"),
+               room_id: unique_id("room")
+             )
+
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+
+    assert {:ok, room} =
+             CallEngine.TestCallStartup.start_call(plan,
+               archive: [
+                 enabled: true,
+                 writer: {CallEngine.TestCollectingArchiveWriter, self()},
+                 maximum_pending_facts: 64,
+                 retry_delay_ms: 5,
+                 drain_timeout_ms: 1000
+               ],
+               outbound_leg_connector: {TestOutboundLegConnector, context}
+             )
+
+    caller_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :caller)
+
+    assert {:ok, %ConnectionAttachment{admission: :main}} =
+             attach(plan, room, plan.participants["caller"], "caller-connection", caller_sink)
+
+    assert_receive {:test_outbound_leg_connect, worker,
+                    %OutboundLegRequest{to: "+15550001001"} = dial, _},
+                   2000
+
+    assert dial.ring_timeout_ms == 30_000
+    assert_receive {:test_audio_output, ^caller_sink, _}, 2000
+    authority = room_authority(plan)
+
+    if is_map(context),
+      do: send(self(), {:blocked_dial, worker}),
+      else: await_transfer_preparation(authority, System.monotonic_time(:millisecond) + 2000)
+
+    assert :sys.get_state(authority).startup.deadline_ms >
+             System.monotonic_time(:millisecond) + 30_000
+
+    {plan, room, dial, authority}
+  end
+
+  defp bridge_staff(plan, room, authority, staff) do
+    staff_sink = start_supervised!({TestAudioOutputSink, observer: self()}, id: :staff)
+
+    assert {:ok,
+            %ConnectionAttachment{admission: :transfer_preparation, transfer_attempt_id: attempt}} =
+             attach(plan, room, staff, "phone-leg", staff_sink)
+
+    before_media = :sys.get_state(authority)
+    refute before_media.startup_ready?
+    assert before_media.pending_participant_transfer.attempt_id == attempt
+
+    assert :ok =
+             TestTransferConnection.control(
+               transfer_control(plan, room, staff, attempt, :media_ready)
+             )
+
+    CallEngine.TestCallStartup.await_ready(plan.room_id)
+    state = :sys.get_state(authority)
+    assert is_nil(state.pending_participant_transfer)
+    assert is_nil(state.entry_run)
+    refute_received {:test_audio_output, ^staff_sink, _}
+    assert MapSet.member?(state.participant_ids, staff.participant_id)
+    refute_received {:test_tts_transport_started, _, _}
+    refute_received {:test_outbound_leg_connect, _, _, _}
+  end
+
   test "the outbound request preserves the host's exact prepared service reference" do
     plan = compile_plan()
     support = Map.fetch!(plan.participants, "human-support")
@@ -114,7 +476,12 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                    retry_delay_ms: 5,
                    drain_timeout_ms: 1_000
                  ],
-                 outbound_leg_connector: {TestOutboundLegConnector, self()}
+                 outbound_leg_connector:
+                   {TestOutboundLegConnector,
+                    if(@label == "rendered",
+                      do: %{observer: self(), owner: self(), submission_status: :unknown},
+                      else: self()
+                    )}
                )
 
       caller_sink =

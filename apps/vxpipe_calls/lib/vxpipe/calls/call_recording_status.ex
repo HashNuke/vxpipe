@@ -106,26 +106,83 @@ defmodule Vxpipe.Calls.CallRecordingStatus do
       "unavailable:storage_unconfigured" ->
         {:unconfigured, %{"reason" => "storage_unconfigured"}}
 
-      "unavailable:missing_recording" when artifacts == [] ->
-        {:pending, %{"reason" => "missing_recording"}}
-
-      "unavailable:missing_recording" ->
-        failed_component(artifacts)
-
-      "recorded" ->
-        if Enum.any?(artifacts, &incomplete?/1),
-          do: failed_component(artifacts),
-          else: {:complete, %{"artifact_count" => length(artifacts)}}
+      availability when availability in ["unavailable:missing_recording", "recorded"] ->
+        recording_component(availability == "recorded", artifacts, facts)
     end
   end
 
-  defp failed_component(artifacts) do
-    {:failed,
-     %{
-       "reason" => "incomplete_recording",
-       "artifact_count" => length(artifacts),
-       "incomplete_artifact_count" => Enum.count(artifacts, &incomplete?/1)
-     }}
+  # A missing input or unfinished tail may have no artifact. Keep surviving files playable.
+  @doc false
+  @spec completion(boolean(), non_neg_integer(), non_neg_integer(), boolean()) ::
+          :complete | :pending | :failed
+  def completion(true, _, 0, false), do: :complete
+  def completion(false, 0, 0, false), do: :pending
+  def completion(_, _, _, _), do: :failed
+
+  # An offset gap alone can be an inactive speaker. Only the recorder can
+  # attest to a policy exclusion. Keep raw gaps intact for seeking.
+  def coverage(facts, artifacts) do
+    excluded? = excluded?(facts)
+    failed? = capture_failed?(facts) or Enum.any?(artifacts, &(quality(&1) == :loss))
+    coverage_label(failed?, excluded?)
+  end
+
+  @doc false
+  def coverage_label(true, _), do: "incomplete"
+  def coverage_label(false, true), do: "exclusions"
+  def coverage_label(false, false), do: nil
+
+  defp excluded?(facts) do
+    Enum.any?(
+      facts,
+      &match?(%{kind: :archive_stream_closed, payload: %{"recording_excluded" => true}}, &1)
+    )
+  end
+
+  defp quality(%{rejected_chunks: n}) when is_integer(n) and n > 0, do: :loss
+
+  defp quality(%{gaps: [_ | _], rejected_chunks: 0, terminal_reason: reason} = artifact)
+       when reason in ["normal", "shutdown"] do
+    cond do
+      not usable?(artifact) -> :loss
+      not incomplete?(artifact) -> :complete
+      artifact.kind == :participant_track -> :sparse
+      true -> :gap
+    end
+  end
+
+  defp quality(artifact), do: if(incomplete?(artifact), do: :loss, else: :complete)
+
+  defp recording_component(playable?, artifacts, facts) do
+    count = length(artifacts)
+    capture_failed? = capture_failed?(facts)
+    incomplete = Enum.count(artifacts, &(quality(&1) in [:loss, :gap]))
+
+    case completion(playable?, count, incomplete, capture_failed?) do
+      :pending ->
+        {:pending, %{"reason" => "missing_recording"}}
+
+      :complete ->
+        {:complete, %{"artifact_count" => count}}
+
+      :failed ->
+        details = %{
+          "reason" => "incomplete_recording",
+          "artifact_count" => count,
+          "incomplete_artifact_count" => incomplete
+        }
+
+        if capture_failed?,
+          do: {:failed, Map.put(details, "recording_capture_failed", true)},
+          else: {:failed, details}
+    end
+  end
+
+  defp capture_failed?(facts) do
+    Enum.any?(facts, fn
+      %{kind: :archive_stream_closed, payload: %{"recording_capture_failed" => true}} -> true
+      _ -> false
+    end)
   end
 
   defp normalize_requested(:inherit), do: :inherit

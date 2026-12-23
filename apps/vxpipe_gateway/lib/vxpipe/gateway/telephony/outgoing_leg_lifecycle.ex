@@ -136,6 +136,14 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegLifecycle do
     end
   end
 
+  # An unanswered transfer has no media socket yet. Follow the creating
+  # room from before dial submission, including a late carrier acceptance.
+  def attach_cleanup(
+        %{cleanup_binding: nil, request: %{purpose: :transfer, room_owner: owner}} = state
+      )
+      when is_pid(owner),
+      do: {:ok, %{state | cleanup_room_monitor: Process.monitor(owner)}}
+
   def attach_cleanup(%{cleanup_binding: nil} = state), do: {:ok, state}
 
   def attach_cleanup(state) do

@@ -90,8 +90,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
          from,
          %State{pending_participant_transfer: nil} = state
        ) do
-    with :ok <- Authorizer.authorize(request, state) do
-      timeout_ms = state.participant_transfer_runtime.plan.transfer_policy.attempt_timeout_ms
+    with :ok <- Authorizer.authorize(request, state),
+         {:ok, state} <- reserve_entry_wait(request, state) do
+      timeout_ms = attempt_timeout(request, state.participant_transfer_runtime.plan)
       deadline_ms = System.monotonic_time(:millisecond) + timeout_ms
       start_preparation(request, from, deadline_ms, state)
     else
@@ -100,6 +101,36 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer do
   end
 
   defp begin_admitted(_request, _from, state), do: {:reply, {:error, :rejected}, state}
+
+  defp reserve_entry_wait(%Request{trigger: %Vxpipe.CallEngine.EntryHandoff{}} = request, state) do
+    plan = state.participant_transfer_runtime.plan
+
+    if plan.phone_handler do
+      timeout = attempt_timeout(request, plan)
+
+      case Vxpipe.CallEngine.CallLifecycle.allow_entry_wait(state.call_lifecycle, timeout) do
+        {:ok, deadline} -> {:ok, %{state | startup: %{state.startup | deadline_ms: deadline}}}
+        _ -> {:error, :rejected}
+      end
+    else
+      {:ok, state}
+    end
+  end
+
+  defp reserve_entry_wait(_, state), do: {:ok, state}
+
+  defp attempt_timeout(
+         %Request{trigger: %Vxpipe.CallEngine.EntryHandoff{}, destination_flow_key: key},
+         plan
+       ) do
+    case Map.fetch!(plan.participants, key) do
+      # Reserve bounded preparation and media setup time outside staff ringing.
+      %{kind: :human, connection: connection} -> (connection.ring_timeout_ms || 30_000) + 10_000
+      _ -> plan.transfer_policy.attempt_timeout_ms
+    end
+  end
+
+  defp attempt_timeout(_, plan), do: plan.transfer_policy.attempt_timeout_ms
 
   defp start_preparation(request, from, deadline_ms, state) do
     attempt_id = Vxpipe.CallEngine.Id.generate(:transfer_attempt)

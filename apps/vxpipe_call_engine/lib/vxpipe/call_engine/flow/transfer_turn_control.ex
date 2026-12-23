@@ -15,8 +15,14 @@ defmodule Vxpipe.CallEngine.Flow.TransferTurnControl do
           into: %{},
           do: {key, mode}
 
-    for {key, owner} <- Enum.sort_by(flow.participants, &elem(&1, 0)),
-        {target, path} <- transfer_edges(owner),
+    edges =
+      for {key, owner} <- Enum.sort_by(flow.participants, &elem(&1, 0)),
+          {target, path} <- transfer_edges(owner),
+          do: {target, ["participants", key | path]}
+
+    backup = Vxpipe.CallEngine.Flow.PhoneHandler.backup(flow.phone_handler)
+
+    for {target, path} <- [{backup, ["incoming_call", "phone_handler", "fallback"]} | edges],
         mode = Map.get(restricted, target) do
       reason =
         "#{target} uses #{mode} turn control. Only the initial handler can receive caller activity. Choose a provider-controlled destination."
@@ -24,7 +30,7 @@ defmodule Vxpipe.CallEngine.Flow.TransferTurnControl do
       Error.new(
         :unsupported_call_plan,
         "The transfer destination cannot receive caller activity.",
-        details: %{"path" => ["participants", key | path], "target" => target, "reason" => reason}
+        details: %{"path" => path, "target" => target, "reason" => reason}
       )
     end
   end

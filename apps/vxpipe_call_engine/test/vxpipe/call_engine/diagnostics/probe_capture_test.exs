@@ -76,6 +76,84 @@ defmodule Vxpipe.CallEngine.Diagnostics.ProbeCaptureTest do
     }
   end
 
+  test "an automatic phone diagnostic requires the exact staff IDs without agent privileges" do
+    alias Vxpipe.CallEngine.Diagnostics.ProbePolicy
+    base = CallVariablesFixture.resolved_plan()
+    caller = base.participants[base.entry_caller]
+
+    phone = %{
+      caller
+      | participant_id: "staff",
+        flow_key: "desk",
+        connection: %{
+          caller.connection
+          | mode: :dial,
+            admission: :transfer,
+            service: "asterisk_ba8bf3c6-824b-42ca-86c7-b89d6be83624",
+            sip_credential_id: "ba8bf3c6-824b-42ca-86c7-b89d6be83624",
+            connection_type: "sip",
+            number: "1002"
+        }
+    }
+
+    caller = %{
+      caller
+      | connection: %{phone.connection | mode: :receive, admission: :start_call, number: nil}
+    }
+
+    plan = %{
+      base
+      | diagnostic: true,
+        transport: :telephony,
+        entry_receiver: "desk",
+        phone_handler: %Vxpipe.CallEngine.Flow.PhoneHandler{},
+        data_requests: %{},
+        participants: %{
+          base.entry_caller => caller,
+          "desk" => phone,
+          "__entry__" => %{base.participants["__entry__"] | transfers: ["desk"]}
+        }
+    }
+
+    refute ProbePolicy.prepare(put_in(plan.participants["hidden"], %{}))
+    policy = ProbePolicy.prepare(plan)
+    assert %{scope: %{agent_id: nil, staff_ids: ["staff"]}} = policy
+
+    for invalid <- [
+          put_in(plan.participants["desk"].participant_id, caller.participant_id),
+          put_in(plan.participants["desk"].flow_key, "other"),
+          put_in(plan.participants["desk"].tools, %{"extra" => %{}}),
+          put_in(plan.participants["desk"].keypad_actions, [%{}]),
+          put_in(plan.participants["another"], base.participants[base.entry_receiver])
+        ] do
+      assert is_nil(ProbePolicy.prepare(invalid))
+    end
+
+    snapshot = %{
+      present_participant_ids: MapSet.new([caller.participant_id, "staff"]),
+      effective: %Vxpipe.CallEngine.MediaPolicy.Effective{
+        audio_routes: :unrestricted,
+        transcript_routes: :unrestricted,
+        record_audio: false,
+        save_transcripts: false
+      },
+      revision: 1
+    }
+
+    grant =
+      Map.merge(policy.scope, %{
+        agent_ids: [],
+        recording: false,
+        incarnation_id: "inc",
+        connection_id: "sip"
+      })
+
+    assert {:ok, watcher} = ProbePolicy.watch(policy, self(), grant, snapshot)
+    assert ProbePolicy.interval(watcher.gate) > 0
+    assert :error = ProbePolicy.watch(policy, self(), %{grant | staff_ids: ["other"]}, snapshot)
+    assert :error = ProbePolicy.watch(policy, self(), %{grant | agent_ids: ["staff"]}, snapshot)
+  end
+
   test "audio needs the exact grant, caller, connection, epoch and renewed read permission", c do
     assert :ignored = ProbeCapture.offer(:stt_accepted, c.frame)
 

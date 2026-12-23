@@ -115,3 +115,14 @@ export const SchedulingTransfer: Story = { play: async ({ canvasElement }) => {
   await expect(transfer.queryByText("Is the caller’s consent to this transfer missing?")).toBeNull();
   await expect(transfer.getByText("Is the appointment reference missing?")).toBeVisible();
 } };
+
+export const TurnIssues: Story = {
+  args: { guardrailMode: "speech_to_speech", theme: "light" },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await page.findByRole("button", { name: /^\d+ issues$/ }));
+    const drawer = within(await page.findByRole("dialog", { name: "Flow issues" }));
+    await expect(drawer.getByRole("button", { name: /Show .*Before turn/ })).toBeVisible();
+    await expect(drawer.getByRole("button", { name: /Show .*After turn/ })).toBeVisible();
+  },
+};

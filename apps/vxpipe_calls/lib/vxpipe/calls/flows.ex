@@ -670,7 +670,11 @@ defmodule Vxpipe.Calls.Flows do
       "participants" => participants,
       "schema_version" => flow.schema_version
     }
+    |> maybe_put("phone_handler", phone_handler_metadata(flow.phone_handler))
   end
+
+  defp phone_handler_metadata(nil), do: nil
+  defp phone_handler_metadata(handler), do: maybe_put(%{}, "fallback", handler.fallback)
 
   defp connection_metadata(connection) do
     %{
@@ -681,6 +685,7 @@ defmodule Vxpipe.Calls.Flows do
     |> maybe_put("connection_type", connection.connection_type)
     |> maybe_put("sip_credential_id", connection.sip_credential_id)
     |> maybe_put("number", connection.number)
+    |> maybe_put("ring_timeout_ms", connection.ring_timeout_ms)
     |> maybe_put("number_from_variable", number_source(connection.number_from_variable))
   end
 

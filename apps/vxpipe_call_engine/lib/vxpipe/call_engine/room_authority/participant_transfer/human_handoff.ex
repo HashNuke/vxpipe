@@ -4,12 +4,20 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
   alias Vxpipe.CallEngine.Command.{AttachConnection, ParticipantTransferControl}
   alias Vxpipe.CallEngine.{Error, Telemetry, TextToSpeechRequest}
 
-  alias Vxpipe.CallEngine.RoomAuthority.{ConnectionLifecycle, SpeechToSpeech, Startup, State}
+  alias Vxpipe.CallEngine.RoomAuthority.{
+    AgentOutput,
+    ConnectionLifecycle,
+    EndCall,
+    SpeechToSpeech,
+    Startup,
+    State
+  }
 
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.{
     Authorizer,
     Cleanup,
     Committer,
+    Feedback,
     History,
     HumanBriefing,
     HumanCommitter,
@@ -32,8 +40,25 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
     }
 
     pending = %{pending | briefing: :waiting, preparation: preparation}
-    {:ok, state} = progress(pending, state)
-    {:noreply, state}
+
+    case {pending.early_release, preparation.outbound_leg} do
+      {_, %{submission_status: :unknown}}
+      when is_struct(pending.request.trigger, Vxpipe.CallEngine.EntryHandoff) and
+             is_reference(pending.request.trigger.attempt) ->
+        failed(pending, :destination_connection_unavailable, state)
+
+      {reports, %{owner: owner}} when is_map_key(reports, owner) ->
+        Vxpipe.CallEngine.RoomAuthority.EntryBackup.released(
+          pending.request.trigger.attempt,
+          owner,
+          Map.fetch!(reports, owner),
+          %{state | pending_participant_transfer: pending}
+        )
+
+      _ ->
+        {:ok, state} = progress(pending, state)
+        {:noreply, state}
+    end
   end
 
   def prepared(%Pending{} = pending, %Preparation{} = preparation, %State{} = state) do
@@ -327,6 +352,19 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
   defp progress(pending, state), do: advance(pending, state)
 
   defp advance(
+         %Pending{
+           media_ready?: true,
+           briefing: :waiting,
+           request: %{trigger: %Vxpipe.CallEngine.EntryHandoff{}},
+           preparation: %HumanPreparation{outbound_leg: leg}
+         } = pending,
+         state
+       )
+       when not is_nil(leg) do
+    advance(%{pending | briefing: :completed, accepted?: true}, state)
+  end
+
+  defp advance(
          %Pending{media_ready?: true, briefing: :waiting, preparation: %{text_to_speech: nil}} =
            pending,
          state
@@ -422,11 +460,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
           Pending.reply(pending, {:error, :unavailable})
 
           {:noreply,
-           SpeechToSpeech.release(%{
-             state
-             | pending_participant_transfer: nil,
-               held_participant_ids: MapSet.new()
-           })}
+           %{state | pending_participant_transfer: nil, held_participant_ids: MapSet.new()}
+           |> SpeechToSpeech.release()
+           |> AgentOutput.cleared_by_transfer(pending.request)
+           |> Feedback.recovered(pending.request, cause)
+           |> EndCall.resume_staff()}
         else
           _failure -> recovery_failed(pending, state)
         end
@@ -643,8 +681,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
       pending.request.source_flow_key == "__entry__" ->
         state = History.failed(state, pending.request, cause, :not_required)
         Progress.publish(pending, :failed, [], state, cause)
-        Vxpipe.CallEngine.RoomAuthority.StartupReadiness.failed(state, :entry_start_failed)
-        %{state | pending_participant_transfer: nil}
+
+        Vxpipe.CallEngine.RoomAuthority.EntryBackup.failed(pending, cause, %{
+          state
+          | pending_participant_transfer: nil
+        })
 
       MapSet.size(state.held_participant_ids) > 0 ->
         start_recovery(pending, cause, state)
@@ -653,7 +694,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
         state = History.failed(state, pending.request, cause, :not_required)
         Progress.publish(pending, :recovered, [], state, cause)
         Pending.reply(pending, {:error, :unavailable})
-        %{state | pending_participant_transfer: nil}
+        EndCall.resume_staff(%{state | pending_participant_transfer: nil})
     end
   end
 
@@ -663,6 +704,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
 
     case Vxpipe.CallEngine.RoomTransferSupervisor.recover(
            pending,
+           cause,
            state.participant_transfer_runtime,
            restore_speech?,
            Map.get(state.participant_supervisors, pending.request.source_participant_id)

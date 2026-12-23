@@ -78,7 +78,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
         speech_to_speech_monitor: Process.monitor(capability),
         speech_to_speech_ready?: false,
         sts_turns: %{},
+        sts_hangup: nil,
         sts_output_sequence: 0,
+        sts_trigger: nil,
+        sts_last_input: nil,
         sts_caller_turns: %{},
         sts_caller_sequence: 0,
         sts_tool_calls: %{},
@@ -137,6 +140,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
             connection: connection.pid,
             command_id: Id.generate(:command),
             correlation_id: Id.generate(:turn),
+            lookup: nil,
+            caller_token: Vxpipe.CallEngine.RoomAuthority.NativeInput.latest(state),
             text_published?: false,
             overlapped?: false
           }
@@ -238,7 +243,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
               turn_key(provider_turn)
             )
 
-          retire_output(state, provider_turn, sequence)
+          state
+          |> retire_output(provider_turn, sequence)
+          |> Vxpipe.CallEngine.RoomAuthority.NativeInput.settled(turn, true)
 
         _unknown_or_stale ->
           state
@@ -297,6 +304,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
 
           state
           |> retire_output(provider_turn, sequence)
+          |> Vxpipe.CallEngine.RoomAuthority.NativeInput.settled(turn, false)
           |> Vxpipe.CallEngine.RoomAuthority.DataRetry.native_interrupted(capability, turn)
           |> NativeCue.completed(turn, 0)
 
@@ -362,7 +370,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
           speech_to_speech_monitor: nil,
           speech_to_speech_ready?: false,
           sts_turns: %{},
+          sts_hangup: nil,
           sts_output_sequence: 0,
+          sts_trigger: nil,
+          sts_last_input: nil,
           sts_caller_turns: %{},
           sts_caller_sequence: 0,
           sts_tool_calls: %{},
@@ -510,6 +521,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
           state.speech_to_speech_capability
           |> Map.put(:input_epoch, nil)
           |> Map.put(:activity_turn, nil),
+        sts_trigger: nil,
+        sts_last_input: if(is_nil(state.sts_last_input), do: nil, else: :unavailable),
         sts_caller_turns: %{}
     }
   end
@@ -536,7 +549,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
         speech_to_speech_ready?: false,
         speech_to_speech_recovery: nil,
         sts_turns: %{},
+        sts_hangup: nil,
         sts_output_sequence: 0,
+        sts_trigger: nil,
+        sts_last_input: nil,
         sts_caller_turns: %{},
         sts_caller_sequence: 0,
         sts_tool_calls: %{},
@@ -551,7 +567,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech do
           speech_to_speech_ready?: false,
           speech_to_speech_recovery: nil,
           sts_turns: %{},
+          sts_hangup: nil,
           sts_output_sequence: 0,
+          sts_trigger: nil,
+          sts_last_input: nil,
           sts_caller_turns: %{},
           sts_caller_sequence: 0,
           sts_tool_calls: %{},

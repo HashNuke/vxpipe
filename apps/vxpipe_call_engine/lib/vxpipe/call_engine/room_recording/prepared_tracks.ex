@@ -1,8 +1,9 @@
 defmodule Vxpipe.CallEngine.RoomRecording.PreparedTracks do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.MediaPolicy.Snapshot
   alias Vxpipe.CallEngine.Recording.{PreparedWriter, Stream}
-  alias Vxpipe.CallEngine.RoomRecording.{Output, Streams}
+  alias Vxpipe.CallEngine.RoomRecording.{Output, Streams, SubscriptionState}
 
   def stage(state, tracks, previous, options, permitted?) do
     selections =
@@ -61,15 +62,18 @@ defmodule Vxpipe.CallEngine.RoomRecording.PreparedTracks do
   end
 
   def streams(state, pending) do
+    interval = Snapshot.interval(pending.candidate.snapshot, :recording)
+
     Map.new(state.streams, fn {id, stream} ->
       added =
         for {{^id, mode}, %{output: output}} <- pending.outputs, into: %{}, do: {mode, output}
+
+      stream = SubscriptionState.select(stream, Map.fetch!(pending.selections, id), interval)
 
       {id,
        %{
          stream
          | outputs: Map.merge(stream.outputs, added),
-           required_modes: Map.fetch!(pending.selections, id),
            subscription: Map.fetch!(pending.subscriptions, id)
        }}
     end)

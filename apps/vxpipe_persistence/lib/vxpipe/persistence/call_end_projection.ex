@@ -11,37 +11,36 @@ defmodule Vxpipe.Persistence.CallEndProjection do
       when kind != :archive_stream_closed,
       do: {:ok, call}
 
+  # Cleanup acknowledges the transport. An explicit room decision is
+  # stronger evidence of who ended a started call than a cleanup request.
   def apply(
         repo,
         %Call{
           gateway_cleanup_required: true,
           gateway_cleanup_completed_at: %DateTime{},
-          hangup_requested_at: %DateTime{},
-          state: state
+          hangup_requested_at: %DateTime{}
         } = call,
-        %CallFact{kind: :archive_stream_closed, occurred_at: occurred}
-      )
-      when state != :ended do
-    if DateTime.compare(occurred, call.started_at || call.created_at) != :lt do
-      call |> Call.cleanup_cancellation_changeset() |> repo.update() |> normalize_update()
-    else
-      {:error, :call_end_conflict}
-    end
-  end
-
-  def apply(
-        _repo,
-        %Call{
-          gateway_cleanup_required: true,
-          gateway_cleanup_completed_at: %DateTime{},
-          state: :ended,
-          terminal_reason: :api_hangup
-        } = call,
-        %CallFact{kind: :archive_stream_closed, occurred_at: occurred}
+        %CallFact{kind: :archive_stream_closed, occurred_at: occurred} = fact
       ) do
-    if DateTime.compare(occurred, call.started_at || call.created_at) != :lt,
-      do: {:ok, call},
-      else: {:error, :call_end_conflict}
+    reason = if call.started_at, do: end_reason(fact)
+
+    cond do
+      DateTime.compare(occurred, call.started_at || call.created_at) == :lt or
+          not consistent_close?(repo, call, occurred) ->
+        {:error, :call_end_conflict}
+
+      call.state == :ended and call.terminal_reason == reason ->
+        {:ok, call}
+
+      call.state == :ended and (call.terminal_reason != :api_hangup or is_nil(reason)) ->
+        {:ok, call}
+
+      true ->
+        call
+        |> Call.cleanup_cancellation_changeset(reason || :api_hangup)
+        |> repo.update()
+        |> normalize_update()
+    end
   end
 
   def apply(
@@ -135,10 +134,18 @@ defmodule Vxpipe.Persistence.CallEndProjection do
     )
   end
 
-  defp end_reason(%CallFact{payload: %{"source_reason" => ["shutdown", "no_key_pressed"]}}),
-    do: :no_key_pressed
+  defp end_reason(%CallFact{payload: %{"source_reason" => ["shutdown", name]}}),
+    do: terminal_reason(name)
 
   defp end_reason(_fact), do: nil
+
+  @doc false
+  def terminal_reason("no_key_pressed"), do: :no_key_pressed
+  def terminal_reason("api_hangup"), do: :api_hangup
+  def terminal_reason("agent_hangup"), do: :agent_hangup
+  def terminal_reason("remote_hangup"), do: :remote_hangup
+  def terminal_reason("maximum_duration_reached"), do: :maximum_duration_reached
+  def terminal_reason(_), do: nil
 
   defp microsecond_precision(%DateTime{microsecond: {value, _precision}} = datetime) do
     %{datetime | microsecond: {value, 6}}

@@ -126,6 +126,26 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
     assert length(following.tools) == 1
   end
 
+  defp literal_policy(router, revision) do
+    alias Vxpipe.CallEngine.MediaPolicy.{Effective, Enforcer, Snapshot}
+
+    snapshot = %Snapshot{
+      revision: revision,
+      present_participant_ids: MapSet.new(["participant-agent", "participant-caller"]),
+      effective: %Effective{
+        audio_routes: :unrestricted,
+        transcript_routes: %{
+          "participant-agent" =>
+            MapSet.new(if revision == 0, do: ["participant-caller"], else: [])
+        },
+        record_audio: true,
+        save_transcripts: true
+      }
+    }
+
+    Enforcer.apply(router, snapshot, 1_000)
+  end
+
   for kind <- [:greeting, :hold] do
     @literal_kind kind
     test "checks a fixed #{@literal_kind} before delivery and suppresses a blocked line" do
@@ -152,10 +172,30 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
         end
       end
 
+      identity = [
+        tenant_id: "tenant-demo",
+        room_id: "room-demo",
+        incarnation_id: "incarnation-demo"
+      ]
+
+      router =
+        start_supervised!(
+          {Vxpipe.CallEngine.TranscriptRouter, identity ++ [maximum_retained_revisions: 8]}
+        )
+
+      :ok = literal_policy(router, 0)
+
       checker =
         start_supervised!(
           {Vxpipe.CallEngine.Guardrails.Participant,
-           policy: policy, adapter: adapter, request_supervisor: tasks}
+           identity ++
+             [
+               participant_id: "participant-agent",
+               policy: policy,
+               adapter: adapter,
+               request_supervisor: tasks,
+               enforce_input_route?: true
+             ]}
         )
 
       runtime = start_runtime(guardrails: checker, completion_target: self())
@@ -170,7 +210,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
         assert_receive {:submitted_host_tool_started, _, "literal-blocking"}
       end
 
-      for {suffix, score} <- [{"blocked", 0.2}, {"approved", 0.9}] do
+      for {suffix, score} <- [{"blocked", 0.2}, {"stale", 0.9}, {"approved", 0.9}] do
         input = command("literal-" <> suffix, "Hello")
 
         case @literal_kind do
@@ -180,16 +220,24 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
 
         assert_receive {:literal_check, worker, ^line}, 500
         refute_received {:vxpipe_capability_text, _, ^input, _}
+        if suffix == "stale", do: assert(:ok = literal_policy(router, 1))
         send(worker, {:score, score})
 
-        if score < 0.7 do
-          assert_receive {:vxpipe_capability_failed, _, ^input, _}
-          refute_received {:vxpipe_capability_text, _, ^input, _}
-        else
-          assert_receive {:vxpipe_capability_text, _, ^input, ^line}
-          assert_receive {:vxpipe_capability_text_complete, _, ^input}
+        cond do
+          suffix == "stale" ->
+            assert_receive {:vxpipe_capability_failed, _, ^input, :guardrail_unavailable}
+            refute_received {:vxpipe_capability_text, _, ^input, _}
+
+          score < 0.7 ->
+            assert_receive {:vxpipe_capability_failed, _, ^input, :guardrail_blocked}
+            refute_received {:vxpipe_capability_text, _, ^input, _}
+
+          true ->
+            assert_receive {:vxpipe_capability_text, _, ^input, ^line}
+            assert_receive {:vxpipe_capability_text_complete, _, ^input}
         end
 
+        assert {[], _} = Session.recent_dialogue(runtime.session)
         refute_received {:test_agent_runtime_stream, _, _}
       end
     end
@@ -1324,7 +1372,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
          maximum_result_bytes: 4_096}
       )
 
-    _session =
+    session =
       start_supervised!(
         {Session,
          name: session_name,
@@ -1341,7 +1389,12 @@ defmodule Vxpipe.CallEngine.AgentRuntime.CoordinatorTest do
          request_timeout_ms: Keyword.get(options, :request_timeout_ms, 1_000)}
       )
 
-    %{activation_id: activation_id, coordinator: coordinator, registry: registry_name}
+    %{
+      session: session,
+      activation_id: activation_id,
+      coordinator: coordinator,
+      registry: registry_name
+    }
   end
 
   defp usage_provider_context do

@@ -139,6 +139,9 @@ function recording(
   }
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {
     const item = value as Record<string, unknown>;
+    if (item.status === "recorded" && (item.coverage === "exclusions" || item.coverage === "incomplete")) {
+      return { status: "recorded", coverage: item.coverage };
+    }
     if (item.status === "not_requested" || item.status === "recorded") {
       return { status: item.status };
     }

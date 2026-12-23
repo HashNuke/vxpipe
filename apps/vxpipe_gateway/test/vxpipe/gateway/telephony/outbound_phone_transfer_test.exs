@@ -210,10 +210,15 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
     assert Authority.snapshot(authority) == policy
   end
 
-  defp assert_private_transfer(provider) when provider in [:telnyx, :twilio] do
+  test "closing the room cancels a ringing transfer before media starts" do
+    {plan, room, leg_id, _leg, _tts, _sink} = ring_staff(:telnyx)
+    assert :ok = CallEngine.end_call(plan.tenant_id, plan.room_id, room.incarnation_id)
+    assert_receive {:test_telephony_end_leg, %EndLeg{leg: %LegReference{leg_id: ^leg_id}}}, 2_000
+  end
+
+  defp ring_staff(provider) do
     plan = PhoneTransferScenario.compile_plan(provider)
     caller = Map.fetch!(plan.participants, "caller")
-    support = Map.fetch!(plan.participants, "human-support")
     leg_id = PhoneTransferScenario.unique_id("outbound-leg")
     on_exit(fn -> LegSupervisor.stop_outgoing(leg_id) end)
 
@@ -243,6 +248,13 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
     assert_dial(provider, leg_id)
     await_transfer_preparation(plan, System.monotonic_time(:millisecond) + 2_000)
     assert {:ok, leg} = LegSupervisor.lookup_outgoing(leg_id)
+
+    {plan, room, leg_id, leg, briefing_tts, caller_sink}
+  end
+
+  defp assert_private_transfer(provider) when provider in [:telnyx, :twilio] do
+    {plan, room, leg_id, leg, briefing_tts, caller_sink} = ring_staff(provider)
+    support = Map.fetch!(plan.participants, "human-support")
 
     socket = start_supervised!({TestTelephonySocket, observer: self()})
 
@@ -366,6 +378,13 @@ defmodule Vxpipe.Gateway.Telephony.OutboundPhoneTransferTest do
              CallEngine.participant_snapshot(plan.tenant_id, plan.room_id, support.participant_id)
 
     assert snapshot.participant_id == support.participant_id
+
+    assert {:ok, monitor} =
+             CallEngine.monitor_room(plan.tenant_id, plan.room_id, room.incarnation_id)
+
+    ended = %{key_event.("1") | kind: :ended, digit: nil, end_reason: :hangup}
+    assert :ok = OutgoingLeg.dispatch(leg, ended, 5_000)
+    assert_receive {:DOWN, ^monitor, :process, _, {:shutdown, :remote_hangup}}, 2_000
   end
 
   test "a configured machine result ends only the attempted destination and retains the source" do

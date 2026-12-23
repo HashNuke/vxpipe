@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import re
 import secrets
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -105,7 +106,7 @@ class Answer:
         self.confirm_requested = accept
         self.quiet_samples = 0
         self.origin = "1001" if local_test else "2001"
-        self.cfg = fixture(root, codec=codec)
+        self.cfg = self.receiver(root, codec)
         self.heard = asyncio.Event()
         self.registered = asyncio.Event()
         self.removed = False
@@ -113,6 +114,12 @@ class Answer:
         self.peer = SipPeer(self.playback, self.event, self.cfg)
         self.dialog = self.peer.dialog
         self.registration = Registration(self.dialog)
+
+    def receiver(self, root, codec):
+        return fixture(root, codec=codec)
+
+    def greeting(self):
+        return (np.sin(np.arange(24000) * 0.075) * 6000).astype("<i2").tobytes()
 
     @property
     def received(self):
@@ -179,9 +186,8 @@ class Answer:
         await d.writer.drain()
         d.connected = True
         self.peer.start_media(offer, incoming=True)
-        tone = (np.sin(np.arange(24000) * 0.075) * 6000).astype("<i2").tobytes()
-        self.peer.mic.put("answered", tone)
-        print("Private transfer answered", flush=True)
+        self.peer.mic.put("answered", self.greeting())
+        print("Private transfer answered", file=sys.stderr, flush=True)
 
     async def run(self):
         try:
@@ -189,11 +195,14 @@ class Answer:
                 await self.dialog.connect()
                 await self.registration.request(300)
                 self.registered.set()
-                print("Private transfer receiver registered", flush=True)
+                print(
+                    "Private transfer receiver registered", file=sys.stderr, flush=True
+                )
             async with asyncio.timeout(240):
                 await self.accept()
                 await self.stopped.wait()
         finally:
+            self.stopped.set()
             try:
                 async with asyncio.timeout(5):
                     await self.dialog.hangup()

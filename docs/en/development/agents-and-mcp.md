@@ -118,8 +118,17 @@ finish.
 ## Completion and conversation behavior
 
 Blocking and non-blocking tools share admission, result validation, deadlines,
-history visibility and usage. Blocking input is held/discarded rather than
-replayed. Non-blocking results retain their invocation association while the
+history visibility and usage. A hold does not enqueue a new caller turn.
+When one host or remote MCP lookup is blocking, an LLM desk without
+guardrails can answer once after asking the caller to wait. Vxpipe checks
+that the connection still owns the request and that the caller transcript
+is still readable. The model receives the interruption as temporary context
+for that reply, with tools disabled. The model decides whether to answer
+a clarification or stay silent after a stop or topic change. The interruption
+does not enter model history. A detached caller cannot restart a reply.
+Guarded desks keep the result for the next authorized input.
+
+Non-blocking results retain their invocation association while the
 conversation proceeds.
 
 Native completion crosses the semantic speech API with the correct response

@@ -1,9 +1,45 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.RecordingBinding do
   @moduledoc false
 
+  alias Vxpipe.CallEngine.Archive.Handoff
   alias Vxpipe.CallEngine.Media.OutputSink
   alias Vxpipe.CallEngine.RoomAuthority.State
-  alias Vxpipe.CallEngine.RoomMixer
+  alias Vxpipe.CallEngine.{RoomMixer, RoomRecording}
+
+  def new(options) do
+    mixer = Keyword.get(options, :room_mixer, [])
+    token = Keyword.get(mixer, :recording_token)
+
+    if is_reference(token) do
+      %{
+        token: token,
+        clock: Keyword.get(mixer, :clock, fn -> System.monotonic_time(:millisecond) end),
+        report_failure: Handoff.recording_failure_reporter(options[:archive_handoff])
+      }
+    end
+  end
+
+  # Startup and transfer preparation supply exact negotiated tracks. A human
+  # joining an already running call has no negotiated track at attach time.
+  def input(
+        %State{startup_ready?: true, recording: %{token: token}} = state,
+        %{admission: :main, role: :human, participant_id: participant},
+        action,
+        connection
+      )
+      when is_reference(token) do
+    if recording_permitted?(state, participant) do
+      RoomRecording.input_connection(
+        state.snapshot.incarnation_id,
+        token,
+        action,
+        participant,
+        connection
+      )
+    end
+  end
+
+  def input(_state, _connection, _action, _id), do: :ok
 
   def bind(participant_id, connection_id, output_sink, state) do
     if recording_permitted?(state, participant_id) do

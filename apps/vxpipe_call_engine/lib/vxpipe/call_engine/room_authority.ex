@@ -22,7 +22,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
 
   alias Vxpipe.CallEngine.{
     Error,
-    ResolvedCallPlan,
     TextToSpeechRequest
   }
 
@@ -44,6 +43,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     InputTurns,
     Keypad,
     MediaBindings,
+    RecordingBinding,
     IdleWait,
     OutgoingAdmission,
     OutgoingCall,
@@ -65,7 +65,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     only: [handle_text_to_speech_playback: 4]
 
   def start_link(options) do
-    source = room_source(options)
+    source = Startup.room_source(options)
     name = Client.via(source.tenant_id, source.room_id)
     GenServer.start_link(__MODULE__, options, name: name)
   end
@@ -106,7 +106,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
 
   @impl true
   def init(options) do
-    room_source = room_source(options)
+    room_source = Startup.room_source(options)
     incarnation_id = Keyword.fetch!(options, :incarnation_id)
 
     with {:ok, call_lifecycle} <- StartupReadiness.bind(room_source, incarnation_id),
@@ -137,7 +137,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       state = %{
         state
         | readiness_options: ReadinessBinding.options(options),
-          recording_clock: EndCall.recording_clock(options),
+          recording: RecordingBinding.new(options),
           media_policy_monitor: policy_monitor
       }
 
@@ -323,6 +323,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     end
   end
 
+  def handle_call({:native_trigger, %TransferRequest{} = request}, from, state),
+    do: __MODULE__.NativeTrigger.admit(state, request, from)
+
   def handle_call({:take_transfer_verdict, key}, _from, %State{} = state) do
     {:reply, TransferVerdicts.peek(state, key), state}
   end
@@ -470,6 +473,15 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
   def handle_info({reference, {:outgoing_submitted, result}}, state),
     do: OutgoingCall.submitted(reference, result, state) |> Diagnostics.notify()
 
+  def handle_info({:vxpipe_staff_released, token, owner, reason}, state),
+    do: Vxpipe.CallEngine.RoomAuthority.EntryBackup.released(token, owner, reason, state)
+
+  def handle_info({:entry_cleanup_elapsed, token}, state),
+    do: Vxpipe.CallEngine.RoomAuthority.EntryBackup.elapsed(token, state)
+
+  def handle_info({:vxpipe_staff_hangup, owner, participant_id}, state),
+    do: EndCall.staff_hangup(owner, participant_id, state)
+
   def handle_info({:vxpipe_outbound_leg, token, owner, event}, state),
     do: OutgoingCall.report(token, owner, event, state) |> Diagnostics.notify()
 
@@ -595,6 +607,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
     {:noreply, ToolCalls.failed(state, capability, command, call, reason)}
   end
 
+  def handle_info({:timeout, timer, :sts_hangup}, state),
+    do: EndCall.expire_sts_hangup(timer, state)
+
   def handle_info({:vxpipe_sts_platform_effect, capability, scope, :hangup}, state),
     do: EndCall.sts_tool_hangup(capability, scope, state)
 
@@ -641,7 +656,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
       ) do
     ConnectionLifecycle.notify(state.connections, :maximum_duration_reached)
 
-    {:stop, {:shutdown, :maximum_duration_reached}, EndCall.complete(state)}
+    {:stop, {:shutdown, :maximum_duration_reached},
+     EndCall.complete(state, :maximum_duration_reached)}
   end
 
   def handle_info({:entry_key_wait_elapsed, activation}, state),
@@ -775,11 +791,4 @@ defmodule Vxpipe.CallEngine.RoomAuthority do
 
   defp dispatch_speech_signal(message, state),
     do: SpeechEvents.handle(message, state)
-
-  defp room_source(options) do
-    case Keyword.fetch(options, :plan) do
-      {:ok, %ResolvedCallPlan{} = plan} -> plan
-      :error -> Keyword.fetch!(options, :command)
-    end
-  end
 end

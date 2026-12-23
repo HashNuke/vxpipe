@@ -238,3 +238,13 @@ export const InvalidAgentReplyConfiguration: Story = actionStory({ status: 422, 
   code: "unsupported_call_plan", path: ["participants", "intake", "capabilities", "model_inference", "model"],
   reason: "The agent reply configuration could not be validated. Review the highlighted settings.",
 } }, "Couldn't save: Agent intake › Model inference The agent reply configuration could not be validated. Review the highlighted settings.");
+
+import { libraryPhones } from "./library-phones-fixture";
+
+export const HumanFirst: Story = {
+  args: { theme: "light", initialDocument: libraryPhones("second", false) },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).findByText("Backup librarian · 15s")).resolves.toBeVisible();
+    await waitFor(() => expect(canvasElement.querySelector('[data-id="$entry-backup"]')).toHaveAttribute("aria-label", "If unanswered, call Backup librarian"));
+  },
+};

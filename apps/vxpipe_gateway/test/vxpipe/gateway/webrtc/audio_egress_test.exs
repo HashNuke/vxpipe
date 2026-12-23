@@ -608,6 +608,7 @@ defmodule Vxpipe.Gateway.WebRTC.AudioEgressTest do
         clock: fn -> 0 end,
         clock_origin_ms: 0,
         frame_samples: 960,
+        caller: :standalone,
         gate: counters,
         sample_rate: 48_000
       },

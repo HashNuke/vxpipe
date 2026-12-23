@@ -727,7 +727,11 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       assert :ok = TestAudioOutputSink.playback_progress(sink, 20, 100)
 
       assert {:ok, handoff} =
-               Vxpipe.CallEngine.RoomMixer.open_recording_egress(mixer, command.connection_id)
+               Vxpipe.CallEngine.RoomMixer.open_recording_egress(
+                 mixer,
+                 command.connection_id,
+                 listener_id
+               )
 
       offer_result = if @record_entry?, do: :ok, else: :ignored
 
@@ -783,7 +787,8 @@ defmodule Vxpipe.CallEngine.OpeningAudioRoomTest do
       assert {:ok, announcement_handoff} =
                Vxpipe.CallEngine.RoomMixer.open_recording_egress(
                  mixer,
-                 "conn-opening-announcement"
+                 "conn-opening-announcement",
+                 listener_id
                )
 
       assert :ok =

@@ -83,6 +83,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.CallerTurns do
           text_allowed?: text_allowed?,
           ended?: false,
           final?: false,
+          lookup: nil,
+          permitted_final?: false,
           last_text: nil
         }
 
@@ -91,7 +93,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.CallerTurns do
           |> CallerIdle.activity()
           |> publish(ParticipantTurnStarted, turn, modality: :audio)
 
-        {:ok, put_turn(state, key, turn)}
+        {:ok, put_turn(%{state | sts_trigger: nil, sts_last_input: turn.command_id}, key, turn)}
     end
   end
 
@@ -123,8 +125,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.CallerTurns do
        })
        when is_binary(text) do
     if final? != false or text != turn.last_text do
-      {publish_text(state, turn, text, final? != false),
-       %{turn | final?: final? != false, last_text: text}}
+      publish_text(state, turn, text, final? != false)
     else
       {state, turn}
     end
@@ -137,7 +138,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.CallerTurns do
           {state, %{turn | final?: true}}
 
         not turn.final? and is_binary(text) and text != "" ->
-          {publish_text(state, turn, text, true), %{turn | final?: true, last_text: text}}
+          publish_text(state, turn, text, true)
 
         true ->
           {state, turn}
@@ -160,16 +161,21 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.CallerTurns do
 
     {_, connection} = Evidence.agent_connection(state)
 
-    {state, _policy, recipients} =
+    {state, policy, recipients} =
       EventPublisher.publish_transcript_with_recipients(state, connection.pid, event,
         media_policy_revision: turn.evidence.transcript_interval,
         virtual_recipient_participant_id: state.speech_to_speech_capability.participant_id
       )
 
+    state =
+      Vxpipe.CallEngine.RoomAuthority.NativeTrigger.capture(state, event, policy, recipients)
+
     state = CallerMessages.transcript(state, event, recipients)
     agent_id = state.speech_to_speech_capability.participant_id
 
-    if final? and text != "" and recipient?(recipients, agent_id) do
+    allowed? = final? and String.trim(text) != "" and recipient?(recipients, agent_id)
+
+    if allowed? do
       send(state.speech_to_speech_capability.pid, {
         :vxpipe_sts_published_history,
         self(),
@@ -177,7 +183,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.CallerTurns do
       })
     end
 
-    %{state | next_sequence: state.next_sequence + 1}
+    {%{state | next_sequence: state.next_sequence + 1},
+     %{turn | final?: final?, last_text: text, permitted_final?: allowed?}}
   end
 
   defp publish(state, module, turn, extra) do
@@ -198,8 +205,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.SpeechToSpeech.CallerTurns do
       ]
   end
 
-  defp put_turn(state, key, %{ended?: true, final?: true}),
-    do: %{state | sts_caller_turns: Map.delete(state.sts_caller_turns, key)}
+  defp put_turn(state, key, %{ended?: true, final?: true} = turn),
+    do: Vxpipe.CallEngine.RoomAuthority.NativeInput.complete(state, key, turn)
 
   defp put_turn(state, key, turn),
     do: %{state | sts_caller_turns: Map.put(state.sts_caller_turns, key, turn)}

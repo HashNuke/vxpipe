@@ -74,6 +74,9 @@ defmodule Vxpipe.Persistence.Schema.Call do
         :session_start_failed,
         :startup_unknown,
         :api_hangup,
+        :agent_hangup,
+        :remote_hangup,
+        :maximum_duration_reached,
         :no_key_pressed
       ]
     )
@@ -188,19 +191,26 @@ defmodule Vxpipe.Persistence.Schema.Call do
     |> check_constraint(:gateway_cleanup_completed_at, name: :calls_gateway_cleanup_completion)
   end
 
-  def cleanup_cancellation_changeset(call) do
+  def cleanup_cancellation_changeset(call, reason \\ :api_hangup) do
     call
     |> change(
       state: :ended,
       ended_at: call.gateway_cleanup_completed_at,
-      terminal_reason: :api_hangup
+      terminal_reason: reason
     )
     |> check_constraint(:state, name: :calls_state)
     |> check_constraint(:terminal_reason, name: :calls_terminal_reason)
   end
 
   def end_changeset(call, ended_at, reason \\ nil)
-      when reason in [nil, :api_hangup, :no_key_pressed] do
+      when reason in [
+             nil,
+             :api_hangup,
+             :no_key_pressed,
+             :agent_hangup,
+             :remote_hangup,
+             :maximum_duration_reached
+           ] do
     call
     |> change(state: :ended, terminal_reason: reason, ended_at: ended_at)
     |> check_constraint(:state, name: :calls_state)

@@ -350,6 +350,32 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
     reply_with_text(next_provider, TestDialogue.speaker("Continuing."))
   end
 
+  test "a clarification while waiting gets one tool-free answer on completion" do
+    plan = compile_plan()
+    connection = "conn-hold-followup"
+    {room, caller} = start_room(plan, connection)
+    send_text(plan, room, caller, connection, "Check the balance.")
+    assert_receive {:test_agent_runtime_stream, provider, _}
+    reply_with_tool(provider, "held-check")
+    assert_receive {:test_blocking_tool_started, worker}
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{}}
+    held = send_text(plan, room, caller, connection, "Did you say balance?")
+
+    assert_receive {:vxpipe_event,
+                    %TextOutput{text: "Please hold while I finish the current request."}}
+
+    send(worker, :release_test_tool)
+    assert_receive {:vxpipe_event, %ToolCallCompleted{tool_call_id: "held-check"}}
+    assert_receive {:test_agent_runtime_stream, continuation, request}, 1_000
+    assert request.tools == []
+    assert Enum.any?(request.messages, &(&1.origin == :engine and &1.content =~ "held-check"))
+    refute Enum.any?(request.messages, &(&1.origin == :caller and &1.content =~ held.content))
+    reply_with_text(continuation, TestDialogue.speaker("The balance is zero."))
+    assert_receive {:vxpipe_event, %TextOutput{text: "The balance is zero."}}
+    refute_received {:test_blocking_tool_started, _}
+    refute_received {:test_agent_runtime_stream, _, _}
+  end
+
   test "defaults a room tool to blocking while its supervised invocation remains pending" do
     plan = compile_plan()
     {room, caller} = start_room(plan, "conn-agent-runtime-blocking")
@@ -399,7 +425,19 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
                       result: %{"released" => true}
                     }}
 
-    refute_receive {:test_agent_runtime_stream, _, _}
+    assert_receive {:test_agent_runtime_stream, decision, check}, 1_000
+    assert check.tools == []
+    assert List.last(check.messages).origin == :engine
+    assert List.last(check.messages).content =~ held.content
+
+    reply_with_text(
+      decision,
+      ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
+    )
+
+    decision_id = check.correlation.correlation_id
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^decision_id}}, 1_000
+    refute_received {:vxpipe_event, %TextOutput{correlation_id: ^decision_id}}
 
     resumed =
       send_text(
@@ -603,11 +641,24 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
 
     send(blocking, :release_test_tool)
     assert_receive {:vxpipe_event, %ToolCallCompleted{tool_call_id: "blocking"}}, 1_000
-    refute_receive {:test_agent_runtime_stream, _, _}
+    assert_receive {:test_agent_runtime_stream, decision, check}, 1_000
+    assert check.tools == []
+    assert List.last(check.messages).origin == :engine
+    assert List.last(check.messages).content =~ "This input must not be replayed."
+
+    reply_with_text(
+      decision,
+      ~s({"type":"participant_message","participant_id":"agent","agent_mode":"listener","message":null})
+    )
+
+    decision_id = check.correlation.correlation_id
+    assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: ^decision_id}}, 1_000
+    refute_received {:vxpipe_event, %TextOutput{correlation_id: ^decision_id}}
 
     send_text(plan, room, caller, connection, "New input after completion.")
     assert_receive {:test_agent_runtime_stream, next_provider, next_request}, 1_000
     assert next_request.pending_invocations == []
+    refute Enum.any?(next_request.messages, &(&1.content =~ "This input must not be replayed."))
     reply_with_text(next_provider, TestDialogue.speaker("Ready."))
   end
 

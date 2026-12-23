@@ -8,6 +8,10 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
 
   @failure_causes [
     :call_ended,
+    :staff_busy,
+    :staff_rejected,
+    :staff_connection_failed,
+    :staff_unanswered,
     :caller_id_rejected,
     :deadline_elapsed,
     :destination_commit_unavailable,
@@ -25,7 +29,12 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
   ]
 
   @type failure_cause ::
-          :call_ended
+          :staff_not_dialed
+          | :staff_busy
+          | :staff_rejected
+          | :staff_connection_failed
+          | :staff_unanswered
+          | :call_ended
           | :caller_id_rejected
           | :deadline_elapsed
           | :destination_commit_unavailable
@@ -121,6 +130,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.History do
 
   defp trigger(%Request{trigger: %KeypadPress{} = press}), do: KeypadPress.trigger(press)
 
+  defp normalize_cause(:staff_not_dialed), do: :destination_connection_unavailable
   defp normalize_cause(cause) when cause in @failure_causes, do: cause
   defp normalize_cause(_cause), do: :preparation_process_down
 

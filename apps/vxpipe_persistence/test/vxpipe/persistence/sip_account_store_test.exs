@@ -148,6 +148,65 @@ defmodule Vxpipe.Persistence.SIPAccountStoreTest do
     assert {:error, _} = incoming(c, account, %{provider_connection_id: second.id})
   end
 
+  test "automatic primary and backup cannot ring the PBX account itself", c do
+    {:ok, account} = SIPAccounts.save(c.tenant, c.attrs, c.options)
+    base = source(account, [])
+    staff = base.participants["staff"]
+    backup = put_in(staff.connection.number, "1003")
+
+    flow =
+      base
+      |> Map.put(:incoming_call, %{
+        caller: "caller",
+        handled_by: "staff",
+        phone_handler: %{fallback: "backup"}
+      })
+      |> put_in([:participants, "backup"], backup)
+      |> update_in([:participants], &Map.delete(&1, "assistant"))
+
+    for key <- ["staff", "backup"] do
+      loop = put_in(flow.participants[key].connection.number, "2001")
+      assert {:ok, draft} = Calls.save_flow(c.tenant, loop, c.options)
+
+      assert [
+               %{
+                 "code" => "phone_entry_loop",
+                 "details" => %{"path" => ["participants", ^key, "connection", "number"]}
+               }
+             ] =
+               draft.validation_errors
+
+      assert {:error, {:flow_not_publishable, _}} =
+               Calls.publish_flow(c.tenant, draft.flow_id, 1, c.options)
+    end
+
+    primary_only = put_in(flow.incoming_call.phone_handler, %{})
+    assert {:ok, draft} = Calls.save_flow(c.tenant, primary_only, c.options)
+    assert draft.validation_errors == []
+
+    change = fn version, extension ->
+      edit =
+        Map.merge(c.attrs, %{
+          "id" => account.id,
+          "version" => version,
+          "extension" => extension,
+          "password" => ""
+        })
+
+      assert {:ok, _} = SIPAccounts.save(c.tenant, edit, c.options)
+    end
+
+    change.(1, "1001")
+
+    assert {:error, {:flow_not_publishable, [%{"code" => "phone_entry_loop"}]}} =
+             Calls.publish_flow(c.tenant, draft.flow_id, 1, c.options)
+
+    change.(2, "2001")
+    assert {:ok, _} = Calls.publish_flow(c.tenant, draft.flow_id, 1, c.options)
+    change.(3, "1001")
+    assert {:error, %{code: :phone_entry_loop}} = incoming(c, account)
+  end
+
   test "authenticated account routes independently of headers, pins revision and binds human transfer",
        c do
     {:ok, account} = SIPAccounts.save(c.tenant, c.attrs, c.options)

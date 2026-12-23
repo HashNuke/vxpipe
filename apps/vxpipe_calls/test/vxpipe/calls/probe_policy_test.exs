@@ -82,6 +82,99 @@ defmodule Vxpipe.Calls.ProbePolicyTest do
     end
   end
 
+  test "a human-only SIP probe needs a separate exact ordered staff grant", c do
+    {:ok, call, _} = Calls.prepare_call(c.actor, c.route, %{}, c.options)
+    account = "ba8bf3c6-824b-42ca-86c7-b89d6be83624"
+    plan = call.plan
+    caller = plan.participants["caller"]
+
+    account_connection = %{
+      caller.connection
+      | service: "asterisk_" <> account,
+        connection_type: "sip",
+        sip_credential_id: account
+    }
+
+    caller = %{caller | connection: account_connection}
+
+    phone = fn key, extension ->
+      %{
+        caller
+        | flow_key: key,
+          participant_id: key,
+          connection: %{account_connection | mode: :dial, admission: :transfer, number: extension}
+      }
+    end
+
+    entry = %{plan.participants["__entry__"] | transfers: ["desk", "backup"]}
+
+    plan = %{
+      plan
+      | transport: :telephony,
+        entry_receiver: "desk",
+        phone_handler: %Vxpipe.CallEngine.Flow.PhoneHandler{fallback: "backup"},
+        participants: %{
+          "caller" => caller,
+          "__entry__" => entry,
+          "desk" => phone.("desk", "1002"),
+          "backup" => phone.("backup", "1003")
+        }
+    }
+
+    targets = for number <- ["1002", "1003"], do: %{"account" => account, "extension" => number}
+
+    profile =
+      Map.merge(c.profile, %{
+        "participant" => account,
+        "transport" => "sip",
+        "sip_extension" => "2001",
+        "sip_transfers" => targets
+      })
+
+    assert {:error, :probe_denied} = ProbePolicy.check(c.actor, account, plan, profile)
+    grant = Map.put(profile, "sip_phone_entry", targets)
+    assert :ok = ProbePolicy.check(c.actor, account, plan, grant)
+
+    assert {:error, :probe_denied} =
+             ProbePolicy.check(c.actor, account, plan, %{grant | "sip_extension" => ""})
+
+    for invalid <- [
+          Enum.reverse(targets),
+          tl(targets),
+          [],
+          nil,
+          targets ++ [%{"account" => account, "extension" => "1004"}]
+        ] do
+      assert {:error, :probe_denied} =
+               ProbePolicy.check(c.actor, account, plan, %{
+                 grant
+                 | "sip_phone_entry" => invalid,
+                   "sip_transfers" => invalid
+               })
+
+      assert {:error, :probe_denied} =
+               ProbePolicy.check(
+                 c.actor,
+                 account,
+                 plan,
+                 Map.put(grant, "sip_phone_entry", invalid)
+               )
+    end
+
+    for invalid <- [
+          put_in(plan.participants["__entry__"].transfers, ["backup", "desk"]),
+          put_in(plan.participants["desk"].connection.number, "1004"),
+          put_in(plan.participants["desk"].participant_id, "backup"),
+          put_in(plan.participants["desk"].participant_id, caller.participant_id),
+          put_in(plan.participants["hidden"], %{}),
+          put_in(plan.participants["hidden"], phone.("hidden", "1002")),
+          %{plan | transport: :web},
+          %{plan | phone_handler: nil}
+        ] do
+      assert {:error, :probe_denied} = ProbePolicy.check(c.actor, account, invalid, grant)
+    end
+  end
+
   defp source do
     %{
       schema_version: "20261128.01",

@@ -19,6 +19,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.Runtime,
     as: ParticipantTransferRuntime
 
+  def room_source(options) do
+    case Keyword.fetch(options, :plan) do
+      {:ok, %ResolvedCallPlan{} = plan} -> plan
+      :error -> Keyword.fetch!(options, :command)
+    end
+  end
+
   def mcp_initialization_budget(authority, activation_id, preparer, deadline) do
     GenServer.call(
       authority,
@@ -141,6 +148,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.Startup do
   end
 
   defp start_human_receiver(%{receiver: %{kind: :agent}}, state), do: {:ok, state}
+  defp start_human_receiver(%{receiver: %{connection: %{mode: :dial}}}, state), do: {:ok, state}
 
   defp start_human_receiver(entries, state) do
     with {:ok, _receiver, state} <- ParticipantLifecycle.start(entries.receiver_command, state),

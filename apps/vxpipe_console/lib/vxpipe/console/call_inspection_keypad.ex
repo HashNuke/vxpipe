@@ -31,7 +31,13 @@ defmodule Vxpipe.Console.CallInspectionKeypad do
 
   def fields(%{kind: kind, payload: payload} = entry, context) when kind in @transfers do
     destination = payload["destination_participant_id"] || payload["destination_flow_key"]
-    phase = String.replace_prefix(Atom.to_string(kind), "participant_transfer_", "")
+
+    phase =
+      case kind do
+        :participant_transfer_failed -> failure_label(payload)
+        :participant_transfer_started -> "started"
+        :participant_transfer_completed -> "completed"
+      end
 
     fields =
       if destination,
@@ -112,4 +118,21 @@ defmodule Vxpipe.Console.CallInspectionKeypad do
       participant -> participant.participant_id
     end
   end
+
+  defp failure_label(payload) do
+    label =
+      case payload["cause"] do
+        "staff_busy" -> "busy"
+        "staff_unanswered" -> "no answer"
+        "staff_rejected" -> "declined"
+        "staff_connection_failed" -> "connection failed"
+        _ -> nil
+      end
+
+    entry = match?(%{"type" => "entry"}, payload["trigger"])
+    if show_failure?(entry, not is_nil(label)), do: label, else: "failed"
+  end
+
+  @doc false
+  def show_failure?(entry, known), do: entry and known
 end

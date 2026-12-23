@@ -166,7 +166,7 @@ defmodule Vxpipe.CallEngine.TestTransferConnection do
        source_hold_from: nil,
        source_arm_from: nil,
        defer_readiness?: false,
-       pending_readiness: nil,
+       pending_readiness: [],
        defer_adoption?: false,
        pending_adoption: nil,
        private_policy: nil,
@@ -237,7 +237,7 @@ defmodule Vxpipe.CallEngine.TestTransferConnection do
 
   def handle_call(:readiness, from, %{defer_readiness?: true} = state) do
     send(state.observer, {:test_transfer_readiness_waiting, self()})
-    {:noreply, %{state | pending_readiness: from}}
+    {:noreply, %{state | pending_readiness: [from | state.pending_readiness]}}
   end
 
   def handle_call(:readiness, _from, state),
@@ -252,8 +252,12 @@ defmodule Vxpipe.CallEngine.TestTransferConnection do
     do: {:reply, :ok, %{state | defer_readiness?: true}}
 
   def handle_call(:complete_readiness, _from, state) do
-    GenServer.reply(state.pending_readiness, {:ok, state.binding.resource, :ready})
-    {:reply, :ok, %{state | defer_readiness?: false, pending_readiness: nil}}
+    Enum.each(
+      state.pending_readiness,
+      &GenServer.reply(&1, {:ok, state.binding.resource, :ready})
+    )
+
+    {:reply, :ok, %{state | defer_readiness?: false, pending_readiness: []}}
   end
 
   def handle_call({:vxpipe_prepare_transfer_media, attempt}, _from, state) do

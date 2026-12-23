@@ -3,9 +3,53 @@ defmodule Vxpipe.CallEngine.RoomRecording.Preparation do
 
   alias Vxpipe.CallEngine.Recording.Stream
   alias Vxpipe.CallEngine.RoomMixer
-  alias Vxpipe.CallEngine.RoomRecording.{State, Streams}
+  alias Vxpipe.CallEngine.RoomRecording.{State, Streams, SubscriptionState}
 
   @maximum_tracks 128
+
+  def input_connection(state, action, participant, connection) do
+    key = {participant, connection}
+
+    streams =
+      Map.new(state.streams, fn {id, stream} ->
+        pending = Map.delete(stream.pending_inputs, key)
+
+        pending =
+          cond do
+            action != :attach or not prepared_input?(stream, participant, connection) ->
+              pending
+
+            map_size(pending) + map_size(stream.outputs) >= @maximum_tracks ->
+              Streams.report_open_failure(
+                state.configuration,
+                participant,
+                connection,
+                :track_limit
+              )
+
+              pending
+
+            true ->
+              Map.put(pending, key, state.prepared_interval)
+          end
+
+        {id, %{stream | pending_inputs: pending}}
+      end)
+
+    %{state | streams: streams}
+  end
+
+  defp prepared_input?(%{required_modes: nil}, _, _), do: false
+
+  defp prepared_input?(stream, participant, connection) do
+    tracks = MapSet.to_list(stream.required_modes)
+
+    SubscriptionState.needs_input?(tracks, participant, connection) and
+      Enum.any?(tracks, fn
+        {:individual_track, ^participant, _, _} = mode -> Map.has_key?(stream.outputs, mode)
+        _ -> false
+      end)
+  end
 
   def prepare(%State{} = state, tracks, interval) do
     config = state.configuration
@@ -62,7 +106,8 @@ defmodule Vxpipe.CallEngine.RoomRecording.Preparation do
             target -> tracks |> Enum.filter(&selected?(target, &1)) |> MapSet.new()
           end
 
-        {id, %{stream | required_modes: if(permitted?, do: modes, else: MapSet.new())}}
+        selected = if permitted?, do: modes, else: MapSet.new()
+        {id, SubscriptionState.select(stream, selected, interval)}
       end)
 
     %{state | streams: streams, prepared_interval: interval}
