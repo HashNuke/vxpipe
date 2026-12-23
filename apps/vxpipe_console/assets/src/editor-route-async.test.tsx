@@ -75,3 +75,23 @@ test("the saved editor loads each provider list and only the selected models bef
   expect(urls().filter(url => url.includes("/providers?")).map(url => url.split("=")[1]).sort())
     .toEqual(["decisions", "model_inference", "speech_to_speech", "speech_to_text", "text_to_speech"]);
 });
+
+test("a tenant with phones and no language model can start a staff-only draft", async () => {
+  window.history.replaceState({}, "", "/admin/tenants/AAAAAAAAAAAAAAAA/flows/new");
+  const fallback = hangingCatalogTransport();
+  const id = "e9cbb112-6351-4212-987a-9710d872a801";
+  const fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "https://console.test");
+    if (url.pathname.endsWith("/flow-editor-lookups")) return reply({
+      credential_names: {}, telephony_services: [], mcp_integrations: [],
+      asterisk_accounts: [{ id, service: "asterisk_" + id, name: "Library", extension: "2125" }],
+      tool_catalog: { tools: [], mcp_available: true },
+    });
+    if (url.pathname.endsWith("/providers")) return reply({ providers: [] });
+    return fallback(input, init);
+  };
+  render(<App csrfToken="csrf" fetchImpl={fetch} />);
+  expect(await screen.findByRole("button", { name: "Edit flow name" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Select assistant" }));
+  expect(await screen.findByRole("tab", { name: "Connection" })).toBeVisible();
+});
