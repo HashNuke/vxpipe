@@ -335,6 +335,19 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanHandoff do
   defp progress(pending, state), do: advance(pending, state)
 
   defp advance(
+         %Pending{
+           media_ready?: true,
+           briefing: :waiting,
+           request: %{trigger: %Vxpipe.CallEngine.EntryHandoff{}},
+           preparation: %HumanPreparation{outbound_leg: leg}
+         } = pending,
+         state
+       )
+       when not is_nil(leg) do
+    advance(%{pending | briefing: :completed, accepted?: true}, state)
+  end
+
+  defp advance(
          %Pending{media_ready?: true, briefing: :waiting, preparation: %{text_to_speech: nil}} =
            pending,
          state

@@ -144,7 +144,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
   end
 
   def entry_speech(plan, %{caller: caller, receiver: receiver}, options) do
-    if receiver.kind == :agent do
+    if receiver.kind == :agent or not is_nil(plan.phone_handler) do
       speech_to_text_runtimes(plan, [caller], :closed, options)
     else
       speech_to_text_runtimes(plan, [caller, receiver], EntryOpening.admission(plan), options)
@@ -302,20 +302,28 @@ defmodule Vxpipe.CallEngine.PlanStartup do
   defp supported_features(plan, caller, receiver) do
     with :ok <- EntryConnection.transport(plan),
          :ok <- EntryConnection.caller(plan, caller),
-         :ok <- supported_receiver(receiver),
+         :ok <- supported_receiver(receiver, plan.phone_handler),
          :ok <- supported_tools(plan),
          :ok <- EntryOpening.validate(Map.get(plan.participants, "__entry__")) do
       :ok
     end
   end
 
-  defp supported_receiver(%ResolvedCallPlan.Participant{kind: :agent} = receiver) do
+  defp supported_receiver(
+         %{kind: :human, connection: %{mode: :dial, admission: :transfer, number: n}},
+         %Vxpipe.CallEngine.Flow.PhoneHandler{}
+       )
+       when is_binary(n), do: :ok
+
+  defp supported_receiver(%ResolvedCallPlan.Participant{kind: :agent} = receiver, nil) do
     supported_first_message(receiver)
   end
 
-  defp supported_receiver(%ResolvedCallPlan.Participant{kind: :human} = receiver) do
+  defp supported_receiver(%ResolvedCallPlan.Participant{kind: :human} = receiver, nil) do
     EntryConnection.receive_connection(receiver)
   end
+
+  defp supported_receiver(_, _), do: unsupported_entry(:entry_receiver)
 
   defp supported_first_message(%ResolvedCallPlan.Participant{
          first_message: mode,
@@ -672,11 +680,14 @@ defmodule Vxpipe.CallEngine.PlanStartup do
        }},
       :ok
       when key != plan.entry_caller ->
-        {:halt,
-         unsupported(
-           ["participants", key, "capabilities", "text_to_speech"],
-           "is required for this participant's private briefing"
-         )}
+        if Vxpipe.CallEngine.Flow.PhoneHandler.direct_only?(plan, key),
+          do: {:cont, :ok},
+          else:
+            {:halt,
+             unsupported(
+               ["participants", key, "capabilities", "text_to_speech"],
+               "is required for this participant's private briefing"
+             )}
 
       _other, :ok ->
         {:cont, :ok}
