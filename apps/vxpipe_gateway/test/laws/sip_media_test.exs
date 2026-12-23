@@ -14,6 +14,13 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
 
   @moduletag :laws
 
+  # connect/2 has already validated the answer and admitted the media stream.
+  laws "only a fresh outgoing SIP stream needs return audio" do
+    law(fresh_outbound(), expects: Owner.prime?(:outgoing, false))
+    law(inbound_stream(), expects: not Owner.prime?(:incoming, false))
+    law(existing_stream(), expects: not Owner.prime?(:outgoing, true))
+  end
+
   # Vxpipe selects the profile. Sipper owns the registrar grant and wire timers.
   laws "Telnyx registration" do
     law(no_auth_failover(),

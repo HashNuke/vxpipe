@@ -444,7 +444,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
   defp signal({:ended, reason, _}, state), do: finish(state, end_reason(reason))
   defp signal(_, state), do: {:noreply, state}
 
+  @doc false
+  def prime?(direction, connected), do: direction == :outgoing and not connected
+
   defp connect(state, peer) do
+    prime = prime?(state.direction, not is_nil(state.rtp))
+
     with {:ok, codec_port} <- G722.start_stream(peer.codec, state.attempt),
          {:ok, crypto} <- SecureMedia.open(state.key, Map.get(peer, :key)),
          state = %{
@@ -473,8 +478,24 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
           sender: state.rtp.tx.ssrc
         )
 
-      {:noreply, %{state | quality: quality}}
+      state = %{state | quality: quality}
+
+      if prime,
+        do: send_silence(state),
+        else: {:noreply, state}
     else
+      _ -> hangup(state)
+    end
+  end
+
+  # Symmetric peers can withhold the greeting until they learn the RTP source.
+  # Use only synthetic silence, never caller audio from before the handoff.
+  defp send_silence(%{rtp: %{codec: :pcmu}} = state),
+    do: transmit(state, :binary.copy(<<255>>, 160), nil)
+
+  defp send_silence(%{rtp: %{codec: :g722}} = state) do
+    case G722.encode(state.codec_port, <<0::5120>>) do
+      {:ok, audio} -> transmit(state, audio, nil)
       _ -> hangup(state)
     end
   end

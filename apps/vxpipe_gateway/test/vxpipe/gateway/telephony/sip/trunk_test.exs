@@ -3,7 +3,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.TrunkTest do
 
   alias Vxpipe.CallEngine.Telephony.{Answer, Dial, Event, LegReference}
   alias Vxpipe.Gateway.Telephony.{ConfiguredService, DirectOwner, MediaBinding}
-  alias Vxpipe.Gateway.Telephony.SIP.{Adapter, SDP, Trunk}
+  alias Vxpipe.Gateway.Telephony.SIP.{Adapter, G722, SDP, Trunk}
   alias Sipper.Message
 
   @ip {127, 0, 0, 1}
@@ -325,6 +325,46 @@ defmodule Vxpipe.Gateway.Telephony.SIP.TrunkTest do
     response(c, 603)
   end
 
+  test "an answered wideband leg opens return RTP with encoded silence", c do
+    original = Application.fetch_env(:vxpipe_gateway, :sip_wideband)
+    Application.put_env(:vxpipe_gateway, :sip_wideband, [:telnyx])
+
+    on_exit(fn ->
+      case original do
+        {:ok, value} -> Application.put_env(:vxpipe_gateway, :sip_wideband, value)
+        :error -> Application.delete_env(:vxpipe_gateway, :sip_wideband)
+      end
+    end)
+
+    dial = %Dial{leg_id: "dial", from: @from, to: @to, answering_machine_detection: :disabled}
+    assert {:ok, %{owner: owner, remote_attempt_id: attempt}} = Adapter.dial(c.options, dial)
+    DirectOwner.attach(owner, :outgoing, media_binding(attempt))
+    {port, invite} = receive_sip(c.socket, "INVITE")
+    assert invite.body =~ "G722/8000"
+    {:ok, peer} = :inet.port(c.socket)
+
+    response =
+      Message.response(invite, 200, "OK")
+      |> Message.put("To", Message.get(invite, "To") <> ";tag=peer")
+      |> Message.put("Contact", "<sip:peer@127.0.0.1:#{peer}>")
+      |> Message.set_body(SDP.description(@ip, c.remote, 101, nil, 1, [:g722]), "application/sdp")
+
+    send_sip(c, port, response)
+    receive_sip(c.socket, "ACK")
+    event(:answered)
+    event(:media_started)
+    assert {:ok, {@ip, _, raw}} = :gen_udp.recv(c.media, 0, 800)
+    assert {:ok, %{payload_type: 9, payload: payload} = initial} = ExRTP.Packet.decode(raw)
+    assert {:ok, encoder} = G722.open()
+    assert {:ok, ^payload} = G722.encode(encoder, <<0::5120>>)
+    Port.close(encoder)
+
+    send(owner, {:sip_pcm, attempt, <<0::5120>>, nil})
+    assert {:ok, {@ip, _, second}} = :gen_udp.recv(c.media, 0, 800)
+    assert {:ok, %{payload_type: 9} = next} = ExRTP.Packet.decode(second)
+    assert_continuity(initial, next)
+  end
+
   test "a transferred phone leg negotiates audio and sends BYE only for its own end command", c do
     dial = %Dial{leg_id: "dial", from: @from, to: @to, answering_machine_detection: :disabled}
     assert {:error, :caller_id_rejected} = Adapter.dial(c.options, %{dial | from: @to})
@@ -346,10 +386,17 @@ defmodule Vxpipe.Gateway.Telephony.SIP.TrunkTest do
       |> Message.put("Contact", "<sip:peer@127.0.0.1:#{peer}>")
       |> Message.set_body(SDP.description(@ip, c.remote, 101), "application/sdp")
 
+    assert {:error, :timeout} = :gen_udp.recv(c.media, 0, 40)
     :ok = :gen_udp.send(c.socket, @ip, port, Message.encode(response))
     receive_sip(c.socket, "ACK")
     assert %Event{remote_attempt_id: ^attempt} = event(:answered)
     assert %Event{stream_id: stream} = event(:media_started)
+    # A symmetric peer may withhold the greeting until it sees return RTP.
+    assert {:ok, {@ip, source, first}} = :gen_udp.recv(c.media, 0, 800)
+    assert source == local.port
+    assert {:ok, initial} = ExRTP.Packet.decode(first)
+    assert initial.payload_type == 0
+    assert initial.payload == :binary.copy(<<255>>, 160)
     {:ok, control} = :gen_udp.open(c.remote + 1, [:binary, ip: @ip, active: false])
     audio = :binary.copy(<<127>>, 160)
 
@@ -369,7 +416,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.TrunkTest do
 
     send(owner, {:sip_audio, stream, audio})
     assert {:ok, {@ip, _, raw}} = :gen_udp.recv(c.media, 0, 1500)
-    assert {:ok, %{payload: ^audio}} = ExRTP.Packet.decode(raw)
+    assert {:ok, %{payload: ^audio} = next} = ExRTP.Packet.decode(raw)
+    assert_continuity(initial, next)
     GenServer.reply(pending, :ok)
     token = make_ref()
     epoch = make_ref()
@@ -446,8 +494,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.TrunkTest do
     assert {:ok,
             [
               %ExRTCP.Packet.SenderReport{
-                packet_count: 1,
-                octet_count: 160,
+                packet_count: 2,
+                octet_count: 320,
                 reports: [%{ssrc: 456, total_lost: 0}]
               },
               %ExRTCP.Packet.SourceDescription{},
@@ -506,6 +554,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.TrunkTest do
     send_sip(c, port, dialog_request(c, final, "ACK", 1))
     event(:answered)
     event(:media_started)
+    assert {:error, :timeout} = :gen_udp.recv(c.media, 0, 40)
     refute_receive {:"$gen_call", _, {:event, %Event{kind: :media}}}, 150
     send_sip(c, port, dialog_request(c, final, "BYE", 2))
     response(c, 200)
@@ -543,6 +592,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.TrunkTest do
     assert {:ok, {@ip, _, raw}} = :gen_udp.recv(c.socket, 0, 2000)
     assert %{status: ^status} = message = Message.parse!(raw)
     message
+  end
+
+  defp assert_continuity(initial, next) do
+    assert next.ssrc == initial.ssrc
+    assert next.sequence_number == rem(initial.sequence_number + 1, 65_536)
+    assert Integer.mod(next.timestamp - initial.timestamp, 4_294_967_296) in 160..2_147_483_647
   end
 
   defp media_binding(attempt) do
