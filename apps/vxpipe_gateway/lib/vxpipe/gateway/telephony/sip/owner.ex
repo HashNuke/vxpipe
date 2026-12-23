@@ -74,6 +74,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
            crypto: nil,
            media_request: nil,
            queue: %{},
+           queue_limit: 8,
            entry: nil,
            source_gate: SourceEpoch.new(),
            source_epoch: make_ref(),
@@ -191,7 +192,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
 
   def handle_info({:sip_entry_ready, attempt, at}, %{entry: attempt, ending: false} = state)
       when is_reference(attempt) and is_integer(at) do
-    {:noreply, %{state | entry: at, queue: Jitter.release(state.queue)}}
+    queue = Jitter.release(state.queue)
+    {:noreply, %{state | entry: at, queue: queue, queue_limit: Jitter.pickup_limit(queue)}}
   end
 
   def handle_info({:udp, socket, ip, port, raw}, %{ports: %{rtp: socket}, rtp: rtp} = state)
@@ -212,7 +214,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
                {ip, port},
                plain,
                state.source_epoch,
-               if(is_reference(state.entry), do: :pending, else: :open)
+               if(is_reference(state.entry), do: :pending, else: state.queue_limit)
              )
        }}
     else
@@ -223,7 +225,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
   def handle_info({:playout, deadline}, %{rtp: rtp, queue: queue} = state)
       when not is_nil(rtp) and map_size(queue) > 0 and not is_reference(state.entry) do
     {{source, raw, arrival, epoch}, queue} = Jitter.pop(queue, rtp.sequence, deadline)
-    state = %{state | queue: queue}
+    state = %{state | queue: queue, queue_limit: Jitter.after_pop(state.queue_limit, queue)}
     result = RTP.receive_packet(rtp, source, raw)
 
     next =

@@ -16,9 +16,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.MediaLawsTest do
   @moduletag :laws
 
   laws "SIP pickup cannot release packets older than the reorder window" do
-    law(last_frame(), expects: Jitter.fresh?(100_000))
-    law(stale_frame(), expects: not Jitter.fresh?(100_001))
+    law(last_frame(), expects: Jitter.fresh?(160_000))
+    law(stale_frame(), expects: not Jitter.fresh?(160_001))
     law(future_frame(), expects: not Jitter.fresh?(-1))
+    law(ordinary_cadence(), expects: Jitter.next_deadline(0, 7) == 20)
+    law(pickup_catchup(), expects: Jitter.next_deadline(0, 8) == 19)
   end
 
   # connect/2 has already validated the answer and admitted the media stream.

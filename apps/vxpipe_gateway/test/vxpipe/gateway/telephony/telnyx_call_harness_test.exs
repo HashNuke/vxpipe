@@ -357,7 +357,7 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     :ok = :gen_udp.send(phone, ip, port, Message.encode(response))
     assert {:ok, {^ip, local, _}} = :gen_udp.recv(media, 0, 2000)
     # Only the very first 20 ms carry this loud alternating waveform.
-    for seq <- 1..5 do
+    for seq <- 1..8 do
       payload =
         if seq == 1,
           do: :binary.copy(<<144, 144, 144, 144, 16, 16, 16, 16>>, 20),
