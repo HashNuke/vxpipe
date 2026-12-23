@@ -175,7 +175,8 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
       supervisor: state.child_supervisor,
       input_pipeline: state.media_pipelines.room_ingress,
       input_options:
-        Vxpipe.Gateway.Telephony.SIP.G722.input_options(state.socket_owner, state.stream_id),
+        Vxpipe.Gateway.Telephony.SIP.G722.input_options(state.socket_owner, state.stream_id)
+        |> Keyword.put(:automatic_pickup, is_reference(state.binding.entry_attempt)),
       output: state.audio_output
     ]
 
@@ -556,6 +557,21 @@ defmodule Vxpipe.Gateway.Telephony.MediaSession do
       {:error, _reason} ->
         {:stop, :media_unavailable, state}
     end
+  end
+
+  # Startup readiness follows policy adoption, release of both gates and
+  # opening the mixer. A screened transfer never has this capability.
+  def handle_info(
+        {:vxpipe_call_ready, monitor},
+        %{
+          attachment: %{room_monitor: monitor, admission: :main},
+          binding: %{entry_attempt: attempt},
+          handoff_gate: nil
+        } = state
+      )
+      when is_reference(attempt) do
+    send(state.socket_owner, {:sip_entry_ready, attempt, System.monotonic_time(:microsecond)})
+    {:noreply, state}
   end
 
   def handle_info({:vxpipe_event, _event}, state), do: {:noreply, state}

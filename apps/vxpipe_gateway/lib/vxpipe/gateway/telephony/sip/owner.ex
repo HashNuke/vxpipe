@@ -74,6 +74,8 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
            crypto: nil,
            media_request: nil,
            queue: %{},
+           queue_limit: 8,
+           entry: nil,
            source_gate: SourceEpoch.new(),
            source_epoch: make_ref(),
            briefing: nil,
@@ -132,6 +134,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
     state = %{
       state
       | binding: binding,
+        entry: Map.get(binding, :entry_attempt),
         leg_monitor: Process.monitor(binding.leg),
         readiness_resource: TransportReadiness.new(binding)
     }
@@ -187,6 +190,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
     {:noreply, state}
   end
 
+  def handle_info({:sip_entry_ready, attempt, at}, %{entry: attempt, ending: false} = state)
+      when is_reference(attempt) and is_integer(at) do
+    queue = Jitter.release(state.queue)
+    {:noreply, %{state | entry: at, queue: queue, queue_limit: Jitter.pickup_limit(queue)}}
+  end
+
   def handle_info({:udp, socket, ip, port, raw}, %{ports: %{rtp: socket}, rtp: rtp} = state)
       when not is_nil(rtp) do
     :inet.setopts(socket, active: :once)
@@ -196,16 +205,27 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
       RTP.observe(state.quality, rtp, plain)
 
       {:noreply,
-       %{state | queue: Jitter.enqueue(rtp, state.queue, {ip, port}, plain, state.source_epoch)}}
+       %{
+         state
+         | queue:
+             Jitter.enqueue(
+               rtp,
+               state.queue,
+               {ip, port},
+               plain,
+               state.source_epoch,
+               if(is_reference(state.entry), do: :pending, else: state.queue_limit)
+             )
+       }}
     else
       _ -> {:noreply, state}
     end
   end
 
   def handle_info({:playout, deadline}, %{rtp: rtp, queue: queue} = state)
-      when not is_nil(rtp) and map_size(queue) > 0 do
+      when not is_nil(rtp) and map_size(queue) > 0 and not is_reference(state.entry) do
     {{source, raw, arrival, epoch}, queue} = Jitter.pop(queue, rtp.sequence, deadline)
-    state = %{state | queue: queue}
+    state = %{state | queue: queue, queue_limit: Jitter.after_pop(state.queue_limit, queue)}
     result = RTP.receive_packet(rtp, source, raw)
 
     next =
@@ -224,7 +244,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
           forward_audio(%{state | rtp: next}, %{
             packet
             | source_epoch: epoch,
-              received_at: System.convert_time_unit(arrival, :microsecond, :millisecond)
+              received_at: admitted_at(arrival, state.entry)
           })
 
         {:digit, digit, next} ->
@@ -326,6 +346,16 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Owner do
 
   @impl true
   def format_status(status), do: Map.new(status, fn {key, _} -> {key, :redacted} end)
+
+  # Only post-answer packets can enter the queue. Their earliest delivery
+  # time is the single activation of this exact phone, never a later policy.
+  defp admitted_at(arrival, entry) do
+    at = System.convert_time_unit(arrival, :microsecond, :millisecond)
+
+    if is_integer(entry),
+      do: max(at, System.convert_time_unit(entry, :microsecond, :millisecond)),
+      else: at
+  end
 
   defp transmit(%{rtp: rtp} = state, audio, token) do
     {raw, next} = RTP.encode(rtp, audio)

@@ -75,3 +75,22 @@ test("human speech-to-speech stays rejected", () => {
   const issues = validateSource(source);
   expect(issues.some((issue) => JSON.stringify(issue.path).includes("specialist") && JSON.stringify(issue).includes("speech-to-speech"))).toBe(true);
 });
+
+test("primary and backup need briefing voices only if also used by a screened route", () => {
+  const source = base();
+  delete source.participants.assistant;
+  source.defaults = { model_type: "llm", capabilities: {} };
+  source.incoming_call = { caller: "caller", handled_by: "specialist", phone_handler: { fallback: "backup" } };
+  for (const [key, number] of [["specialist", "+15550001010"], ["backup", "+15550001011"]] as const) {
+    source.participants[key] = { type: "human", connection: { service: "phone", mode: "dial", number, caller_id: { type: "number", number: "+15550001001" } } };
+  }
+  const missing = () => validateSource(source).filter(issue => issue.reason.includes("briefing voice")).map(issue => issue.reason.split(" ")[0]);
+  expect(missing()).toEqual([]);
+  source.participants.assistant = base().participants.assistant!;
+  expect(missing()).toEqual(["specialist"]);
+  source.participants.__entry__ = { type: "entry", keypad_actions: { caller: { "2": {type: "transfer", participant: "backup"} } } };
+  expect(missing()).toEqual(["specialist", "backup"]);
+  delete source.participants.__entry__;
+  source.transfer_policy = { recovery_destination: "backup" };
+  expect(missing()).toEqual(["specialist", "backup"]);
+});

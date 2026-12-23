@@ -139,6 +139,19 @@ defmodule Vxpipe.Calls.CallRecordingStatus do
     )
   end
 
+  @doc false
+  def unused_track?(:participant_track, 0, 0, 0), do: true
+  def unused_track?(_, _, _, _), do: false
+
+  defp quality(%{terminal_reason: "unused_track", object_reference: nil, gaps: []} = track) do
+    if unused_track?(
+         track.kind,
+         track.accepted_chunks,
+         track.rejected_chunks,
+         track.sample_count
+       ), do: :unused, else: :loss
+  end
+
   defp quality(%{rejected_chunks: n}) when is_integer(n) and n > 0, do: :loss
 
   defp quality(%{gaps: [_ | _], rejected_chunks: 0, terminal_reason: reason} = artifact)

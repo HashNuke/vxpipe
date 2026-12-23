@@ -155,6 +155,32 @@ defmodule Vxpipe.Calls.CallRecordingStatusTest do
     assert CallRecordingStatus.status(facts, artifacts) == "unavailable:missing_recording"
   end
 
+  test "an unused participant does not spoil a playable recording or conceal loss" do
+    facts = [room_opened(%{"requested" => true, "configured" => true})]
+    room = artifact("room", 320, :complete)
+
+    idle = %{
+      artifact("idle", 0, :incomplete)
+      | terminal_reason: "unused_track",
+        object_reference: nil,
+        accepted_chunks: 0
+    }
+
+    assert CallRecordingStatus.coverage(facts, [room, idle]) == nil
+    assert {:complete, _} = CallRecordingStatus.component_decision(facts, [room, idle])
+    assert {:failed, _} = CallRecordingStatus.component_decision(facts, [idle])
+
+    for loss <- [
+          %{idle | rejected_chunks: 1},
+          %{idle | sample_count: 1},
+          %{idle | kind: :room_track},
+          %{idle | terminal_reason: "completion_failed"}
+        ] do
+      assert CallRecordingStatus.coverage(facts, [room, loss]) == "incomplete"
+      assert {:failed, _} = CallRecordingStatus.component_decision(facts, [room, loss])
+    end
+  end
+
   test "all zero samples are not recorded" do
     facts = [room_opened(%{"requested" => true, "configured" => true})]
     artifacts = [artifact("a1", 0, :complete), artifact("a2", 0, :incomplete)]

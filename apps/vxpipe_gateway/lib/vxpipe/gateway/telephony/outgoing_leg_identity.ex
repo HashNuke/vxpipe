@@ -34,7 +34,9 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegIdentity do
         {:ok,
          %{
            binding
-           | connection_type: Atom.to_string(service.identity.connection_type),
+           | entry_attempt:
+               if(service.identity.connection_type == :sip, do: request.entry_attempt),
+             connection_type: Atom.to_string(service.identity.connection_type),
              remote_attempt_id: attempt
          }}
 
