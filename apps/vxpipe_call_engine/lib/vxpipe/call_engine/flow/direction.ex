@@ -1,14 +1,14 @@
 defmodule Vxpipe.CallEngine.Flow.Direction do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.Flow.ConnectionIntent
+  alias Vxpipe.CallEngine.Flow.{ConnectionIntent, PhoneHandler}
   alias Vxpipe.CallEngine.FlowValidation, as: Validation
 
   @code :invalid_flow
   @message "The flow is invalid."
 
   @enforce_keys [:kind, :caller, :handled_by, :caller_path, :handler_path]
-  defstruct @enforce_keys ++ [ring_timeout_ms: nil]
+  defstruct @enforce_keys ++ [ring_timeout_ms: nil, phone_handler: nil]
 
   def new(input) do
     with :ok <- reject_fields(input, [:entry_caller, :entry_receiver]) do
@@ -24,6 +24,7 @@ defmodule Vxpipe.CallEngine.Flow.Direction do
     [
       caller?: key == direction.caller,
       entry_receiver: direction.handled_by,
+      entry_backup: PhoneHandler.backup(direction.phone_handler),
       outgoing_callee?: direction.kind == :outgoing and key == direction.caller,
       first_message_default:
         if(direction.kind == :outgoing and key == direction.handled_by,
@@ -39,7 +40,7 @@ defmodule Vxpipe.CallEngine.Flow.Direction do
            participant(participants, direction.handled_by, direction.handler_path),
          :ok <- different_participants(direction),
          :ok <- human(caller, direction.caller_path),
-         :ok <- handler(direction, handler) do
+         :ok <- validate_handler(direction, handler, participants) do
       validate_connection(direction, caller.connection)
     end
   end
@@ -47,13 +48,14 @@ defmodule Vxpipe.CallEngine.Flow.Direction do
   defp parse(value, kind) do
     {block, caller_field, fields} =
       case kind do
-        :incoming -> {"incoming_call", :caller, [:caller, :handled_by]}
+        :incoming -> {"incoming_call", :caller, [:caller, :handled_by, :phone_handler]}
         :outgoing -> {"outgoing_call", :callee, [:callee, :handled_by, :ring_timeout_ms]}
       end
 
     with {:ok, input} <- Validation.normalize_map(value, fields, @code, @message, [block]),
          {:ok, caller} <- identifier(input, caller_field, [block]),
          {:ok, handled_by} <- identifier(input, :handled_by, [block]),
+         {:ok, phone} <- PhoneHandler.parse(input),
          {:ok, timeout} <- ring_timeout(input, kind) do
       {:ok,
        %__MODULE__{
@@ -62,6 +64,7 @@ defmodule Vxpipe.CallEngine.Flow.Direction do
          handled_by: handled_by,
          caller_path: [block, Atom.to_string(caller_field)],
          handler_path: [block, "handled_by"],
+         phone_handler: phone,
          ring_timeout_ms: timeout
        }}
     end
@@ -110,6 +113,12 @@ defmodule Vxpipe.CallEngine.Flow.Direction do
 
   defp human(%{kind: :human}, _path), do: :ok
   defp human(_participant, path), do: invalid(path, "must reference a human participant")
+
+  defp validate_handler(%{phone_handler: nil} = direction, receiver, _),
+    do: handler(direction, receiver)
+
+  defp validate_handler(direction, _, participants),
+    do: PhoneHandler.validate(direction, participants)
 
   defp handler(%{kind: :outgoing}, %{kind: :agent}), do: :ok
 
