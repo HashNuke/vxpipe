@@ -315,7 +315,8 @@ defmodule Vxpipe.CallEngine.Flow.Participant do
     with {:ok, settings} <- Vxpipe.CallEngine.Flow.EntrySettings.parse(input, actions, path),
          {:ok, opening} <- Vxpipe.CallEngine.Flow.OpeningAudio.new(Map.get(input, :opening)) do
       targets =
-        List.wrap(Keyword.get(options, :entry_receiver)) ++ Enum.map(actions, & &1.participant)
+        List.wrap(Keyword.get(options, :entry_receiver)) ++
+          List.wrap(Keyword.get(options, :entry_backup)) ++ Enum.map(actions, & &1.participant)
 
       {:ok,
        Map.merge(settings, %{

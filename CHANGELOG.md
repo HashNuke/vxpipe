@@ -4,6 +4,7 @@
 
 ### Added
 
+- Define an incoming staff phone with its own ring time and one optional backup in a flow.
 - Let Vxpipe [retry a timed-out data request](docs/en/usage/flows/in-call-data-requests.md#choose-who-retries)
   after the agent explains the retry and the caller has a second to interrupt.
   The editor enables this for new data requests. Existing flows keep their
