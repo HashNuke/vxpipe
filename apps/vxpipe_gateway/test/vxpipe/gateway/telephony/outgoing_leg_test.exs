@@ -497,6 +497,37 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     end
   end
 
+  test "an adapter failure after dispatch cannot certify that no staff dial started", context do
+    observer = self()
+
+    registry =
+      Vxpipe.Gateway.TestTelephonyServiceRepository.registry(
+        enabled: true,
+        services: [service_options(self(), api_key: "blocked:#{:erlang.pid_to_list(self())}")]
+      )
+
+    options = [
+      leg_id: fn -> context.leg_id end,
+      media_admission: context.media_admission,
+      service_registry: registry
+    ]
+
+    start_supervised!(
+      {Task,
+       fn ->
+         send(
+           observer,
+           {:transfer_result,
+            OutgoingLegConnector.connect(options, %{request() | entry_attempt: make_ref()}, 2000)}
+         )
+       end}
+    )
+
+    assert_receive {:test_telephony_dial_pending, worker}, 1_000
+    send(worker, :misleading_dial_error)
+    assert_receive {:transfer_result, {:error, :outbound_connection_unavailable}}, 2000
+  end
+
   test "a transfer connector timeout retains a pending dial for late cancellation", context do
     observer = self()
 
@@ -1987,6 +2018,10 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
 
     assert {:error, :outbound_connection_unavailable} =
              OutgoingLegConnector.connect(connector, request(), 50)
+
+    :atomics.put(clock, 1, 0)
+    entry = %{request() | entry_attempt: make_ref()}
+    assert {:error, :not_submitted} = OutgoingLegConnector.connect(connector, entry, 50)
 
     assert {:error, :leg_not_found} = LegSupervisor.lookup_outgoing(context.leg_id)
     refute_receive {:test_telephony_dial, _request}

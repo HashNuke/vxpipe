@@ -116,6 +116,28 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
     refute_received {:test_outbound_leg_connect, _, _, _}
   end
 
+  for result <- [:not_submitted, :failed, :caller_id_rejected] do
+    @result result
+    test "a synchronous #{@result} result can retry only with proof that no dial started" do
+      context = %{observer: self(), owner: self(), block?: true, result: @result}
+      {_, _, _, authority} = start_desk("backup", context)
+      monitor = Process.monitor(authority)
+      assert_receive {:blocked_dial, worker}
+      send(worker, :release_test_dial)
+
+      if @result == :not_submitted do
+        assert_receive {:test_outbound_leg_connect, second, %{to: "+15550001002"}, _}, 2000
+        send(second, :release_test_dial)
+      end
+
+      assert_receive {:DOWN, ^monitor, :process, ^authority,
+                      {:shutdown, {:startup_failure, :entry_start_failed}}},
+                     2000
+
+      refute_received {:test_outbound_leg_connect, _, _, _}
+    end
+  end
+
   for status <- [:accepted, :unknown] do
     @submission status
     test "early release waits for the exact owner of a #{status} submission" do
@@ -147,7 +169,11 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
       else
         assert_receive {:test_outbound_leg_disconnect, cleanup, _}, 2000
         send(cleanup, :finish_cleanup)
-        assert_receive {:DOWN, ^monitor, :process, ^authority, _}, 2000
+
+        assert_receive {:DOWN, ^monitor, :process, ^authority,
+                        {:shutdown, {:startup_failure, :entry_start_failed}}},
+                       2000
+
         refute_received {:test_outbound_leg_connect, _, _, _}
       end
     end

@@ -14,6 +14,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
 
   @type failure_reason ::
           :caller_id_rejected
+          | :staff_not_dialed
           | :destination_connection_unavailable
           | :destination_participant_unavailable
           | :destination_plan_unavailable
@@ -177,6 +178,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
              remaining_ms
            ) do
         {:ok, leg} -> {:ok, leg}
+        {:error, :not_submitted} -> {:error, :staff_not_dialed}
         {:error, :caller_id_rejected} = rejection -> rejection
         {:error, _reason} -> {:error, :destination_connection_unavailable}
       end

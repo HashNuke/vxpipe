@@ -81,6 +81,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EntryBackup do
       )
       when is_reference(token) and reason in [:opening_completed, :key_wait_elapsed] and
              cause in [
+               :staff_not_dialed,
                :staff_busy,
                :staff_unanswered,
                :destination_connection_unavailable,
@@ -90,8 +91,13 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EntryBackup do
     plan = state.participant_transfer_runtime.plan
 
     cond do
-      not is_pid(owner(pending.preparation)) or
-          not is_binary(PhoneHandler.backup(plan.phone_handler)) ->
+      not is_binary(PhoneHandler.backup(plan.phone_handler)) ->
+        stop(state)
+
+      cause == :staff_not_dialed and is_nil(pending.preparation) ->
+        start(request, put_in(state.entry_run.backup, {:not_submitted, token}))
+
+      not is_pid(owner(pending.preparation)) ->
         stop(state)
 
       state.entry_run.backup == {:released, token} ->
@@ -112,6 +118,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EntryBackup do
   defp owner(%{outbound_leg: %{owner: pid, submission_status: :accepted}}), do: pid
   defp owner(_), do: nil
 
+  def settled?({status, attempt}, attempt), do: status in [:released, :not_submitted]
+  def settled?(_, _), do: false
+
   defp start(request, state) do
     plan = state.participant_transfer_runtime.plan
     connection = Map.get(state.connections, request.connection_id)
@@ -120,7 +129,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.EntryBackup do
       match?(%{admission: :main}, connection) and connection.attachment == request.attachment
 
     primary = request.destination_flow_key == plan.entry_receiver
-    released = state.entry_run.backup == {:released, request.trigger.attempt}
+    released = settled?(state.entry_run.backup, request.trigger.attempt)
     terminal = state.startup_ready? or state.startup.status != :handing_off
 
     if can_retry?(primary, released, current, terminal),
