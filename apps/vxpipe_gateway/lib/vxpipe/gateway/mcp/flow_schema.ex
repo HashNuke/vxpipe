@@ -24,6 +24,11 @@ defmodule Vxpipe.Gateway.MCP.FlowSchema do
           "transfer_policy.attempt_timeout_ms" => %{min: 1000, max: 120_000, default: 30000},
           "limits.max_duration_ms" => %{min: 1000, max: 86_400_000},
           "outgoing_call.ring_timeout_ms" => %{min: 5000, max: 60000, default: 30000},
+          "incoming_call.phone_handler" => %{
+            requires: "fixed dialed staff handler",
+            fallback: "optional participant ID of one agent or a different staff phone",
+            omitted_fallback: "end call"
+          },
           "media_policy.record_audio" => %{default: false},
           "media_policy.save_transcripts" => %{default: "inherit"}
         },
@@ -44,7 +49,18 @@ defmodule Vxpipe.Gateway.MCP.FlowSchema do
       },
       "human" => %{
         fields: Flow.Participant.source_fields(:human),
-        connection: %{mode: ~w(receive dial), admission: ~w(start_call transfer)},
+        connection: %{
+          mode: ~w(receive dial),
+          admission: ~w(start_call transfer),
+          ring_timeout_ms: %{
+            min: 5000,
+            max: 60000,
+            step: 1000,
+            applies_to: "dialed staff",
+            entry_default: 30000,
+            transfer_limit: "remaining attempt timeout"
+          }
+        },
         references: %{connection: "list_flow_connections", number: "list_flow_numbers"},
         transfer_notice:
           "Private Liquid briefing on the destination. The transfer reason plays first."

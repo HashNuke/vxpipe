@@ -90,6 +90,13 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     assert %{"structuredContent" => schema} = run.(2, "describe_flow_schema", args)
     assert schema["schema_version"] == Vxpipe.CallEngine.Flow.schema_version()
     assert "transfer_notice" in schema["sections"]["human"]["fields"]
+
+    assert %{"fallback" => "optional participant ID of one agent or a different staff phone"} =
+             schema["sections"]["call"]["constraints"]["incoming_call.phone_handler"]
+
+    assert %{"min" => 5000, "max" => 60000, "step" => 1000} =
+             schema["sections"]["human"]["connection"]["ring_timeout_ms"]
+
     assert "prompt_mentions" in schema["sections"]["agent"]["fields"]
 
     assert %{

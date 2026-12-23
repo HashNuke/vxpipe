@@ -4,6 +4,76 @@ defmodule Vxpipe.Calls.FlowsTest do
   alias Vxpipe.Calls.{Administration, FlowAuthoring, Flows, InstallationOperator}
   alias Vxpipe.Calls.TestMemoryRepository
 
+  test "incoming phone settings survive reopening and publication", %{
+    tenant: tenant,
+    options: options
+  } do
+    options =
+      Keyword.put(options, :number_reader, fn _, %{search: number} ->
+        {:ok, %{numbers: [%{number: number}], next_page: nil}}
+      end)
+
+    source =
+      flow_input()
+      |> put_in([:defaults, :capabilities], %{})
+      |> update_in([:participants], &Map.delete(&1, "assistant"))
+      |> put_in([:incoming_call], %{
+        caller: "caller",
+        handled_by: "desk",
+        phone_handler: %{fallback: "second"}
+      })
+      |> put_in([:participants, "caller", :connection], %{
+        service: "primary-phone",
+        mode: "receive",
+        admission: "start_call",
+        number: "+15550001000"
+      })
+      |> put_in([:participants, "desk"], %{
+        type: "human",
+        connection: %{
+          service: "primary-phone",
+          mode: "dial",
+          number: "+15550001001",
+          caller_id: %{type: "incoming_number"},
+          ring_timeout_ms: 20000
+        }
+      })
+
+    backup =
+      source.participants["desk"]
+      |> put_in([:connection, :number], "+15550001002")
+      |> update_in([:connection], &Map.delete(&1, :ring_timeout_ms))
+
+    source = put_in(source, [:participants, "second"], backup)
+    assert {:ok, draft} = Flows.save(tenant.key, source, options)
+    assert draft.validation_errors == []
+    assert {:ok, stored} = Flows.fetch(tenant.key, draft.flow_id, draft.revision, options)
+    assert stored.source["incoming_call"]["phone_handler"] == %{"fallback" => "second"}
+    assert stored.source["participants"]["desk"]["connection"]["ring_timeout_ms"] == 20000
+    assert {:ok, published} = Flows.publish(tenant.key, draft.flow_id, draft.revision, options)
+
+    assert published.compiled_metadata["participants"]["desk"]["connection"]["ring_timeout_ms"] ==
+             20000
+
+    assert published.compiled_metadata["phone_handler"] == %{"fallback" => "second"}
+
+    assert {:ok, no_backup} =
+             Flows.save(
+               tenant.key,
+               put_in(source, [:incoming_call, :phone_handler], %{}),
+               options
+             )
+
+    assert no_backup.compiled_metadata["phone_handler"] == %{}
+    assert {:ok, legacy} = Flows.save(tenant.key, flow_input(), options)
+    refute Map.has_key?(legacy.compiled_metadata, "phone_handler")
+
+    refute Map.has_key?(
+             published.compiled_metadata["participants"]["second"]["connection"],
+             "ring_timeout_ms"
+           )
+  end
+
   test "authorized saves and publishes require an explicit voice for a voice-capable TTS model",
        %{tenant: tenant, options: options} do
     options =
