@@ -1,5 +1,6 @@
 defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
   @moduledoc false
+  alias Vxpipe.Gateway.Telephony.StaffRing
 
   use GenServer
 
@@ -74,6 +75,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
          ),
        direct_owner: nil,
        pending_media: nil,
+       staff_ring: nil,
        dial_worker: nil,
        dial_result_received?: false,
        commands_drained?: true,
@@ -152,16 +154,23 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
       {:ok, dial, usage} ->
         state = %{state | usage: usage, media_reserved?: state.service.transport == :web}
 
-        case DialSupervisor.submit(self(), state.service, dial) do
-          {:ok, worker, monitor} ->
-            {:noreply, %{state | dial_worker: {worker, monitor}, dial_dispatched?: true}}
-
-          {:error, _reason} ->
-            {:noreply, fail(state, :dial_submission_unavailable, :failed)}
+        case StaffRing.start(state) do
+          :expired -> continue(fail(state, :outbound_connection_unavailable, :failed))
+          {:ok, state} -> dispatch_dial(state, dial)
         end
 
       {:error, reason, usage} ->
         {:noreply, state |> Map.put(:usage, usage) |> fail(reason, :failed)}
+    end
+  end
+
+  defp dispatch_dial(state, dial) do
+    case DialSupervisor.submit(self(), state.service, dial) do
+      {:ok, worker, monitor} ->
+        {:noreply, %{state | dial_worker: {worker, monitor}, dial_dispatched?: true}}
+
+      {:error, _reason} ->
+        {:noreply, fail(state, :dial_submission_unavailable, :failed)}
     end
   end
 
@@ -319,13 +328,10 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
     if MediaBinding.matches_event?(binding, event) do
       state = observe_usage(state, event)
 
-      if InitialLegLifecycle.hold_media?(state) do
+      if state.staff_ring != nil or InitialLegLifecycle.hold_media?(state) do
         {:reply, :ok, %{state | pending_media: {source, stream_id}}}
       else
-        case start_media(state, source, stream_id) do
-          :ok -> monitor_transfer_room(state)
-          error -> {:reply, error, state}
-        end
+        open_media(state, source, stream_id)
       end
     else
       {:reply, {:error, :telephony_leg_mismatch}, state}
@@ -339,7 +345,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
       ) do
     result =
       if MediaBinding.matches_event?(binding, event) do
-        if InitialLegLifecycle.hold_media?(state),
+        if state.staff_ring != nil or InitialLegLifecycle.hold_media?(state),
           do: :ok,
           else: MediaSupervisor.handle_event(binding.client_state_leg_id, source, event)
       else
@@ -453,6 +459,8 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
     InitialLegLifecycle.owner_lost(state)
     {:stop, :normal, fail(state, :connection_end_timeout, :unknown)}
   end
+
+  def handle_info(:staff_ring_elapsed, state), do: {:noreply, StaffRing.expire(state)}
 
   def handle_info(:direct_cleanup_timeout, state), do: {:stop, :normal, state}
 
@@ -649,6 +657,10 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
         {:reply, :ok, state}
 
       {:keep, result} ->
+        # Only a correlated answer counts. Pin its time before usage reporting or timer cancellation.
+        verified_at =
+          if event.kind == :answered and state.staff_ring != nil, do: state.monotonic_clock.()
+
         state = observe_usage(state, event)
 
         if state.cancel_reason do
@@ -658,6 +670,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
           {:reply, result, state}
         else
           state = InitialLegLifecycle.observe(state, event)
+          state = if verified_at, do: StaffRing.answer(state, verified_at), else: state
           {media_result, state} = release_pending_media(state)
           {:reply, if(result == :ok, do: media_result, else: result), state}
         end
@@ -692,6 +705,19 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
 
   defp monitor_transfer_room(state), do: {:reply, :ok, state}
 
+  defp open_media(state, source, stream_id) do
+    case start_media(state, source, stream_id) do
+      :ok ->
+        monitor_transfer_room(state)
+
+      error when is_integer(state.request.ring_timeout_ms) ->
+        {:reply, error, OutgoingLegLifecycle.cancel(state, :transfer_cancelled)}
+
+      error ->
+        {:reply, error, state}
+    end
+  end
+
   defp start_media(state, source, stream_id) do
     with {:ok, _connection} <-
            MediaSupervisor.start_outbound_session(
@@ -706,10 +732,11 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLeg do
   end
 
   defp release_pending_media(%{pending_media: {source, stream_id}} = state) do
-    if InitialLegLifecycle.hold_media?(state) do
+    if state.staff_ring != nil or InitialLegLifecycle.hold_media?(state) do
       {:ok, state}
     else
-      {start_media(state, source, stream_id), %{state | pending_media: nil}}
+      {:reply, result, state} = open_media(%{state | pending_media: nil}, source, stream_id)
+      {result, state}
     end
   end
 
