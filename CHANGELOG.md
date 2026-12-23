@@ -5,6 +5,7 @@
 ### Added
 
 - Define an incoming staff phone with its own ring time and one optional backup in a flow.
+  Outgoing SIP calls send a silent frame on answer so phones that wait for return audio can send the greeting promptly.
   Call Details shows when the phone was busy, went unanswered, declined the call or failed to connect.
 - Let Vxpipe [retry a timed-out data request](docs/en/usage/flows/in-call-data-requests.md#choose-who-retries)
   after the agent explains the retry and the caller has a second to interrupt.
