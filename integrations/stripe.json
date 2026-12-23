@@ -1,0 +1,26 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "payments",
+      "name": "Payments"
+    }
+  ],
+  "availability": "available",
+  "kind": "mcp",
+  "name": "Stripe",
+  "website_url": "https://stripe.com/",
+  "icon_url": "https://images.stripeassets.com/fzn2n1nzq965/1hgcBNd12BfT9VLgbId7By/01d91920114b124fb4cf6d448f9f06eb/favicon.svg",
+  "documentation_url": "https://docs.stripe.com/mcp",
+  "connection": {
+    "type": "mcp",
+    "transport": "streamable_http",
+    "endpoint": "https://mcp.stripe.com",
+    "authentication": {
+      "type": "bearer"
+    }
+  },
+  "setup_url": "https://docs.stripe.com/keys",
+  "setup_notes": "Create a Stripe agent API key with only the permissions you need and enter it as the bearer token."
+}
