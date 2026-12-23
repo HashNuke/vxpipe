@@ -4,6 +4,8 @@
 
 ### Added
 
+- Connect Airtable, Intercom (US), Make, Notion, Slack, Stripe, Supabase and Zapier
+  from the [MCP directory](docs/en/usage/integrations.md#connect-an-mcp).
 - Define an incoming staff phone with its own ring time and one optional backup in a flow.
   The caller stays on hold while the primary ring stops and the backup connects.
   Outgoing SIP calls send a silent frame on answer to open the return audio path.

@@ -1,0 +1,26 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "automation",
+      "name": "Automation"
+    }
+  ],
+  "availability": "available",
+  "kind": "mcp",
+  "name": "Make",
+  "website_url": "https://www.make.com/",
+  "icon_url": "https://cdn.prod.website-files.com/6a294495bc84130c6dd0c4fd/6a7b9441e295d2f297063147_favicon-32x32.png",
+  "documentation_url": "https://developers.make.com/mcp-server/connect-using-oauth",
+  "connection": {
+    "type": "mcp",
+    "transport": "streamable_http",
+    "endpoint": "https://mcp.make.com/v2",
+    "authentication": {
+      "type": "oauth2",
+      "registration": "dcr"
+    }
+  },
+  "setup_notes": "Sign in to Make and select the organization and permissions to authorize."
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "productivity",
+      "name": "Productivity"
+    }
+  ],
+  "availability": "available",
+  "kind": "mcp",
+  "name": "Notion",
+  "website_url": "https://www.notion.com/",
+  "icon_url": "https://www.notion.com/front-static/shared/logos/block-sticker-v3.svg",
+  "documentation_url": "https://developers.notion.com/guides/mcp/get-started-with-mcp",
+  "connection": {
+    "type": "mcp",
+    "transport": "streamable_http",
+    "endpoint": "https://mcp.notion.com/mcp",
+    "authentication": {
+      "type": "oauth2",
+      "registration": "discover"
+    }
+  },
+  "setup_notes": "Sign in to Notion and select the workspace to authorize."
+}

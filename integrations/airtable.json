@@ -1,0 +1,26 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "databases",
+      "name": "Databases"
+    }
+  ],
+  "availability": "available",
+  "kind": "mcp",
+  "name": "Airtable",
+  "website_url": "https://airtable.com/",
+  "icon_url": "https://www.airtable.com/favicon.ico",
+  "documentation_url": "https://airtable.com/developers/agents/mcp/getting-started",
+  "connection": {
+    "type": "mcp",
+    "transport": "streamable_http",
+    "endpoint": "https://mcp.airtable.com/mcp",
+    "authentication": {
+      "type": "bearer"
+    }
+  },
+  "setup_url": "https://airtable.com/create/tokens",
+  "setup_notes": "Create an Airtable personal access token limited to the required scopes and bases."
+}
