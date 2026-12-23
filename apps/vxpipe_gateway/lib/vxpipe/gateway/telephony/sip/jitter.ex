@@ -21,17 +21,21 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Jitter do
 
   def enqueue(_, queue, _, _, _, _), do: queue
 
-  # Reserve three slots inside the normal eight-packet limit for
-  # arrivals during the 40 ms reorder delay and its scheduling boundary.
+  # Pickup may already have eight 20 ms frames when the bridge opens.
+  # Reserve room for arrivals during the reorder delay and its boundary.
+  # Restore the normal limit once the backlog clears. Ordinary streams stay at eight.
+  def pickup_limit(queue), do: max(8, min(11, map_size(queue) + 3))
+  def after_pop(limit, rest), do: if(map_size(rest) < 8, do: 8, else: limit)
+
   defp insert(queue, seq, {_, _, now, _} = packet, :pending) do
     queue = fresh_packets(queue, now)
     recent = Map.put_new(queue, seq, packet)
-    if map_size(recent) > 5, do: Map.delete(recent, oldest(recent)), else: recent
+    if map_size(recent) > 8, do: Map.delete(recent, oldest(recent)), else: recent
   end
 
-  defp insert(queue, seq, packet, _) do
+  defp insert(queue, seq, packet, limit) when limit in 8..11 do
     if queue == %{}, do: schedule(System.monotonic_time(:millisecond) + 40)
-    if map_size(queue) < 8, do: Map.put_new(queue, seq, packet), else: queue
+    if map_size(queue) < limit, do: Map.put_new(queue, seq, packet), else: queue
   end
 
   # Compare within the short RTP window, including sequence rollover.
@@ -53,9 +57,12 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Jitter do
     do: Map.filter(queue, fn {_, {_, _, at, _}} -> fresh?(now - at) end)
 
   @doc false
-  def fresh?(age), do: age >= 0 and age <= 100_000
+  def fresh?(age), do: age >= 0 and age <= 160_000
 
-  def next_deadline(previous), do: previous + 20
+  # Give the downstream mixer a frame 1 ms early while pickup exceeds
+  # the normal limit. RTP timestamps and the 20 ms audio duration stay intact.
+  def next_deadline(previous, size) when size >= 8, do: previous + 19
+  def next_deadline(previous, _size), do: previous + 20
 
   defp schedule(at), do: Process.send_after(self(), {:playout, at}, at, abs: true)
 
@@ -66,7 +73,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.Jitter do
       end)
 
     rest = Map.delete(queue, seq)
-    if rest != %{}, do: schedule(next_deadline(deadline))
+    if rest != %{}, do: schedule(next_deadline(deadline, map_size(rest)))
     {packet, rest}
   end
 end

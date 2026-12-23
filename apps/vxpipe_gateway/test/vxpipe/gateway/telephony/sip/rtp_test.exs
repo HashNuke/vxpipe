@@ -92,9 +92,9 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTPTest do
         Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, :pending)
       end)
 
-    assert Enum.sort(Map.keys(queue)) == Enum.to_list(6..10)
+    assert Enum.sort(Map.keys(queue)) == Enum.to_list(3..10)
     refute_receive {:playout, _}, 60
-    expired = System.monotonic_time(:microsecond) - 101_000
+    expired = System.monotonic_time(:microsecond) - 161_000
     assert Jitter.release(%{1 => {@source, frame(1, 160), expired, epoch}}) == %{}
     refute_received {:playout, _}
   end
@@ -113,10 +113,41 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTPTest do
 
     live =
       Enum.reduce(9..11, released, fn seq, queue ->
-        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, :open)
+        Jitter.enqueue(
+          rtp,
+          queue,
+          @source,
+          frame(seq, seq * 160),
+          epoch,
+          Jitter.pickup_limit(released)
+        )
       end)
 
-    assert Enum.sort(Map.keys(live)) == Enum.to_list(4..11)
+    assert Enum.sort(Map.keys(live)) == Enum.to_list(1..11)
+  end
+
+  test "a late packet and the next on-time packet fit between pickup pops" do
+    alias Vxpipe.Gateway.Telephony.SIP.Jitter
+    epoch = make_ref()
+    rtp = RTP.new(@peer)
+
+    held =
+      Enum.reduce(1..8, %{}, fn seq, queue ->
+        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, :pending)
+      end)
+
+    limit = Jitter.pickup_limit(held)
+    # Release at 143 ms, packet 9 at 160 ms, first pop at 183 ms.
+    live = Jitter.enqueue(rtp, Jitter.release(held), @source, frame(9, 1440), epoch, limit)
+    {_, rest} = Jitter.pop(live, 0, System.monotonic_time(:millisecond))
+    limit = Jitter.after_pop(limit, rest)
+    # Packet 10 is 4 ms late (184 ms), then packet 11 at 200 ms.
+    queue =
+      Enum.reduce(10..11, rest, fn seq, queue ->
+        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, limit)
+      end)
+
+    assert Enum.sort(Map.keys(queue)) == Enum.to_list(2..11)
   end
 
   test "startup headroom ends when the queued pickup has drained" do
@@ -124,9 +155,13 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTPTest do
     epoch = make_ref()
     rtp = RTP.new(@peer)
 
+    limit = Jitter.after_pop(11, %{})
+    assert limit == 8
+    assert Jitter.after_pop(8, Map.new(1..10, &{&1, nil})) == 8
+
     burst =
       Enum.reduce(1..11, %{}, fn seq, queue ->
-        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, :open)
+        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, limit)
       end)
 
     assert map_size(burst) == 8
@@ -159,19 +194,34 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTPTest do
         Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, :pending)
       end)
 
+    limit = Jitter.pickup_limit(held)
+
     queue =
       Enum.reduce(9..10, Jitter.release(held), fn seq, queue ->
-        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, :open)
+        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, limit)
       end)
 
-    final =
-      Enum.reduce(11..24, queue, fn seq, queue ->
-        {_, rest} = Jitter.pop(queue, nil, System.monotonic_time(:millisecond))
-        next = Jitter.enqueue(rtp, rest, @source, frame(seq, seq * 160), epoch, :open)
-        assert Map.has_key?(next, seq)
-        next
+    # First pop is due at 40 ms, with a new packet every 20 ms.
+    start = System.monotonic_time(:millisecond) + 10_000
+
+    {final, limit, _, _} =
+      Enum.reduce(1..80, {queue, limit, start, 11}, fn seq, {queue, limit, deadline, incoming} ->
+        {{_, bytes, _, _}, rest} = Jitter.pop(queue, seq - 1, deadline)
+        assert bytes == frame(seq, seq * 160)
+        limit = Jitter.after_pop(limit, rest)
+        next = Jitter.next_deadline(deadline, map_size(rest))
+
+        if start + (incoming - 10) * 20 <= next do
+          packet = frame(incoming, incoming * 160)
+          queued = Jitter.enqueue(rtp, rest, @source, packet, epoch, limit)
+          assert Map.has_key?(queued, incoming)
+          {queued, limit, next, incoming + 1}
+        else
+          {rest, limit, next, incoming}
+        end
       end)
 
+    assert limit == 8
     assert map_size(final) <= 8
   end
 
@@ -179,7 +229,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTPTest do
     alias Vxpipe.Gateway.Telephony.SIP.Jitter
     epoch = make_ref()
     rtp = RTP.new(@peer)
-    expired = System.monotonic_time(:microsecond) - 101_000
+    expired = System.monotonic_time(:microsecond) - 161_000
     full = Map.new(1..8, fn seq -> {seq, {@source, frame(seq, seq * 160), expired, epoch}} end)
     assert %{9 => _} = fresh = Jitter.enqueue(rtp, full, @source, frame(9, 1440), epoch, :pending)
     assert map_size(fresh) == 1
@@ -187,7 +237,7 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTPTest do
 
   test "each playout advances the original deadline by exactly one frame" do
     alias Vxpipe.Gateway.Telephony.SIP.Jitter
-    assert Jitter.next_deadline(-100) == -80
+    assert Jitter.next_deadline(-100, 7) == -80
   end
 
   test "room output has an independent SSRC and a 20 ms RTP clock" do
