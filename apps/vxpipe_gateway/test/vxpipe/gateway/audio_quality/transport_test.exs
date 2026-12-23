@@ -30,6 +30,8 @@ defmodule Vxpipe.Gateway.AudioQuality.TransportTest do
       source_epoch: make_ref(),
       rtp: %{rtp | source: 11, sequence: 50},
       queue: %{},
+      queue_limit: 8,
+      entry: nil,
       stats: RTCP.new(),
       quality: observer
     }
