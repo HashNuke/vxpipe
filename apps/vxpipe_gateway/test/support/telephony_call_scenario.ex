@@ -160,7 +160,8 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
           transfer_policy: Keyword.get(options, :transfer_policy, %{attempt_timeout_ms: 10_000}),
           limits: %{max_duration_ms: 60_000}
         }
-        |> Map.merge(Keyword.get(options, :call_settings, %{})),
+        |> Map.merge(Keyword.get(options, :call_settings, %{}))
+        |> select_handler(options[:phone_only]),
         resource_id: "telephony-harness-flow",
         revision: 1
       )
@@ -185,6 +186,17 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
 
     plan
   end
+
+  defp select_handler(source, true) do
+    %{
+      source
+      | incoming_call: %{caller: "caller", handled_by: "human-support", phone_handler: %{}},
+        participants: Map.delete(source.participants, "reception"),
+        defaults: %{model_type: "llm", capabilities: %{}}
+    }
+  end
+
+  defp select_handler(source, _), do: source
 
   defp speech_selection(:telnyx),
     do: %{

@@ -337,7 +337,98 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
     {client, phone, plan, backend, briefing, ip, port, invite}
   end
 
-  defp start_sip_room(carrier \\ nil) do
+  @tag :integration
+  test "an automatic phone handler's first RTP frame reaches the caller after admission" do
+    alias Sipper.Message
+    alias Vxpipe.Gateway.Telephony.SIP.SDP
+    {_, caller, phone, _, _} = start_sip_room(nil, :automatic)
+    assert {:ok, {ip, port, raw}} = :gen_udp.recv(phone, 0, 3000)
+    assert %{method: "INVITE"} = invite = Message.parse!(raw)
+    {:ok, peer} = :inet.port(phone)
+    {:ok, media} = :gen_udp.open(0, [:binary, ip: ip, active: false])
+    {:ok, remote} = :inet.port(media)
+
+    response =
+      Message.response(invite, 200, "OK")
+      |> Message.put("To", Message.get(invite, "To") <> ";tag=staff")
+      |> Message.put("Contact", "<sip:staff@127.0.0.1:#{peer}>")
+      |> Message.set_body(SDP.description(ip, remote, 101), "application/sdp")
+
+    :ok = :gen_udp.send(phone, ip, port, Message.encode(response))
+    assert {:ok, {^ip, local, _}} = :gen_udp.recv(media, 0, 2000)
+    # Only the very first 20 ms carry this loud alternating waveform.
+    for seq <- 1..5 do
+      payload =
+        if seq == 1,
+          do: :binary.copy(<<144, 144, 144, 144, 16, 16, 16, 16>>, 20),
+          else: :binary.copy(<<255>>, 160)
+
+      packet =
+        ExRTP.Packet.new(payload,
+          payload_type: 0,
+          ssrc: 456,
+          timestamp: seq * 160,
+          sequence_number: seq
+        )
+
+      :ok = :gen_udp.send(media, ip, local, ExRTP.Packet.encode(packet))
+    end
+
+    assert {:ok, %{attachment: %{admission: :main}}} = await_transfer_state(:main)
+    assert_greeting(caller, System.monotonic_time(:millisecond) + 2000)
+  end
+
+  defp assert_greeting(caller, deadline) do
+    remaining = max(0, deadline - System.monotonic_time(:millisecond))
+    assert {:ok, {_, _, bytes}} = :gen_udp.recv(caller, 0, remaining)
+    {:ok, packet} = ExRTP.Packet.decode(bytes)
+    # Match the 1 kHz polarity pattern. Ringback and silence cannot satisfy it.
+    matches = :binary.matches(packet.payload, <<144, 144, 144, 32, 16, 16, 16>>)
+
+    if length(matches) < 18 do
+      assert_greeting(caller, deadline)
+    end
+  end
+
+  defp dial_automatic(peer, port) do
+    alias Sipper.Message
+    alias Vxpipe.Gateway.Telephony.SIP.SDP
+    ip = {127, 0, 0, 1}
+    {:ok, socket} = :gen_udp.open(peer, [:binary, ip: ip, active: false])
+    {:ok, media} = :gen_udp.open(0, [:binary, ip: ip, active: false])
+    {:ok, remote} = :inet.port(media)
+
+    invite =
+      Message.request("INVITE", "sip:+15550001000@127.0.0.1")
+      |> Message.add("Via", "SIP/2.0/UDP 127.0.0.1:#{peer};branch=z9hG4bKphone;rport")
+      |> Message.add("From", "<sip:+15550001001@127.0.0.1>;tag=caller")
+      |> Message.add("To", "<sip:+15550001000@127.0.0.1>")
+      |> Message.add("Call-ID", "automatic-#{peer}")
+      |> Message.add("CSeq", "1 INVITE")
+      |> Message.add("Max-Forwards", "70")
+      |> Message.add("Contact", "<sip:caller@127.0.0.1:#{peer}>")
+      |> Message.set_body(SDP.description(ip, remote, 101), "application/sdp")
+
+    :ok = :gen_udp.send(socket, ip, port, Message.encode(invite))
+
+    final =
+      Enum.reduce([100, 180, 200], nil, fn code, _ ->
+        assert {:ok, {^ip, ^port, raw}} = :gen_udp.recv(socket, 0, 3000)
+        assert %{status: ^code} = Message.parse!(raw)
+      end)
+
+    ack =
+      %{invite | request_uri: Sipper.Dialog.remote_target(final), method: "ACK"}
+      |> Message.delete("Content-Type")
+      |> Message.put("Via", "SIP/2.0/UDP 127.0.0.1:#{peer};branch=z9hG4bKack;rport")
+      |> Message.put("To", Message.get(final, "To"))
+      |> Message.put("CSeq", "1 ACK")
+
+    :ok = :gen_udp.send(socket, ip, port, Message.encode(Message.set_body(ack, "")))
+    media
+  end
+
+  defp start_sip_room(carrier \\ nil, mode \\ :screened) do
     alias Vxpipe.Gateway.Telephony.SIP.Trunk
     alias Vxpipe.Gateway.TestTelephonyServiceRepository
 
@@ -353,6 +444,7 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
         :forbidden,
         "sip-in",
         @outgoing_leg_id,
+        phone_only: mode == :automatic,
         caller_stt: :pcmu,
         incoming_number: incoming_number,
         incoming_connection: incoming_connection,
@@ -466,21 +558,33 @@ defmodule Vxpipe.Gateway.Telephony.TelnyxCallHarnessTest do
           )
 
         trunk = start_supervised!({Trunk, options})
-        Vxpipe.Gateway.TestSIPCaller.dial(peer, Trunk.port(trunk))
+
+        if mode == :automatic,
+          do: dial_automatic(peer, Trunk.port(trunk)),
+          else: Vxpipe.Gateway.TestSIPCaller.dial(peer, Trunk.port(trunk))
       end
 
-    assert_receive {:test_stt_transport_started, speech, _}, 8000
+    if mode == :automatic do
+      {nil, client, phone, plan, backend}
+    else
+      assert_receive {:test_stt_transport_started, speech, _}, 8000
 
-    TestSpeechToTextTransport.deliver(
-      speech,
-      ~s({"type":"Connected","request_id":"sip","sequence_id":0})
-    )
+      TestSpeechToTextTransport.deliver(
+        speech,
+        ~s({"type":"Connected","request_id":"sip","sequence_id":0})
+      )
 
-    assert_receive {:test_tts_transport_started, voice, _}, 6000
-    TestTextToSpeechTransport.deliver_control(voice, ~s({"type":"Connected","request_id":"sip"}))
-    assert :ok = Vxpipe.CallEngine.TestCallStartup.await_open(plan)
-    assert {:ok, %{attachment: %{admission: :main}}} = MediaSupervisor.snapshot("sip-in")
-    {speech, client, phone, plan, backend}
+      assert_receive {:test_tts_transport_started, voice, _}, 6000
+
+      TestTextToSpeechTransport.deliver_control(
+        voice,
+        ~s({"type":"Connected","request_id":"sip"})
+      )
+
+      assert :ok = Vxpipe.CallEngine.TestCallStartup.await_open(plan)
+      assert {:ok, %{attachment: %{admission: :main}}} = MediaSupervisor.snapshot("sip-in")
+      {speech, client, phone, plan, backend}
+    end
   end
 
   test "direct inbound attempt attaches once, exchanges audio and ends without socket claims" do

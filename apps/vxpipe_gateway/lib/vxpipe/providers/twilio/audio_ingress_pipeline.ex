@@ -81,7 +81,8 @@ defmodule Vxpipe.Providers.Twilio.AudioIngressPipeline do
         raw_rate: if(wideband, do: format.sample_rate)
       })
       |> child(:clock_aligner, %ClockAligner{
-        clock_origin_ms: Keyword.fetch!(options, :clock_origin_ms)
+        clock_origin_ms: Keyword.fetch!(options, :clock_origin_ms),
+        align_forward: Keyword.get(options, :automatic_pickup, false)
       })
 
     normalized =

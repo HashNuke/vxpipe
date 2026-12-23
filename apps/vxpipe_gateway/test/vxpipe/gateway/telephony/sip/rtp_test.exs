@@ -82,6 +82,109 @@ defmodule Vxpipe.Gateway.Telephony.SIP.RTPTest do
     assert {:drop, _} = RTP.receive_packet(state, @source, digit(5))
   end
 
+  test "a pending pickup is bounded and cannot start its own playout" do
+    alias Vxpipe.Gateway.Telephony.SIP.Jitter
+    epoch = make_ref()
+    rtp = RTP.new(@peer)
+
+    queue =
+      Enum.reduce(1..10, %{}, fn seq, queue ->
+        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, :pending)
+      end)
+
+    assert Enum.sort(Map.keys(queue)) == Enum.to_list(6..10)
+    refute_receive {:playout, _}, 60
+    expired = System.monotonic_time(:microsecond) - 101_000
+    assert Jitter.release(%{1 => {@source, frame(1, 160), expired, epoch}}) == %{}
+    refute_received {:playout, _}
+  end
+
+  test "a full pickup queue leaves space for live arrivals during reorder" do
+    alias Vxpipe.Gateway.Telephony.SIP.Jitter
+    epoch = make_ref()
+    rtp = RTP.new(@peer)
+
+    queue =
+      Enum.reduce(1..8, %{}, fn seq, queue ->
+        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, :pending)
+      end)
+
+    released = Jitter.release(queue)
+
+    live =
+      Enum.reduce(9..11, released, fn seq, queue ->
+        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, :open)
+      end)
+
+    assert Enum.sort(Map.keys(live)) == Enum.to_list(4..11)
+  end
+
+  test "startup headroom ends when the queued pickup has drained" do
+    alias Vxpipe.Gateway.Telephony.SIP.Jitter
+    epoch = make_ref()
+    rtp = RTP.new(@peer)
+
+    burst =
+      Enum.reduce(1..11, %{}, fn seq, queue ->
+        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, :open)
+      end)
+
+    assert map_size(burst) == 8
+  end
+
+  test "a reordered missing packet closes the pickup gap even across sequence rollover" do
+    alias Vxpipe.Gateway.Telephony.SIP.Jitter
+    epoch = make_ref()
+    rtp = RTP.new(@peer)
+
+    for base <- [0, 65_532] do
+      queue =
+        Enum.reduce([1, 2, 3, 4, 5, 6, 7, 9, 8], %{}, fn n, queue ->
+          seq = rem(base + n, 65536)
+          Jitter.enqueue(rtp, queue, @source, frame(seq, n * 160), epoch, :pending)
+        end)
+
+      assert Map.has_key?(queue, rem(base + 8, 65536))
+      refute Map.has_key?(queue, rem(base + 1, 65536))
+    end
+  end
+
+  test "bounded pickup leaves room for playout while packets continue" do
+    alias Vxpipe.Gateway.Telephony.SIP.Jitter
+    epoch = make_ref()
+    rtp = RTP.new(@peer)
+
+    held =
+      Enum.reduce(1..8, %{}, fn seq, queue ->
+        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, :pending)
+      end)
+
+    queue =
+      Enum.reduce(9..10, Jitter.release(held), fn seq, queue ->
+        Jitter.enqueue(rtp, queue, @source, frame(seq, seq * 160), epoch, :open)
+      end)
+
+    final =
+      Enum.reduce(11..24, queue, fn seq, queue ->
+        {_, rest} = Jitter.pop(queue, nil, System.monotonic_time(:millisecond))
+        next = Jitter.enqueue(rtp, rest, @source, frame(seq, seq * 160), epoch, :open)
+        assert Map.has_key?(next, seq)
+        next
+      end)
+
+    assert map_size(final) <= 8
+  end
+
+  test "a stalled pickup evicts expired packets as fresh speech arrives" do
+    alias Vxpipe.Gateway.Telephony.SIP.Jitter
+    epoch = make_ref()
+    rtp = RTP.new(@peer)
+    expired = System.monotonic_time(:microsecond) - 101_000
+    full = Map.new(1..8, fn seq -> {seq, {@source, frame(seq, seq * 160), expired, epoch}} end)
+    assert %{9 => _} = fresh = Jitter.enqueue(rtp, full, @source, frame(9, 1440), epoch, :pending)
+    assert map_size(fresh) == 1
+  end
+
   test "each playout advances the original deadline by exactly one frame" do
     alias Vxpipe.Gateway.Telephony.SIP.Jitter
     assert Jitter.next_deadline(-100) == -80
