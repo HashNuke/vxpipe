@@ -34,6 +34,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegConnector do
          {:ok, leg_id} <- generate_leg_id(options) do
       start_leg(options, request, service, leg_id, deadline, clock)
     else
+      false when is_reference(request.entry_attempt) -> {:error, :not_submitted}
       false -> {:error, :outbound_connection_unavailable}
       {:error, _reason} -> {:error, :outbound_connection_unavailable}
     end

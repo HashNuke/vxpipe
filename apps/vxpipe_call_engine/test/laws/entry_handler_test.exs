@@ -8,6 +8,12 @@ defmodule Vxpipe.CallEngine.EntryHandlerTest do
   alias Vxpipe.CallEngine.Flow.PhoneHandler
   alias Vxpipe.CallEngine.RoomAuthority.EntryBackup
 
+  laws "backup requires proof for this attempt" do
+    law(no_dial(), expects: EntryBackup.settled?({:not_submitted, 1}, 1))
+    law(unknown(), expects: not EntryBackup.settled?({:unknown, 1}, 1))
+    law(previous(), expects: not EntryBackup.settled?({:released, 1}, 2))
+  end
+
   laws "only a current released primary can trigger the alternate" do
     law(released(), expects: EntryBackup.can_retry?(true, true, true, false))
     law(uncertain(), expects: not EntryBackup.can_retry?(true, false, true, false))
