@@ -13,7 +13,7 @@ defmodule Vxpipe.Calls.FlowCallerIds do
       "The selected number is absent from this service's voice inventory."
   }
 
-  @codes Map.keys(@reasons)
+  @codes [:phone_entry_loop | Map.keys(@reasons)]
   @public_codes Enum.map(@codes, &Atom.to_string/1)
   def codes, do: @codes
   def stored_issue?(%{"code" => code}), do: code in @public_codes
@@ -33,6 +33,7 @@ defmodule Vxpipe.Calls.FlowCallerIds do
     incoming = incoming_connection(flow)
 
     with {:ok, snapshots} <- snapshots(staff, incoming, flow.entry_caller, tenant, options),
+         {:ok, loops} <- entry_loops(flow, staff, tenant, options),
          choices =
            Enum.map(staff, fn {key, connection} ->
              {key, connection.service,
@@ -49,8 +50,50 @@ defmodule Vxpipe.Calls.FlowCallerIds do
           {name, TelephonyServices.reference(snapshot.service)}
         end)
 
-      {:ok, issues, refs}
+      {:ok, loops ++ issues, refs}
     end
+  end
+
+  defp entry_loops(%{phone_handler: %{fallback: backup}} = flow, staff, tenant, options) do
+    targets =
+      for {key, %{sip_credential_id: id, number: number}} <- staff,
+          key in [flow.entry_receiver, backup],
+          is_binary(id),
+          do: {key, id, number}
+
+    case targets do
+      [] ->
+        {:ok, []}
+
+      [{first, _, _} | _] ->
+        case Vxpipe.Calls.SIPAccounts.list(tenant, options) do
+          {:ok, accounts} ->
+            issues =
+              for {key, id, number} <- targets,
+                  account <- accounts,
+                  self_dial?(id, number, account.id, account.extension),
+                  do: loop_issue(key)
+
+            {:ok, issues}
+
+          _ ->
+            FlowCredentials.unavailable(["participants", first, "connection", "service"])
+        end
+    end
+  end
+
+  defp entry_loops(_, _, _, _), do: {:ok, []}
+
+  @doc false
+  def self_dial?(id, number, account, extension),
+    do: is_binary(extension) and extension != "" and id == account and number == extension
+
+  defp loop_issue(key) do
+    reason = "Choose a staff extension other than the PBX account's own extension."
+
+    Error.new(:phone_entry_loop, reason,
+      details: %{"path" => ["participants", key, "connection", "number"], "reason" => reason}
+    )
   end
 
   def prepare(flow, tenant, options) do
