@@ -12,6 +12,7 @@ export type FlowNodeData = {
   kind: "entry" | "agent" | "human";
   label: string;
   subtitle: string;
+  route?: { primary: string; fallback: string };
   toolCount: number;
   variableCount: number;
   issueCount: number;

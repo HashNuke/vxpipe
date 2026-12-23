@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { RingDurationField } from "./phone-routing";
 import { withStoryVoiceCatalog } from "./withStoryVoiceCatalog";
 import { storyPhoneNumbers, storyTelnyx } from "./phone-number-fixtures";
 import { useInspectorFixture } from "./useInspectorFixture";
@@ -10,11 +12,18 @@ import { editorStoryFixture as editorFixture } from "./editorFixtures";
 import type { SourceDocument } from "./types";
 import "../admin.css";
 
-type Props = { theme: "light" | "dark"; initial: SourceDocument; initialTab?: HumanInspectorTab };
-function HumanInspectorStory({ theme, initial, initialTab = "connection" }: Props) {
+type Props = { ringMs?: number; theme: "light" | "dark"; initial: SourceDocument; initialTab?: HumanInspectorTab };
+function HumanInspectorStory({ ringMs, theme, initial, initialTab = "connection" }: Props) {
+  const [value, setValue] = useState<number | undefined>(ringMs);
   const props = useInspectorFixture(initial, "specialist", initialTab);
+  const human = props.document.source.participants.specialist;
+  const dialing = human?.type === "human" && human.connection.mode === "dial" && human.connection.service !== "web";
+  if (dialing && value !== undefined && (value < 5000 || value > 60000 || value % 1000 !== 0)) {
+    props.issues = [...props.issues, { code: "invalid_flow", path: ["participants", "specialist", "connection", "ring_timeout_ms"], reason: "Enter a whole number from 5 to 60 seconds." }];
+  }
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full max-w-[34rem] overflow-hidden border border-border bg-background sm:h-[calc(100dvh-3rem)] sm:rounded-md">
-    <Inspector {...props} lookups={{ phoneNumbers: storyPhoneNumbers, telephonyServices: [storyTelnyx, { key: "twilio", name: "Twilio", provider: "twilio" }], credentialNames: { deepgram: ["production"] }, mcpIntegrations: [] }} />
+    <Inspector {...props} {...(dialing && ringMs !== undefined && { ringField:
+      <RingDurationField participantKey="specialist" value={value} readOnly={initial.readOnly} onChange={setValue} /> })} lookups={{ phoneNumbers: storyPhoneNumbers, telephonyServices: [storyTelnyx, { key: "twilio", name: "Twilio", provider: "twilio" }], credentialNames: { deepgram: ["production"] }, mcpIntegrations: [] }} />
   </div></main></EditorTheme>;
 }
 const phone = structuredClone(editorFixture);
@@ -85,3 +94,21 @@ export const NonTransferHuman: Story = { args: { initial: nonTransfer }, play: a
   expect(canvas.queryByRole("button", { name: "About private briefing" })).toBeNull();
   expect(canvas.queryByText(/Automatically added at the end/)).toBeNull();
 } };
+
+const librarian = structuredClone(phone);
+librarian.source.participants.specialist!.name = "Librarian";
+if (librarian.source.participants.specialist?.type === "human") librarian.source.participants.specialist.transfer_notice = "The caller needs help with a library request.";
+export const StaffRinging: Story = {
+  args: { initial: librarian, ringMs: 20000, theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("spinbutton", { name: "Ring for" })).toHaveValue(20);
+    await expect(canvas.queryByText("If unanswered")).toBeNull();
+  },
+};
+export const InvalidRingTime: Story = {
+  args: { initial: librarian, ringMs: 65000, theme: "light" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).findByText(/whole number/)).resolves.toBeVisible();
+  },
+};

@@ -17,7 +17,7 @@ const slots: [WaitSoundSlot, string][] = [["call_setup", "Call setup"], ["transf
 // Vite supplies an absolute asset path; esbuild supplies a path beside admin.js.
 const builtIn = { ring: new URL(phoneRing, import.meta.url).href, bossa: new URL(cafeBossa, import.meta.url).href };
 
-export function WaitSoundsPanel({ document, onChange, issues }: InspectorProps) {
+export function WaitSoundsPanel({ document, onChange, issues, phoneEntry }: InspectorProps & { phoneEntry?: boolean }) {
   const [editing, setEditing] = useState<WaitSoundSlot | null>(null);
   const preview = useWaitSoundPreview();
   function change(slot: WaitSoundSlot, value: string | null | undefined) {
@@ -26,7 +26,7 @@ export function WaitSoundsPanel({ document, onChange, issues }: InspectorProps) 
     if (value === undefined) delete sounds[slot]; else sounds[slot] = value;
     onChange(setWaitSounds(document, Object.keys(sounds).length ? sounds : undefined));
   }
-  return <WaitSoundsPanelView readOnly={document.readOnly} issues={issues}
+  return <WaitSoundsPanelView phoneEntry={phoneEntry} readOnly={document.readOnly} issues={issues}
     rows={slots.map(([slot, label]) => {
       const value = document.source.wait_sounds === null ? null : document.source.wait_sounds?.[slot];
       const ring = slot === "call_setup" || slot === "transfer_to_human";
@@ -59,14 +59,17 @@ type SoundRow = {
   onPreview: () => void;
 };
 
-export function WaitSoundsPanelView({ rows, readOnly, issues, dialog }: {
+export function WaitSoundsPanelView({ rows, readOnly, issues, dialog, phoneEntry }: {
+  phoneEntry?: boolean;
   rows: SoundRow[];
   readOnly: boolean;
   issues?: SourceIssue[];
   dialog?: React.ReactNode;
 }) {
   return <div className="space-y-3">
-    <p className="text-xs text-muted-foreground">Choose what callers hear while the call or a transfer is being prepared.</p>
+    <p className="text-xs text-muted-foreground">{phoneEntry
+      ? "Choose what callers hear while they wait. Entry and transfers both use “Transfer to human” when calling a person."
+      : "Choose what callers hear while the call or a transfer is being prepared."}</p>
     {rows.map(row => <WaitSoundRow key={row.slot} {...row} readOnly={readOnly} issues={issues} />)}
     {dialog}
   </div>;

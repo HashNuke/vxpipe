@@ -82,6 +82,12 @@ export function FlowNode({ data, selected }: { data: FlowNodeData; selected?: bo
           {subtitle && <div className="mt-0.5 line-clamp-2 text-xs opacity-75">{subtitle}</div>}
         </div>
       </div>
+      {data.kind === "entry" && data.route && (
+        <dl className="mt-3 space-y-1 border-t border-current/15 pt-2 text-xs">
+          <div className="flex justify-between gap-2"><dt>First</dt><dd className="truncate font-medium">{data.route.primary}</dd></div>
+          <div className="flex justify-between gap-2"><dt className="shrink-0">If unanswered</dt><dd className="truncate font-medium">{data.route.fallback}</dd></div>
+        </dl>
+      )}
       {showCapabilityBadges && (
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="inline-flex items-center gap-1 rounded-sm bg-background/80 px-2 py-1 font-medium shadow-sm">

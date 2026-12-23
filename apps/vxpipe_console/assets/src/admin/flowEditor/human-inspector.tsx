@@ -18,7 +18,7 @@ import { isTransferDestination } from "./transfer-destination";
 import { ParticipantNameField } from "./participant-name-field";
 import { effectiveParticipantName } from "./participant-names";
 
-export function HumanInspector({ catalog, lookups, participantKey, onRemoved, tab, onTabChange, ...props }: InspectorProps & { catalog: ModelCatalog; lookups: EditorLookups; participantKey: string; onRenamed?: (key: string) => void; onRemoved?: () => void; tab?: HumanInspectorTab; onTabChange?: (tab: HumanInspectorTab) => void }) {
+export function HumanInspector({ ringField, catalog, lookups, participantKey, onRemoved, tab, onTabChange, ...props }: InspectorProps & { ringField?: React.ReactNode; catalog: ModelCatalog; lookups: EditorLookups; participantKey: string; onRenamed?: (key: string) => void; onRemoved?: () => void; tab?: HumanInspectorTab; onTabChange?: (tab: HumanInspectorTab) => void }) {
   const { document, onChange, issues } = props;
   const target = participant(document.source, participantKey);
   if (target.type !== "human") return null;
@@ -36,6 +36,10 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
     <HumanInspectorTabs document={document} issues={issues} focusRequest={props.focusRequest} nodeId={participantKey === entry ? "$entry" : participantKey} tab={tab} onTabChange={onTabChange} connection={<div className="space-y-5">
       <ParticipantNameField document={document} onChange={onChange} issues={issues} participantKey={participantKey} />
       <ParticipantConnection {...props} participantKey={participantKey} lookups={lookups} />
+      {target.connection.mode === "dial" && target.connection.service !== "web" && ringField && <div className="space-y-2">
+        {ringField}
+        <p className="text-xs text-muted-foreground">Only transfers require a private briefing and key 1. Direct calls connect on answer.</p>
+      </div>}
       {transferDestination && <PrivateBriefingField {...props} participantKey={participantKey} value={target.transfer_notice ?? ""} />}
     </div>} data={<KeypadSection key={participantKey} {...props} participantKey={participantKey} />} voice={<ParticipantCapabilities {...props} participantKey={participantKey} catalog={catalog} kinds={voiceKinds} />} presence={<MediaPolicyFields {...props} participantKey={participantKey} />} />
   </ParticipantInspectorView>;
