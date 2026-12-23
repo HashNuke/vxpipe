@@ -240,20 +240,30 @@ defmodule Vxpipe.Gateway.Telephony.SIP.TrunkTest do
     assert {:error, :timeout} = :gen_udp.recv(c.socket, 0, 100)
   end
 
-  test "a busy phone releases its media without an answered event", c do
-    dial = %Dial{leg_id: "dial", from: @from, to: @to, answering_machine_detection: :disabled}
-    assert {:ok, %{owner: owner, remote_attempt_id: attempt}} = Adapter.dial(c.options, dial)
-    DirectOwner.attach(owner, :outgoing, media_binding(attempt))
-    {port, invite} = receive_sip(c.socket, "INVITE")
+  for {status, phrase, reason, declined} <- [
+        {486, "Busy Here", :busy, false},
+        {603, "Decline", :failed, true},
+        {487, "Request Terminated", :failed, false},
+        {503, "Service Unavailable", :failed, false},
+        {480, "Temporarily Unavailable", :failed, false}
+      ] do
+    test "SIP #{status} releases its media without an answered event", c do
+      dial = %Dial{leg_id: "dial", from: @from, to: @to, answering_machine_detection: :disabled}
+      assert {:ok, %{owner: owner, remote_attempt_id: attempt}} = Adapter.dial(c.options, dial)
+      DirectOwner.attach(owner, :outgoing, media_binding(attempt))
+      {port, invite} = receive_sip(c.socket, "INVITE")
 
-    busy =
-      Message.response(invite, 486, "Busy Here")
-      |> Message.put("To", Message.get(invite, "To") <> ";tag=busy")
+      response =
+        Message.response(invite, unquote(status), unquote(phrase))
+        |> Message.put("To", Message.get(invite, "To") <> ";tag=busy")
 
-    send_sip(c, port, busy)
-    receive_sip(c.socket, "ACK")
-    assert %{end_reason: :busy} = event(:ended)
-    refute_received {:"$gen_call", _, {:event, %Event{kind: :answered}}}
+      send_sip(c, port, response)
+      receive_sip(c.socket, "ACK")
+      ended = event(:ended)
+      assert %{end_reason: unquote(reason), callee_declined?: unquote(declined)} = ended
+      assert ended.connection_failed? == unquote(status) in [480, 503]
+      refute_received {:"$gen_call", _, {:event, %Event{kind: :answered}}}
+    end
   end
 
   @tag :integration

@@ -34,4 +34,13 @@ defmodule Vxpipe.CallEngine.EntryHandlerTest do
     law(transfer(), expects: not Direction.direct?(:receive, :transfer))
     law(dial(admission), expects: not Direction.direct?(:dial, admission))
   end
+
+  laws "distinguish confirmed staff outcomes" do
+    law(connection(),
+      expects: EntryBackup.failure(:connection_failed) == :staff_connection_failed
+    )
+
+    law(declined(), expects: EntryBackup.failure(:rejected) == :staff_rejected)
+    law(unanswered(), expects: EntryBackup.failure(:no_answer) == :staff_unanswered)
+  end
 end

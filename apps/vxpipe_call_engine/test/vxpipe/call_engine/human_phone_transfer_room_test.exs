@@ -214,6 +214,31 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
     end
   end
 
+  for {reason, cause} <- [
+        rejected: "staff_rejected",
+        no_answer: "staff_unanswered",
+        connection_failed: "staff_connection_failed",
+        failed: "destination_connection_unavailable",
+        hangup: "destination_connection_unavailable"
+      ] do
+    test "confirmed #{reason} is recorded before the single backup" do
+      {_, _, dial, authority} = start_desk("backup")
+      send(authority, {:vxpipe_staff_released, dial.entry_attempt, self(), unquote(reason)})
+
+      receive do
+        {:test_outbound_leg_connect, _, _, _} ->
+          flunk("backup dial preceded the failure fact")
+
+        {:test_archive_fact, %{kind: :participant_transfer_failed, payload: payload}} ->
+          assert payload["cause"] == unquote(cause)
+      after
+        1500 -> flunk("missing primary failure fact")
+      end
+
+      assert_receive {:test_outbound_leg_connect, _, %{to: "+15550001002"}, _}, 2000
+    end
+  end
+
   test "only confirmed release of the current primary can ring one backup" do
     {plan, room, dial, authority} = start_desk("backup")
     token = dial.entry_attempt

@@ -1035,6 +1035,55 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
     assert_receive {:vxpipe_staff_released, ^token, ^leg, :busy}
   end
 
+  for {outcome, reason} <- [
+        expiry: :no_answer,
+        decline: :rejected,
+        cancelled: :hangup,
+        cancelled_unavailable: :failed,
+        failed: :failed,
+        unavailable: :connection_failed
+      ] do
+    test "staff release reports #{outcome} only after carrier confirmation", context do
+      token = make_ref()
+      request = %{request() | entry_attempt: token, room_owner: self(), ring_timeout_ms: 5000}
+
+      assert {:ok, leg} =
+               LegSupervisor.start_outgoing(
+                 LegSupervisor,
+                 context.leg_id,
+                 request,
+                 service(self(), []),
+                 context.media_admission
+               )
+
+      assert :ok = OutgoingLeg.await(leg, 1000)
+
+      if unquote(outcome) in [:cancelled, :cancelled_unavailable],
+        do: OutgoingLeg.disconnect(leg, 1000)
+
+      if unquote(outcome) in [:expiry, :cancelled, :cancelled_unavailable] do
+        send(leg, :staff_ring_elapsed)
+        assert_receive {:test_telephony_end_leg, _}, 1000
+      end
+
+      refute_received {:vxpipe_staff_released, _, _, _}
+
+      event =
+        lifecycle_event(:ended,
+          end_reason:
+            if(unquote(outcome) in [:failed, :unavailable, :cancelled_unavailable],
+              do: :failed,
+              else: :hangup
+            ),
+          callee_declined?: unquote(outcome) == :decline,
+          connection_failed?: unquote(outcome) in [:unavailable, :cancelled_unavailable]
+        )
+
+      assert :ok = OutgoingLeg.dispatch(leg, event, 1000)
+      assert_receive {:vxpipe_staff_released, ^token, ^leg, unquote(reason)}
+    end
+  end
+
   test "a verified answer keeps its receipt time if processing crosses expiry" do
     timer = Process.send_after(self(), :staff_ring_elapsed, 5000)
     state = %{staff_ring: {5000, timer}, monotonic_clock: fn -> 5001 end}

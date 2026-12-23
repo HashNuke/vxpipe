@@ -27,4 +27,13 @@ defmodule Vxpipe.Console.CallReviewTest do
     law(no_recovery(), expects: not warn?(true, false))
     law(other_service(recovery), expects: not warn?(false, recovery))
   end
+
+  # Model the archive trigger and the allowlist after string decoding.
+  alias Vxpipe.Console.CallInspectionKeypad
+
+  laws "only known automatic entry failures get a specific label" do
+    law(unknown_failure(), expects: not CallInspectionKeypad.show_failure?(true, false))
+    law(ordinary(), expects: not CallInspectionKeypad.show_failure?(false, true))
+    law(declined(), expects: CallInspectionKeypad.show_failure?(true, true))
+  end
 end
