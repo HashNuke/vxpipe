@@ -1,5 +1,5 @@
 import { projectConversation, type ConversationProjection } from "./conversationProjection.js";
-import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, Component, createRef, useRef, useState, type ReactNode } from "react";
 import type {
   ActivityEvent,
   GuardrailEvaluation,
@@ -375,7 +375,48 @@ function LogRow({
 
 export type RecordingTargetForMessage = (message: Message) => RecordingTarget | undefined;
 
+function atBottom(node: HTMLDivElement) {
+  return node.scrollHeight - node.clientHeight - node.scrollTop <= 1;
+}
+
+// Read geometry before React mutates the rows. Opening tool details or resizing
+// the viewport can move the bottom without dispatching a scroll event.
+class Transcript extends Component<{
+  children: ReactNode;
+  following: boolean;
+  onPosition: (bottom: boolean) => void;
+  onBoundary?: (bottom: boolean) => void;
+}> {
+  private node = createRef<HTMLDivElement>();
+
+  getSnapshotBeforeUpdate(previous: Readonly<this["props"]>) {
+    return previous.following && this.node.current && atBottom(this.node.current);
+  }
+
+  componentDidMount() {
+    if (this.props.following) this.follow();
+  }
+
+  componentDidUpdate(previous: Readonly<this["props"]>, _: unknown, wasAtBottom: boolean) {
+    this.props.onBoundary?.(wasAtBottom);
+    if (wasAtBottom || (!previous.following && this.props.following)) this.follow();
+  }
+
+  private follow() {
+    const node = this.node.current;
+    if (node) node.scrollTop = Math.max(0, node.scrollHeight - node.clientHeight);
+  }
+
+  render() {
+    return <div className="vx-transcript" ref={this.node}
+      onScroll={event => this.props.onPosition(atBottom(event.currentTarget))}>
+      {this.props.children}
+    </div>;
+  }
+}
+
 type ConversationProps = {
+  observer?: boolean;
   recordingTarget?: RecordingTargetForMessage;
   focusMessageId?: string;
   focusItem?: {kind: "tools" | "events"; id: string};
@@ -406,6 +447,7 @@ export function ConversationView({
   items,
   showAgent,
   allChecks,
+  observer,
   history,
 }: Omit<ConversationProps, "filters" | "snapshot" | "historyFilters"> & ConversationProjection) {
   function cards(checks: GuardrailEvaluation[] = [], candidateWithheld = false) {
@@ -422,12 +464,16 @@ export function ConversationView({
     focusNode.current?.scrollIntoView({ block: "nearest" });
   }, [focusItem]);
 
+  const observing = observer && (snapshot.state === "ready" || snapshot.state === "connected");
+  const live = observing || snapshot.state === "connected";
+
+
   // A live viewer follows new items until they explicitly browse an older page.
   const [requestedPage, setPage] = useState<number | null>(() => {
     const target = items.findIndex(item => (item.kind === focusItem?.kind && item.id === focusItem.id) ||
       (item.kind === "messages" && item.id === focusMessageId) ||
       (focusEvaluationId !== undefined && item.checks.some(c => c.id === focusEvaluationId)));
-    return target >= 0 ? Math.floor(target / 100) : snapshot.state === "connected" ? null : 0;
+    return target >= 0 ? Math.floor(target / 100) : live ? null : 0;
   });
   const [hasConnected, setHasConnected] = useState(snapshot.state === "connected");
   if (!hasConnected && snapshot.state === "connected") {
@@ -436,18 +482,30 @@ export function ConversationView({
   }
   const pageSize = 100;
   const pages = Math.max(1, Math.ceil(items.length / pageSize));
-  const page = requestedPage === null ? pages - 1 : Math.min(requestedPage, pages - 1);
+  const [confirmed, confirmPage] = useState(pages - 1);
+  const targetPage = requestedPage ?? (observer ? confirmed : pages - 1);
+  const page = Math.min(targetPage, pages - 1);
+  const crossing = observer && requestedPage === null && confirmed !== pages - 1;
+  function crossBoundary(bottom: boolean) {
+    if (!bottom) setPage(page);
+    confirmPage(pages - 1);
+  }
   const visibleItems = items.slice(page * pageSize, (page + 1) * pageSize);
 
   return (
     <section className="vx-conversation" aria-label="Conversation">
-      <div className="vx-transcript">
+      <Transcript onBoundary={crossing ? crossBoundary : undefined} following={!!observing && requestedPage === null} onPosition={bottom => {
+        if (observing && page === pages - 1) {
+          confirmPage(page);
+          setPage(bottom ? null : page);
+        }
+      }}>
         {pages > 1 && <nav className="vx-timeline-pages" aria-label="Conversation pages">
           <button type="button" aria-label="Previous conversation page" disabled={page === 0}
             onClick={() => setPage(page - 1)}>Previous</button>
           <span role="status">Page {page + 1} of {pages}</span>
           <button type="button" aria-label="Next conversation page" disabled={page === pages - 1}
-            onClick={() => setPage(snapshot.state === "connected" && page + 1 === pages - 1 ? null : page + 1)}>Next</button>
+            onClick={() => { confirmPage(page + 1); setPage(live && page + 1 === pages - 1 ? null : page + 1); }}>Next</button>
         </nav>}
         {items.length === 0 && (
           <div className="vx-empty">
@@ -511,7 +569,7 @@ export function ConversationView({
             <LogRow key={`log-${item.id}`} event={item.value} theme={theme} />
           );
         })}
-      </div>
+      </Transcript>
     </section>
   );
 }

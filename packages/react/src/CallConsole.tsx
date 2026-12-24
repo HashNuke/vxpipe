@@ -423,6 +423,7 @@ export function CallConsoleView({
           {tab === "chat" && (
             <TimelineFormatters.Provider value={formatters}>
               <Conversation
+                observer={inspection && !action}
                 recordingTarget={recordingTarget}
                 key={activityTarget?.visit}
                 focusItem={activityTarget?.callId === snapshot.callId ? activityTarget : undefined}

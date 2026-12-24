@@ -426,6 +426,46 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
              Enum.map(kinds, &Atom.to_string/1)
   end
 
+  test "only an open response streams and delivery evidence drives speech independently" do
+    inspection = result()
+    started = %{inspection.call | state: :running, ended_at: nil, terminal_reason: nil}
+
+    present = fn kinds, call ->
+      facts =
+        kinds
+        |> Enum.with_index(1)
+        |> Enum.map(fn {kind, seq} ->
+          fact(kind, seq, ~U[2026-09-16 09:00:00Z],
+            participant_id: "assistant-runtime",
+            correlation_id: "turn",
+            connection_id: "leg",
+            payload: if(kind == :agent_output_generated, do: %{"text" => "Welcome"}, else: %{})
+          )
+        end)
+
+      history = CallHistory.new(facts, %VariableSnapshotHistory{snapshots: [], latest: nil})
+      json = CallInspectionPresenter.present(%{inspection | history: history, call: call})
+      person = Enum.find(json["participants"], &(&1["id"] == "assistant-runtime"))
+      message = Enum.find(Enum.reverse(json["timeline"]), &(&1["kind"] == "message"))
+      {person["value"]["state"], message["value"]["state"]}
+    end
+
+    generated = [:participant_joined, :agent_output_generated]
+    speaking = generated ++ [:agent_output_delivery_started]
+    assert present.(generated, started) == {"listening", "streaming"}
+    assert present.(speaking, started) == {"speaking", "streaming"}
+    assert present.(speaking, inspection.call) == {"listening", "final"}
+
+    assert present.(speaking ++ [:agent_output_generated, :agent_output_delivered], started) ==
+             {"listening", "streaming"}
+
+    assert present.(speaking ++ [:connection_detached], started) == {"listening", "final"}
+
+    for kind <- [:agent_turn_completed, :agent_turn_failed, :agent_turn_interrupted] do
+      assert present.(speaking ++ [kind], started) == {"listening", "final"}
+    end
+  end
+
   test "projects typed and legacy speech without exposing control JSON or invented attribution" do
     inspection = result()
 
@@ -1043,6 +1083,7 @@ defmodule Vxpipe.Console.CallInspectionPresenterTest do
         room_id: "room-public-id",
         incarnation_id: "incarnation-public-id",
         participant_id: Keyword.get(options, :participant_id),
+        connection_id: Keyword.get(options, :connection_id),
         tool_call_id: Keyword.get(options, :tool_call_id),
         correlation_id: Keyword.get(options, :correlation_id),
         occurred_at: occurred_at,

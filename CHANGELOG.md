@@ -7,7 +7,8 @@
 - In Call Details, open the icon after the call ID to see recording exclusions,
   missing audio and gaps in call history together.
 - Follow active calls in Call Details with automatic updates for messages,
-  transfers and tool results. Connection loss switches to periodic refresh.
+  transfers and tool results. Scroll up to pause following new messages.
+  Connection loss hides speaker activity and switches to periodic refresh.
 - Preview optional Platform MCP onboarding in Console Storybook.
 - Check integration submissions offline with
   [`bin/validate-integrations`](integrations/README.md).

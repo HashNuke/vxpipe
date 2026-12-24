@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-During an active call, Console refreshes the authorized history when new records arrive. Select **Filters → Tools → With details** and expand a pending tool to follow its outcome. If the connection drops, Console checks for updates periodically until it reconnects.
+During an active call, Console refreshes the authorized history when new records arrive. Select **Filters → Tools → With details** and expand a pending tool to follow its outcome. Scroll up to read earlier messages and return to the bottom to follow new ones. The streaming indicator shows an open response. Speech activity reflects delivery events and does not establish which words a caller heard. If the connection drops, Console hides speech activity and checks for updates periodically until it reconnects.
 
 Open a tenant's **Calls** to find a call, then open it for its pinned flow
 revision, conversation, transcripts, tool outcomes, variables, usage and
