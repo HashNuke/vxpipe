@@ -10,21 +10,18 @@
     "deepgram": {
       "candidates_best_first": [
         {
-          "url": "https://deepgram.com/icon.svg?icon.00lfopy0jhbm2.svg",
           "format": "svg",
           "content_type": "image/svg+xml",
           "width": 0,
           "height": 0
         },
         {
-          "url": "https://deepgram.com/apple-icon.png?apple-icon.03qoq60n2nud1.png",
           "format": "png",
           "content_type": "image/png",
           "width": 180,
           "height": 180
         },
         {
-          "url": "https://deepgram.com/favicon.ico?favicon.0gg4t88icbwee.ico",
           "format": "ico",
           "content_type": "image/vnd.microsoft.icon",
           "width": 48,
@@ -36,35 +33,30 @@
     "rime": {
       "candidates_best_first": [
         {
-          "url": "https://cdn.prod.website-files.com/6a4d70b04f64b0fe572eff71/6a554ed17f2b9d0f80597943_rime_LinkedIn_profile.png",
           "format": "png",
           "content_type": "image/png",
           "width": 512,
           "height": 512
         },
         {
-          "url": "https://cdn.prod.website-files.com/6a4d70b04f64b0fe572eff71/6a554ed1d15c3d0c3c534c99_rime_LinkedIn_profile.png",
           "format": "png",
           "content_type": "image/png",
           "width": 192,
           "height": 192
         },
         {
-          "url": "https://cdn.prod.website-files.com/6a4d70b04f64b0fe572eff71/6a554ed19761c1c2ee195b98_rime_LinkedIn_profile.png",
           "format": "png",
           "content_type": "image/png",
           "width": 180,
           "height": 180
         },
         {
-          "url": "https://cdn.prod.website-files.com/6a4d70b04f64b0fe572eff71/6a554ed1cd40ff6dea2d0a0c_rime_LinkedIn_profile.png",
           "format": "png",
           "content_type": "image/png",
           "width": 48,
           "height": 48
         },
         {
-          "url": "https://cdn.prod.website-files.com/6a4d70b04f64b0fe572eff71/6a554ed164ebbebdec8f30d9_rime_LinkedIn_profile.png",
           "format": "png",
           "content_type": "image/png",
           "width": 32,
@@ -76,35 +68,30 @@
     "cartesia": {
       "candidates_best_first": [
         {
-          "url": "https://www.cartesia.ai/favicon.svg",
           "format": "svg",
           "content_type": "image/svg+xml",
           "width": 0,
           "height": 0
         },
         {
-          "url": "https://www.cartesia.ai/apple-touch-icon.png",
           "format": "png",
           "content_type": "image/png",
           "width": 180,
           "height": 180
         },
         {
-          "url": "https://www.cartesia.ai/favicon.ico",
           "format": "ico",
           "content_type": "image/vnd.microsoft.icon",
           "width": 48,
           "height": 48
         },
         {
-          "url": "https://www.cartesia.ai/favicon-32.png",
           "format": "png",
           "content_type": "image/png",
           "width": 32,
           "height": 32
         },
         {
-          "url": "https://www.cartesia.ai/favicon-16.png",
           "format": "png",
           "content_type": "image/png",
           "width": 16,
@@ -116,21 +103,18 @@
     "elevenlabs": {
       "candidates_best_first": [
         {
-          "url": "https://elevenlabs.io/icon.svg?c23f5371fdd26632",
           "format": "svg",
           "content_type": "image/svg+xml",
           "width": 0,
           "height": 0
         },
         {
-          "url": "https://elevenlabs.io/apple-icon.png?6592732ab34b1d42",
           "format": "png",
           "content_type": "image/png",
           "width": 180,
           "height": 180
         },
         {
-          "url": "https://elevenlabs.io/favicon.ico?9c55860cee08706b",
           "format": "ico",
           "content_type": "image/vnd.microsoft.icon",
           "width": 48,
@@ -146,14 +130,12 @@
     "google": {
       "candidates_best_first": [
         {
-          "url": "https://www.gstatic.com/devrel-devsite/prod/v0bdbebc1f01a38de21004f32be4e375582bd633675ce8e19f11ee677174d47b4/googledevai/images/touchicon-180-new.png",
           "format": "png",
           "content_type": "image/png",
           "width": 180,
           "height": 180
         },
         {
-          "url": "https://www.gstatic.com/devrel-devsite/prod/v0bdbebc1f01a38de21004f32be4e375582bd633675ce8e19f11ee677174d47b4/googledevai/images/favicon-new.png",
           "format": "png",
           "content_type": "image/png",
           "width": 24,
@@ -165,7 +147,6 @@
     "openai": {
       "candidates_best_first": [
         {
-          "url": "https://developers.openai.com/favicon.png",
           "format": "png",
           "content_type": "image/png",
           "width": 48,
@@ -177,14 +158,12 @@
     "zenmux": {
       "candidates_best_first": [
         {
-          "url": "https://cdn.marmot-cloud.com/storage/tbox-router/2025/08/18/mplTJpZ/big-logo.svg",
           "format": "svg",
           "content_type": "image/svg+xml",
           "width": 0,
           "height": 0
         },
         {
-          "url": "https://cdn.marmot-cloud.com/storage/zenmux/2026/05/18/hS6eMZ1/zenmux-white.svg",
           "format": "",
           "content_type": "",
           "width": 0,
@@ -197,7 +176,6 @@
     "deepseek": {
       "candidates_best_first": [
         {
-          "url": "https://www.deepseek.com/favicon.ico",
           "format": "ico",
           "content_type": "image/vnd.microsoft.icon",
           "width": 225,
@@ -209,14 +187,12 @@
     "openrouter": {
       "candidates_best_first": [
         {
-          "url": "https://openrouter.ai/favicon/glyph.png",
           "format": "png",
           "content_type": "image/png",
           "width": 512,
           "height": 512
         },
         {
-          "url": "https://openrouter.ai/apple-touch-icon.png",
           "format": "png",
           "content_type": "image/png",
           "width": 180,
@@ -228,35 +204,30 @@
     "fireworks": {
       "candidates_best_first": [
         {
-          "url": "https://fireworks.ai/icon.svg?26fd47f5c5eddcac",
           "format": "svg",
           "content_type": "image/svg+xml",
           "width": 0,
           "height": 0
         },
         {
-          "url": "https://fireworks.ai/icon0.svg?26fd47f5c5eddcac",
           "format": "svg",
           "content_type": "image/svg+xml",
           "width": 0,
           "height": 0
         },
         {
-          "url": "https://fireworks.ai/apple-icon.png?7a21affc7a2d4744",
           "format": "png",
           "content_type": "image/png",
           "width": 180,
           "height": 180
         },
         {
-          "url": "https://fireworks.ai/icon1.png?b09f78588ed6cb1d",
           "format": "png",
           "content_type": "image/png",
           "width": 96,
           "height": 96
         },
         {
-          "url": "https://fireworks.ai/favicon.ico",
           "format": "ico",
           "content_type": "image/vnd.microsoft.icon",
           "width": 16,
@@ -268,7 +239,6 @@
     "telnyx": {
       "candidates_best_first": [
         {
-          "url": "https://telnyx.com/favicon.ico",
           "format": "png",
           "content_type": "image/png",
           "width": 750,
@@ -280,21 +250,18 @@
     "twilio": {
       "candidates_best_first": [
         {
-          "url": "https://www.twilio.com/content/dam/twilio-com/core-assets/social/apple-touch-icon.png",
           "format": "png",
           "content_type": "image/png",
           "width": 180,
           "height": 180
         },
         {
-          "url": "https://www.twilio.com/content/dam/twilio-com/core-assets/social/favicon-32x32.png",
           "format": "png",
           "content_type": "image/png",
           "width": 32,
           "height": 32
         },
         {
-          "url": "https://www.twilio.com/content/dam/twilio-com/core-assets/social/favicon-16x16.png",
           "format": "png",
           "content_type": "image/png",
           "width": 16,
