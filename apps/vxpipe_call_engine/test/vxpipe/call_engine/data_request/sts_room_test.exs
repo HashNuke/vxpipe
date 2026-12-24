@@ -2,7 +2,14 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
   use ExUnit.Case, async: false
   alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
   alias Vxpipe.CallEngine.Command.AttachConnection
-  alias Vxpipe.CallEngine.{TestAudioOutputSink, TestCallStartup, TestTransferConnection}
+
+  alias Vxpipe.CallEngine.{
+    TestAudioOutputSink,
+    TestCallStartup,
+    TestDuplexClock,
+    TestTransferConnection
+  }
+
   alias Vxpipe.Providers.MorseCode.{STSSession, DuplexSTSSession}
   alias Vxpipe.CallEngine.Event.{AgentTurnCompleted, ParticipantTranscription, TextOutput}
   alias Vxpipe.CallEngine.TestDataRequestVoice, as: Voice
@@ -402,13 +409,15 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     test "#{model} announces a new request before private wait playback", ctx do
       alias Vxpipe.CallEngine.Capability.SpeechToSpeech
       cap = :sys.get_state(ctx.authority).speech_to_speech_capability.pid
+      clock = reply_clock(ctx)
       assert :ok = SpeechToSpeech.push_text(cap, "TOOL data_request {}")
       assert_receive {:registered, worker, attempt}, 1_000
       send(worker, :registered)
       assert_receive {:sent, ^worker, body}, 1_000
       assert body["request_id"] == attempt.id
       send(worker, {:ack, 202})
-      assert_receive {:test_audio_output_finish, _, _}, 15_000
+      remaining = advance_reply(clock)
+      assert_receive {:test_audio_output_finish, _, _}, remaining
       refute_received {:test_audio_output, _, %{audio_scope: :private}}
       finish(ctx.sink, "CHECKING")
 
@@ -421,7 +430,8 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
       assert {:ok, _} = Voice.respond(Map.put(ctx, :id, attempt.id))
       assert_receive {:test_audio_output_interrupt, _, ^audio, _}, 1_000
       assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 1_000
-      assert_receive {:test_audio_output_finish, _, reply} when reply != audio, 15_000
+      remaining = advance_reply(clock)
+      assert_receive {:test_audio_output_finish, _, reply} when reply != audio, remaining
       finish(ctx.sink, "DATA READY")
     end
   end
@@ -880,8 +890,10 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
 
   @tag model: "morse-duplex"
   test "a continuous speech session receives a single private reply on its allocation", ctx do
+    clock = reply_clock(ctx)
     assert {:ok, %{queued_at: nil}} = Voice.respond(ctx)
-    assert_receive {:test_audio_output_finish, _, _}, 15_000
+    remaining = advance_reply(clock)
+    assert_receive {:test_audio_output_finish, _, _}, remaining
     finish(ctx.sink, "DATA READY")
     assert {:ok, %{queued_at: %DateTime{}}} = Voice.respond(ctx)
     refute_received {:vxpipe_event, %ParticipantTranscription{}}
@@ -910,6 +922,32 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     finish(ctx.sink, "DATA READY")
     assert {:ok, ^accepted} = Voice.respond(ctx)
     refute_received {:test_audio_output_finish, _, _}
+  end
+
+  @reply_timeout_ms 15_000
+
+  defp reply_clock(%{model: "morse-duplex", authority: authority}) do
+    capability = :sys.get_state(authority).speech_to_speech_capability.pid
+    TestDuplexClock.freeze(capability, @reply_timeout_ms)
+  end
+
+  defp reply_clock(_ctx), do: :realtime
+
+  defp advance_reply(:realtime), do: @reply_timeout_ms
+
+  defp advance_reply(clock) do
+    # Dispatch is asynchronous. Only spend audio time once the provider has a reply.
+    clock = TestDuplexClock.reset_budget(clock)
+    expect_state(clock.provider, &(&1.timeline.output != nil), clock.deadline)
+    advance_output(clock)
+    max(clock.deadline - System.monotonic_time(:millisecond), 0)
+  end
+
+  # Include trailing silence so the room can release the private playback gate.
+  defp advance_output(clock) do
+    if :sys.get_state(clock.provider).timeline.output do
+      advance_output(TestDuplexClock.advance_frame!(clock))
+    end
   end
 
   defp finish(sink, expected) do
