@@ -65,6 +65,7 @@ defmodule Vxpipe.Console.CallInspectionPresenter do
       "completeness" => completeness(result.history.archive_status)
     }
     |> put_quality(result.audio_quality)
+    |> Vxpipe.Console.InspectionActivity.project(result)
   end
 
   @quality_fields ~w(participant_id leg_id stream_epoch direction observation transport codec
