@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Stage a release in an isolated website checkout. Git promotes the complete build."""
-import fcntl
+"""Publish or verify a versioned skill. Emit metadata only after checking GitHub bytes."""
 import gzip
 import hashlib
 import io
@@ -8,18 +7,17 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tarfile
 import tempfile
 
-SCHEMA = "https://schemas.agentskills.io/discovery/0.2.0/schema.json"
-BASE = "/.well-known/agent-skills/"
+REPOSITORY = "vxpipe/vxpipe"
 
 
-def semver(text):
+def check_version(text):
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", text):
         raise ValueError("Expected a stable major.minor.patch version")
-    return tuple(map(int, text.split(".")))
 
 
 def package(source):
@@ -32,7 +30,7 @@ def package(source):
             raise ValueError(f"Unsafe input: {name}")
         if path.is_dir() or name == "VERSION":
             continue
-        if not path.is_file() or not re.fullmatch(r"SKILL.md|references/.+\.md|scripts/.+\.py", name):
+        if not path.is_file() or not re.fullmatch(r"SKILL\.md|references/.+\.md|scripts/.+\.py", name):
             raise ValueError(f"Unexpected resource: {name}")
         files[name] = path.read_bytes()
     if source.name == "vxpipe-flow-editor":
@@ -60,124 +58,47 @@ def package(source):
     return metadata["description"], stream.getvalue()
 
 
-def atomic(path, content, immutable=False):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
-        temp = Path(handle.name)
-        handle.write(content)
-    try:
-        temp.chmod(0o644)
-        if immutable:
-            try:
-                os.link(temp, path)
-            except FileExistsError:
-                pass
-            if path.is_symlink() or path.read_bytes() != content:
-                raise ValueError("Archive verification failed. Bump VERSION for changed content.")
-        else:
-            temp.replace(path)
-    finally:
-        temp.unlink(missing_ok=True)
+def github_record(path):
+    response = subprocess.run(["gh", "api", f"repos/{REPOSITORY}/{path}"],
+                              capture_output=True, text=True, timeout=30)
+    if response.returncode == 0:
+        return json.loads(response.stdout)
+    if "(HTTP 404)" in response.stderr:
+        return None
+    raise RuntimeError("Cannot verify release state. No assets published.")
 
 
-def catalogue(entries):
-    sections = ["""---
-title: Agent skills
-description: Install and update Vxpipe skills for your coding agent.
----
-
-Installing a skill grants no workspace access. Connect [Platform MCP](/en/docs/usage/platform-mcp/) to your own installation separately. Review the tenants and deny the connection if the permissions are broader than needed.
-
-For clients supporting Agent Skills Discovery, add [the Vxpipe index](/.well-known/agent-skills/index.json) and select the skill by name. Refresh the index to check for updates.
-
-For a manual install, download the archive, compare its SHA-256 with the digest below and unpack it into a new directory named after the skill. Keep SKILL.md, references and scripts together. Use the directory under `~/.agents/skills/` for Codex or OpenCode, or `~/.claude/skills/` for Claude Code. To update, verify the new download and replace the old directory. Start a fresh session.
-"""]
-    for entry in entries:
-        name, url = entry["name"], entry["url"]
-        if entry["type"] == "archive" and url.startswith(BASE + name + "-"):
-            version = url[len(BASE + name + "-"):-7]
-            sections.append(f"""
-## {name}
-
-{entry['description']}
-
-[Download {name} {version}]({url})
-
-`{entry['digest']}`
-""")
-    sections.append("""
-Try asking your agent to use vxpipe-flow-editor to inspect the available services and draft a library receptionist flow. Ask it to show the draft without saving, publishing or calling.
-""")
-    return "".join(sections).encode()
-
-
-def rules(path, content):
-    start, end = "# BEGIN Vxpipe skills", "# END Vxpipe skills"
-    text = path.read_text() if path.exists() else ""
-    if start in text:
-        before, _, rest = text.partition(start)
-        _, marker, after = rest.partition(end)
-        if not marker:
-            raise ValueError("Invalid generated rules")
-        text = before + after.lstrip("\n")
-    prefix = text.rstrip() + "\n" if text else ""
-    atomic(path, (prefix + start + "\n" + content + end + "\n").encode())
-
-
-def publish(source, site):
-    for directory in ("public/.well-known/agent-skills", "src/content/docs/en/docs"):
-        parent = site
-        for part in Path(directory).parts:
-            parent /= part
-            if parent.is_symlink():
-                raise ValueError("Unsafe output directory")
+def publish(source):
     description, data = package(source)
     version = (source / "VERSION").read_text().strip()
-    number = semver(version)
+    check_version(version)
     name = source.name
-    folder = site / "public" / BASE.strip("/")
-    folder.mkdir(parents=True, exist_ok=True)
-    index = folder / "index.json"
-    for path in (index, site / "public/_headers", site / "public/_redirects"):
-        if path.is_symlink():
-            raise ValueError("Unsafe output file")
-    document = json.loads(index.read_bytes()) if index.exists() else {"$schema": SCHEMA, "skills": []}
-    if document["$schema"] != SCHEMA:
-        raise ValueError("Unknown schema")
-    entries = document["skills"]
-    prefix = BASE + name + "-"
-    digest = "sha256:" + hashlib.sha256(data).hexdigest()
-    for prior in entries:
-        if prior["name"] == name:
-            url = prior["url"]
-            if url == prefix + version + ".tar.gz" and prior["digest"] != digest:
-                raise ValueError("Refusing to replace indexed bytes")
-            if not url.startswith(prefix) or not url.endswith(".tar.gz") or semver(url[len(prefix):-7]) > number:
-                raise ValueError("Refusing to replace a newer or unknown release")
-            pinned = folder / url[len(BASE):]
-            if pinned.is_symlink() or "sha256:" + hashlib.sha256(pinned.read_bytes()).hexdigest() != prior["digest"]:
-                raise ValueError("Invalid pinned archive")
+    tag = f"skills-{name}-v{version}"
     filename = f"{name}-{version}.tar.gz"
-    atomic(folder / filename, data, immutable=True)
-    entry = dict(name=name, description=description, type="archive", url=BASE + filename,
-                 digest=digest)
-    document["skills"] = sorted([item for item in entries if item["name"] != name] + [entry],
-                                key=lambda item: item["name"])
-    atomic(site / "src/content/docs/en/docs/skills.md", catalogue(document["skills"]))
-    headers = "/en/docs/skills/\n  Cache-Control: no-cache\n"
-    headers += f"{BASE}index.json\n  Cache-Control: no-cache\n  Content-Type: application/json\n"
-    for archive in sorted(folder.glob("*.tar.gz")):
-        headers += f"{BASE}{archive.name}\n  Cache-Control: public, max-age=31536000, immutable\n  Content-Type: application/gzip\n"
-    rules(site / "public/_headers", headers)
-    rules(site / "public/_redirects", "/docs/skills /en/docs/skills/ 302\n/docs/skills/ /en/docs/skills/ 302\n")
-    atomic(index, (json.dumps(document, indent=2) + "\n").encode())
+    repo = ["--repo", REPOSITORY]
+    release = github_record(f"releases/tags/{tag}")
+    if release is not None:
+        if release["draft"] or release["prerelease"]:
+            raise ValueError("Expected a published stable release")
+    else:
+        if github_record(f"git/ref/tags/{tag}") is not None:
+            raise ValueError("Refusing to reuse a tag without a published release")
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / filename
+            archive.write_bytes(data)
+            subprocess.run(["gh", "release", "create", tag, str(archive), *repo,
+                            "--title", f"{name} {version}", "--notes", description,
+                            "--latest=false", "--target", os.environ["GITHUB_SHA"]],
+                           check=True, stdout=sys.stderr, timeout=120)
+
+    # Never edit a release, replace an asset, or retry a partial release as an upload.
+    downloaded = subprocess.check_output(["gh", "release", "download", tag, *repo,
+                                          "--pattern", filename, "--output", "-"], timeout=120)
+    if downloaded != data:
+        raise ValueError("Published archive differs. Bump VERSION for changed content.")
+    return dict(name=name, version=version, description=description,
+                digest="sha256:" + hashlib.sha256(downloaded).hexdigest())
 
 
 if __name__ == "__main__":
-    skill, checkout = map(Path, sys.argv[1:])
-    lock = os.open(checkout, os.O_RDONLY)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        publish(skill, checkout)
-    finally:
-        os.close(lock)
+    print(json.dumps(publish(Path(sys.argv[1]))))

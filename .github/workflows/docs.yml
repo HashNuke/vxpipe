@@ -17,8 +17,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  release:
+    if: github.repository == 'vxpipe/vxpipe' && github.ref_type == 'branch' && github.ref_name == (vars.DOCS_PUBLISH_BRANCH || 'main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      skill: ${{ steps.publish.outputs.skill }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover skills/test
+      - name: Publish or verify skill archive
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          skill=$(bin/publish-skills skills/vxpipe-flow-editor)
+          echo "skill=$skill" >> "$GITHUB_OUTPUT"
+
   publish:
-    if: github.ref_name == (vars.DOCS_PUBLISH_BRANCH || 'main')
+    needs: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -45,16 +66,15 @@ jobs:
 
       - name: Import and build the handbook
         working-directory: site
+        env:
+          SKILL_RELEASE: ${{ needs.release.outputs.skill }}
         run: |
           npm ci
           npm run docs:import -- ../source/docs
-          python3 -B -m unittest discover ../source/skills/test
-          ../source/bin/publish-skills ../source/skills/vxpipe-flow-editor .
+          node --test test/skills.test.mjs
+          npm run skills:import
           npm run build
           cmp public/.well-known/agent-skills/index.json dist/.well-known/agent-skills/index.json
-          for archive in public/.well-known/agent-skills/*.tar.gz; do
-            cmp "$archive" "dist/${archive#public/}"
-          done
           test -s dist/en/docs/skills/index.html
           grep -q '^/docs/skills ' dist/_redirects
           grep -q '^/.well-known/agent-skills/index.json' dist/_headers
@@ -64,7 +84,7 @@ jobs:
         env:
           DOCS_SOURCE_SHA: ${{ github.sha }}
         run: |
-          git add -- src/content/docs src/content/docs-locales.json src/content/docs-source.json public/docs-assets public/.well-known/agent-skills public/_headers public/_redirects
+          git add -- src/content/docs src/content/docs-locales.json src/content/docs-source.json public/docs-assets public/.well-known/agent-skills/index.json
           if git diff --cached --quiet; then
             echo 'Documentation is already current.'
             exit 0
