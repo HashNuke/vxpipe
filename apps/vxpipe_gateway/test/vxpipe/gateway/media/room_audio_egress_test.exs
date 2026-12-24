@@ -158,7 +158,9 @@ defmodule Vxpipe.Gateway.Media.RoomAudioEgressTest do
 
     send(egress, {:vxpipe_room_audio_output_unavailable, pipeline_id, :transport_closed})
 
-    assert_receive {:vxpipe_connection_unavailable, {:room_audio_output, :transport_closed}}
+    # The readiness call queues behind the failure from this same sender.
+    assert {:error, :unavailable} = RoomAudioEgress.readiness(egress)
+    assert_received {:vxpipe_connection_unavailable, {:room_audio_output, :transport_closed}}
 
     assert_receive {:DOWN, ^monitor, :process, ^egress,
                     {:shutdown, :room_audio_output_unavailable}}
