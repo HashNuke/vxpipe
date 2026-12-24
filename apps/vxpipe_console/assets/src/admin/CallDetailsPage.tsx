@@ -66,7 +66,6 @@ export function CallDetailsPage({
   );
   const callContext = (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-      {reconnecting && <span role="status" className="text-xs text-[var(--admin-amber)]">Reconnecting · Checking every 10 seconds</span>}
       {state.status === "ready" ? (
         <CallArchiveStatus
           tenantKey={state.tenant.key}
@@ -86,6 +85,8 @@ export function CallDetailsPage({
         <main className="h-dvh w-full overflow-hidden">
           <h1 className="sr-only">Call details</h1>
           <InspectionConsole
+            tenantKey={state.tenant.key}
+            reconnecting={reconnecting}
             controller={state.controller}
             timeZone={state.tenant.timezone ?? "UTC"}
             initialHistoryFilters={initialHistoryFilters}

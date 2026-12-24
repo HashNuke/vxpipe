@@ -5,6 +5,8 @@ sidebar:
   order: 5
 ---
 
+During an active call, Console refreshes the authorized history when new records arrive. Select **Filters → Tools → With details** and expand a pending tool to follow its outcome. If the connection drops, Console checks for updates periodically until it reconnects.
+
 Open a tenant's **Calls** to find a call, then open it for its pinned flow
 revision, conversation, transcripts, tool outcomes, variables, usage and
 recording. Call details reads the call's archived record, so it works after the
