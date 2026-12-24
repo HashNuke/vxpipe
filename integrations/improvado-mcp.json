@@ -1,0 +1,31 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "analytics",
+      "name": "Analytics"
+    }
+  ],
+  "availability": "available",
+  "kind": "mcp",
+  "name": "Improvado MCP",
+  "website_url": "https://improvado.io/mcp",
+  "icon_url": "https://improvado.io/-/astro/favicon.svg",
+  "documentation_url": "https://improvado.io/docs-section-topic/improvado-mcp",
+  "setup_url": "https://github.com/tekliner/improvado-mcp",
+  "summary": "Query connected advertising and marketing data, such as campaign spend and conversions.",
+  "connection": {
+    "type": "mcp",
+    "transport": "streamable_http",
+    "endpoint": "https://ai.improvado.io/experimental/agent/api/mcp-customer/v1/invoke/",
+    "authentication": {
+      "type": "oauth2",
+      "registration": "dcr",
+      "scopes": [
+        "mcp:customer"
+      ]
+    }
+  },
+  "setup_notes": "Sign in with an Improvado account. You can query the marketing data available to your workspace and user permissions."
+}
