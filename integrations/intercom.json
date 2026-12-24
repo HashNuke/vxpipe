@@ -1,0 +1,25 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "customer-support",
+      "name": "Customer support"
+    }
+  ],
+  "availability": "available",
+  "kind": "mcp",
+  "name": "Intercom",
+  "website_url": "https://www.intercom.com/",
+  "icon_url": "https://www.intercom.com/intercom-marketing-site/favicons/favicon.ico",
+  "documentation_url": "https://developers.intercom.com/docs/guides/mcp",
+  "connection": {
+    "type": "mcp",
+    "transport": "streamable_http",
+    "endpoint": "https://mcp.intercom.com/mcp",
+    "authentication": {
+      "type": "bearer"
+    }
+  },
+  "setup_notes": "For US-hosted workspaces only. Use an Intercom API access token with the required workspace permissions. For EU hosting, add the EU endpoint from the documentation as a custom MCP connection."
+}

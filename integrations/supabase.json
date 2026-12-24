@@ -1,0 +1,26 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "databases",
+      "name": "Databases"
+    }
+  ],
+  "availability": "available",
+  "kind": "mcp",
+  "name": "Supabase",
+  "website_url": "https://supabase.com/",
+  "icon_url": "https://supabase.com/favicon/apple-icon-180x180.png",
+  "documentation_url": "https://supabase.com/docs/guides/ai-tools/mcp",
+  "connection": {
+    "type": "mcp",
+    "transport": "streamable_http",
+    "endpoint": "https://mcp.supabase.com/mcp",
+    "authentication": {
+      "type": "oauth2",
+      "registration": "dcr"
+    }
+  },
+  "setup_notes": "This endpoint grants organization-wide access and is not restricted to read-only operations. Choose an isolated development organization without production data."
+}
