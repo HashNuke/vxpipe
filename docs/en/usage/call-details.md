@@ -64,7 +64,15 @@ require configured object storage and relevant capture permissions. A readable
 inspection page does not imply a recording exists.
 
 The header shows the published revision beside the flow name. Select the
-shortened ID to copy the full call ID.
+shortened ID to copy the full call ID. If an icon follows the ID, hover over
+it, focus it with the keyboard or tap it to see the details. One icon can
+describe both a recording issue and a gap in history.
+
+- **Incomplete recording** means some audio is missing.
+- **Recorded with exclusions** means the recording policy excluded some audio.
+- **Partial history** means messages or events may be missing.
+
+Press Escape or select outside the explanation to close it.
 
 When audio is available, select **Play recording** to hear the room sounds
 and speakers together. Drag the slider or select an underlined timestamp on

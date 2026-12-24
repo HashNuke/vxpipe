@@ -4,9 +4,10 @@
 
 ### Added
 
-- Preview Console changes in Storybook. Switch between optional Services and
-  Platform MCP setup, inspect recording and history warnings after the call ID,
-  and watch simulated live activity and reconnecting states in Call Details.
+- In Call Details, open the icon after the call ID to see recording exclusions,
+  missing audio and gaps in call history together.
+- Preview optional Platform MCP onboarding, live activity and reconnecting
+  states in Console Storybook.
 - Check integration submissions offline with
   [`bin/validate-integrations`](integrations/README.md).
 - Connect Airtable, Intercom, Make, Notion, Slack, Stripe, Supabase and Zapier
