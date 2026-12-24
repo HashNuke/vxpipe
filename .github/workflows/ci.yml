@@ -71,7 +71,7 @@ jobs:
           key: mix-ubuntu-26.04-${{ runner.arch }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'mix.exs', 'apps/*/mix.exs', 'bin/patch-hex-diagnostics') }}
 
       - name: Set up Node.js
-        if: matrix.group == 'quality'
+        if: matrix.group == 'quality' || matrix.group == 'remaining'
         uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -99,6 +99,12 @@ jobs:
         run: mix format --check-formatted
 
       - name: Compile with warnings as errors
+        # The quality and database jobs compile the full umbrella. The other
+        # groups run from their child app and only need its dependencies.
+        working-directory: >-
+          ${{ startsWith(matrix.group, 'engine-') && 'apps/vxpipe_call_engine' ||
+              (matrix.group == 'gateway' || matrix.group == 'transfer') && 'apps/vxpipe_gateway' ||
+              '.' }}
         run: mix compile --warnings-as-errors
 
       - name: Run Credo
@@ -121,6 +127,11 @@ jobs:
         if: matrix.group == 'quality'
         working-directory: apps/vxpipe_call_engine
         run: mix test test/vxpipe/call_engine/speech/silero_native_threads_test.exs --only native_thread_contract
+
+      # Console's AssetURLTest bundles an SVG and executes the result with Node.
+      - name: Install esbuild for Console endpoint tests
+        if: matrix.group == 'remaining'
+        run: mix do --app vxpipe_console esbuild.install --if-missing
 
       - name: Test umbrella group
         if: matrix.group != 'quality'
