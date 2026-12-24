@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Compare declaration syntax and repeated line hits for offline pilot suites."""
+
+import json
+import os
+import subprocess
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / "scripts/bench/suite"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(TOOLS))
+from overlap import compare, read_pilot
+
+
+def groups(rows, key):
+    matches = defaultdict(list)
+    for row in rows:
+        if row["checks"]:
+            matches[tuple(row[key]) if key == "checks" else row[key]].append(
+                f"{row['path']}:{row['line']}"
+            )
+    return [items for items in matches.values() if len(items) > 1]
+
+
+def pilot(out, app, declarations):
+    runs = []
+    for i in (1, 2):
+        log = out / f"{app}-{i}.jsonl"
+        subprocess.run(
+            ["mix", "run", str(TOOLS / "pilot.exs")],
+            cwd=ROOT / "apps" / app,
+            check=True,
+            env=dict(os.environ, MIX_ENV="test", VXPIPE_PILOT=str(log)),
+        )
+        runs.append(
+            read_pilot([json.loads(row) for row in log.read_text().splitlines()])
+        )
+    (scope, first), (other, second) = runs
+    if scope != other or any(
+        row["line"] != second[name]["line"] for name, row in first.items()
+    ):
+        raise ValueError("coverage scope changed")
+    path = f"apps/{app}/{scope['path']}"
+    sources = {r["line"]: r for r in declarations if r["path"] == path}
+    cases = {name: sources[row["line"]] for name, row in first.items()}
+    result = compare(
+        {n: r["hits"] for n, r in first.items()},
+        {n: r["hits"] for n, r in second.items()},
+        {n: r["checks"] for n, r in cases.items()},
+    )
+    result["scope"] = scope
+    result["cases"] = {
+        name: dict(row, mean_us=(first[name]["us"] + second[name]["us"]) // 2)
+        for name, row in cases.items()
+    }
+    result["review"].sort(key=lambda pair: -result["cases"][pair[0]]["mean_us"])
+    return result
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: bin/test-overlap NEW_DIRECTORY")
+    out = Path(sys.argv[1]).resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    with (out / "declarations.jsonl").open("w") as stream:
+        subprocess.run(
+            ["elixir", str(TOOLS / "scan.exs")], cwd=ROOT, stdout=stream, check=True
+        )
+    rows = [
+        json.loads(row) for row in (out / "declarations.jsonl").read_text().splitlines()
+    ]
+    result = {
+        "declarations": len(rows),
+        "body_groups": groups(rows, "body"),
+        "assertion_groups": groups(rows, "checks"),
+        "helper_or_unsupported": [
+            f"{r['path']}:{r['line']}" for r in rows if not r["checks"]
+        ],
+    }
+    for app in ("vxpipe_gateway", "vxpipe_call_engine"):
+        result[app] = pilot(out, app, rows)
+    measured = {
+        case["path"]
+        for app in ("vxpipe_gateway", "vxpipe_call_engine")
+        for case in result[app]["cases"].values()
+    }
+    result["unmeasured"] = sorted(
+        {str(p.relative_to(ROOT)) for p in ROOT.glob("apps/*/test/**/*_test.exs")}
+        - measured
+    )
+    (out / "report.json").write_text(json.dumps(result, indent=2) + "\n")
+    for app in ("vxpipe_gateway", "vxpipe_call_engine"):
+        print(
+            app,
+            {
+                key: len(result[app][key])
+                for key in ("equal", "strict", "review", "empty", "unstable")
+            },
+        )
+    print("Inspect report.json for manual review. No pair establishes equivalence.")
+
+
+if __name__ == "__main__":
+    main()

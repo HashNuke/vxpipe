@@ -1,5 +1,5 @@
 defmodule Vxpipe.CallEngine.Capability.STSTranscriptSettlementTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
   @moduletag :capture_log
 
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech
