@@ -1,0 +1,26 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "communication",
+      "name": "Communication"
+    }
+  ],
+  "availability": "available",
+  "kind": "mcp",
+  "name": "Slack",
+  "website_url": "https://slack.com/",
+  "icon_url": "https://a.slack-edge.com/9cc0056/img/icons/favicon-32.png",
+  "documentation_url": "https://docs.slack.dev/ai/slack-mcp-server/developing/",
+  "connection": {
+    "type": "mcp",
+    "transport": "streamable_http",
+    "endpoint": "https://mcp.slack.com/mcp",
+    "authentication": {
+      "type": "bearer"
+    }
+  },
+  "setup_url": "https://api.slack.com/apps",
+  "setup_notes": "Use an internal or Slack Marketplace app. In Agents, enable the Slack MCP Server feature. Set only the required user token scopes, install the app in the workspace and enter its user OAuth token."
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "automation",
+      "name": "Automation"
+    }
+  ],
+  "availability": "available",
+  "kind": "mcp",
+  "name": "Zapier",
+  "website_url": "https://zapier.com/",
+  "icon_url": "https://zapier.com/favicon.ico",
+  "documentation_url": "https://docs.zapier.com/mcp/get-started/connect/gemini",
+  "connection": {
+    "type": "mcp",
+    "transport": "streamable_http",
+    "endpoint": "https://mcp.zapier.com/api/v1/connect",
+    "authentication": {
+      "type": "oauth2",
+      "registration": "dcr"
+    }
+  },
+  "setup_notes": "Sign in to Zapier through the OAuth connection. Use the shared connect URL documented for remote MCP clients."
+}
