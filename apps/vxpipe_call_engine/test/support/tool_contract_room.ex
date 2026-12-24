@@ -11,7 +11,7 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
   alias Vxpipe.CallEngine.{CallInvocation, Flow, RemoteMCPFixture, TestCallStartup}
-  alias Vxpipe.CallEngine.{TestAudioOutputSink, TestTransferConnection}
+  alias Vxpipe.CallEngine.{TestAudioOutputSink, TestDuplexClock, TestTransferConnection}
   alias Vxpipe.Providers.MorseCode.{DuplexSTSSession, STSSession}
 
   def configure!(limits \\ []) do
@@ -251,15 +251,25 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
     await_closed!(context)
   end
 
+  @reply_timeout_ms 55_000
+
   def converse!(context, text \\ "HELLO") do
+    clock = reply_clock(context)
     assert :ok = input(context, text)
     reply = if context.transport == :text, do: "REPLY " <> text, else: "RECEIVED " <> text
-    await_reply(context, reply, %{}, System.monotonic_time(:millisecond) + 55_000)
+    deadline = System.monotonic_time(:millisecond) + @reply_timeout_ms
+    await_reply(context, reply, %{}, deadline, clock)
   end
 
-  defp await_reply(context, reply, durations, deadline) do
+  defp reply_clock(%{path: "morse-duplex", capability: capability}),
+    do: TestDuplexClock.freeze(capability, @reply_timeout_ms)
+
+  defp reply_clock(_context), do: :realtime
+
+  defp await_reply(context, reply, durations, deadline, clock) do
     remaining = max(deadline - System.monotonic_time(:millisecond), 0)
     sink = context.sink
+    wait = if clock == :realtime, do: remaining, else: 0
 
     receive do
       {:vxpipe_event, %CallEngine.Event.TextOutput{text: ^reply}} ->
@@ -274,16 +284,20 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
             {total, ^bytes_per_second} -> {total + bytes, bytes_per_second}
           end)
 
-        await_reply(context, reply, durations, deadline)
+        await_reply(context, reply, durations, deadline, clock)
 
       {:test_audio_output_finish, ^sink, turn} ->
         {bytes, bytes_per_second} = Map.fetch!(durations, turn)
         duration = div(bytes * 1_000, bytes_per_second)
         TestAudioOutputSink.settle_playback(sink, turn, duration)
 
-        await_reply(context, reply, Map.delete(durations, turn), deadline)
+        await_reply(context, reply, Map.delete(durations, turn), deadline, clock)
     after
-      remaining -> flunk("continued conversation produced no observable reply")
+      wait ->
+        if remaining == 0 or clock == :realtime,
+          do: flunk("continued conversation produced no observable reply")
+
+        await_reply(context, reply, durations, deadline, TestDuplexClock.advance_frame!(clock))
     end
   end
 
