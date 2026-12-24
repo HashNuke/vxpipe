@@ -8,8 +8,20 @@ defmodule Vxpipe.Console.AdminOnboardingEndpointTest do
   alias Vxpipe.Console.Test.{FakeUserIdentity, NavigationIdentity}
 
   @endpoint Vxpipe.Console.Endpoint
+  def public_url, do: {:ok, "https://custom.example.com"}
 
   setup do
+    original_oauth = Application.get_env(:vxpipe_console, :oauth, [])
+    on_exit(fn -> Application.put_env(:vxpipe_console, :oauth, original_oauth) end)
+
+    Application.put_env(:vxpipe_console, :oauth,
+      enabled: true,
+      issuer: "https://install.test",
+      resource: "https://install.test/mcp",
+      public_url_provider: __MODULE__,
+      resource_override: false
+    )
+
     original_calls = Application.fetch_env!(:vxpipe_calls, Vxpipe.Calls)
     original_backend = Application.get_env(:vxpipe_console, :user_identity_backend)
 
@@ -24,6 +36,34 @@ defmodule Vxpipe.Console.AdminOnboardingEndpointTest do
 
     Application.put_env(:vxpipe_console, :user_identity_backend, FakeUserIdentity)
     :ok
+  end
+
+  test "an explicit resource survives domain changes and disabled OAuth omits setup" do
+    tenant = %Tenant{
+      key: "DEMOabcdefgh1234",
+      name: "DemoTenant",
+      inserted_at: ~U[2026-09-18 05:00:00Z]
+    }
+
+    configure_demo_repository({:ok, tenant})
+    authenticated = authenticate()
+    csrf = admin_csrf(authenticated)
+    settings = Application.fetch_env!(:vxpipe_console, :oauth)
+
+    for {options, expected} <- [
+          {[resource_override: true], "https://install.test/mcp"},
+          {[enabled: false], nil}
+        ] do
+      Application.put_env(:vxpipe_console, :oauth, Keyword.merge(settings, options))
+
+      response =
+        authenticated
+        |> recycle()
+        |> put_req_header("x-csrf-token", csrf)
+        |> post("https://localhost/api/onboarding/demo-tenant")
+
+      assert json_response(response, 200)["mcp_endpoint"] == expected
+    end
   end
 
   for prefix <- ["/api", "/admin/api"] do
@@ -46,6 +86,7 @@ defmodule Vxpipe.Console.AdminOnboardingEndpointTest do
         |> post("https://localhost" <> @ensure_path)
 
       assert json_response(response, 200) == %{
+               "mcp_endpoint" => "https://custom.example.com/mcp",
                "tenant" => %{
                  "key" => tenant.key,
                  "name" => "DemoTenant",

@@ -16,7 +16,7 @@ defmodule Vxpipe.Console.OnboardingCompletionTest do
     law(submitting(), expects: not dashboard?(true, true, true, true))
   end
 
-  # The preview switches steps locally. Neither step requires an MCP grant.
+  # The page switches steps locally. Neither step requires an MCP grant.
   def switch_step?(ready, pending, endpoint, _on_mcp),
     do: ready and not pending and endpoint
 
@@ -36,5 +36,13 @@ defmodule Vxpipe.Console.OnboardingCompletionTest do
     law(complete(), expects: allowed?(false, true, false))
     law(install(), expects: not allowed?(false, false, true))
     law(unknown(), expects: not allowed?(false, false, false))
+  end
+
+  def setup?(enabled, resolved), do: enabled and resolved
+
+  laws "only a resolved enabled OAuth resource is offered" do
+    law(disabled(), expects: not setup?(false, true))
+    law(unresolved(), expects: not setup?(true, false))
+    law(available(), expects: setup?(true, true))
   end
 end

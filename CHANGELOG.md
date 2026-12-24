@@ -9,7 +9,8 @@
 - Follow active calls in Call Details with automatic updates for messages,
   transfers and tool results. Scroll up to pause following new messages.
   Connection loss hides speaker activity and switches to periodic refresh.
-- Preview optional Platform MCP onboarding in Console Storybook.
+- Connect a coding agent from the optional Platform MCP step in onboarding.
+  Switch between Services and Platform MCP or continue without granting access.
 - Check integration submissions offline with
   [`bin/validate-integrations`](integrations/README.md).
 - Connect Airtable, Intercom, Make, Notion, Slack, Stripe, Supabase and Zapier

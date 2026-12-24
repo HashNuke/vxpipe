@@ -2,11 +2,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
 import { CopyButton } from "./CopyButton";
 
 export function PlatformMcpSetup({ endpoint }: { endpoint: string }) {
+  const argument = /^[a-zA-Z0-9._:/-]+$/.test(endpoint)
+    ? endpoint
+    : "'" + endpoint.replaceAll("'", "'\\''") + "'";
   const clients = [
     { name: "General", value: endpoint, hint: "Add this URL as a remote MCP server in your agent’s settings." },
-    { name: "Codex", value: `codex mcp add vxpipe --url ${endpoint}\ncodex mcp login vxpipe` },
-    { name: "Claude Code", value: `claude mcp add --transport http vxpipe ${endpoint}`, hint: "Then open Claude Code and run /mcp to sign in." },
-    { name: "OpenCode CLI", value: `opencode mcp add vxpipe --url ${endpoint}\nopencode mcp auth vxpipe` },
+    { name: "Codex", value: `codex mcp add vxpipe --url ${argument}\ncodex mcp login vxpipe` },
+    { name: "Claude Code", value: `claude mcp add --transport http vxpipe ${argument}`, hint: "Then open Claude Code and run /mcp to sign in." },
+    { name: "OpenCode CLI", value: `opencode mcp add vxpipe --url ${argument}\nopencode mcp auth vxpipe` },
   ];
   return (
     <section aria-label="Platform MCP setup" className="p-4 sm:p-6">
@@ -20,7 +23,7 @@ export function PlatformMcpSetup({ endpoint }: { endpoint: string }) {
             <TabsContent key={name} value={name}>
               <CopyExample label={name === "General" ? "Copy MCP URL" : `Copy ${name} commands`} value={value} />
               {hint && <p>{hint}</p>}
-              <p>Review the tenant and permissions before approving access.</p>
+              <p>Review the tenants and OAuth permissions. Deny the connection if the agent would get more access than it needs.</p>
             </TabsContent>
           ))}
         </Tabs>
@@ -28,7 +31,7 @@ export function PlatformMcpSetup({ endpoint }: { endpoint: string }) {
           <a href="https://vxpipe.com/docs/skills" target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-4">
             Get the vxpipe-flow-editor skill
           </a>
-          <p>It helps your agent configure greetings, tools and transfers. Try asking for a draft first.</p>
+          <p>Installing the skill grants no access. It helps your agent configure greetings, tools and transfers. Try asking for a draft first.</p>
           <CopyExample label="Copy example prompt" value="Draft a library receptionist flow. Show me the changes before saving." />
         </div>
       </div>

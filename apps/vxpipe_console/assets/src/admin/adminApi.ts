@@ -39,13 +39,26 @@ export type ServiceDirectory = {
   truncated: boolean;
 };
 
-export function parseDemoTenant(value: unknown): TenantSummary {
-  if (!isRecord(value) || !exactKeys(value, ["tenant"])) {
+function validResource(value: string) {
+  if (!URL.canParse(value) || /[\s\\?#]/.test(value)) return false;
+  const url = new URL(value);
+  if (url.username || url.password) return false;
+  return url.protocol === "https:" ||
+    (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));
+}
+
+export function parseDemoTenant(value: unknown): TenantSummary & { mcpEndpoint?: string } {
+  if (!isRecord(value) || !(exactKeys(value, ["tenant"]) || exactKeys(value, ["tenant", "mcp_endpoint"]))) {
     throw invalidDemoTenantResponse();
   }
 
   try {
-    return parseTenant(value.tenant);
+    const tenant = parseTenant(value.tenant);
+    const url = value.mcp_endpoint;
+    if (typeof url === "string" && validResource(url)) {
+      return { ...tenant, mcpEndpoint: url };
+    }
+    return tenant;
   } catch {
     throw invalidDemoTenantResponse();
   }
