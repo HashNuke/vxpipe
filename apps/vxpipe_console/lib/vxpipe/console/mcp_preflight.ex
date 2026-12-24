@@ -62,10 +62,13 @@ defmodule Vxpipe.Console.MCPPreflight do
     :exit, _ -> {:error, :mcp_discovery_unavailable}
   end
 
-  defp resolve_listing(owner, %{"listing" => reference} = input, options) do
+  defp resolve_listing(owner, %{"listing" => _} = input, options) do
     with {:ok, snapshot} <-
-           Listing.resolve_for(owner, reference, Keyword.get(options, :listing_options, [])) do
-      {:ok, input |> Map.delete("listing") |> Map.put("endpoint", snapshot["endpoint"]), snapshot}
+           Listing.resolve_input(owner, input, Keyword.get(options, :listing_options, [])) do
+      {:ok,
+       input
+       |> Map.drop(~w(listing endpoint_choice))
+       |> Map.put("endpoint", snapshot["endpoint"]), snapshot}
     end
   end
 

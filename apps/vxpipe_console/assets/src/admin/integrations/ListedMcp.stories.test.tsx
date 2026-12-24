@@ -68,3 +68,63 @@ test.each([["AI models", "Google AI Studio"], ["Telephony", "Telnyx"]])("opens %
   fireEvent.click(await screen.findByRole("button", { name: "Connect " + provider }));
   expect(await screen.findByLabelText(/API key/i)).toBeVisible();
 });
+
+test("choosing another region clears the credential and updates the locked destination", async () => {
+  render(<meta.component endpointMode="region" authentication="bearer" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Intercom" }));
+  expect(screen.queryByLabelText("Bearer token")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Region"), {target: {value: "https://mcp.eu.intercom.com/mcp"}});
+  expect(screen.getByLabelText("Region")).toHaveFocus();
+  expect(screen.getByText("https://mcp.eu.intercom.com/mcp")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Bearer token"), {target: {value: "test"}});
+  fireEvent.change(screen.getByLabelText("Region"), {target: {value: "https://mcp.intercom.com/mcp"}});
+  expect(screen.getByLabelText("Bearer token")).toHaveValue("");
+});
+
+test("a custom listing opens a blank custom setup with guidance", async () => {
+  render(<meta.component endpointMode="custom" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Calendar tools" }));
+  expect(screen.getByLabelText("MCP server URL")).toHaveValue("");
+  expect(screen.getByText(/Copy the server URL/)).toBeVisible();
+  expect(screen.getByRole("link",{name:"Setup"})).toBeVisible();
+});
+
+test("the selected URL saves a listed connection", async () => {
+  render(<meta.component endpointMode="region" authentication="bearer" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Intercom" }));
+  fireEvent.change(screen.getByLabelText("Region"), { target: { value: "https://mcp.eu.intercom.com/mcp" } });
+  fireEvent.change(screen.getByLabelText("Bearer token"), { target: { value: "fixture" } });
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Manage Intercom" }));
+  expect(await screen.findByText("https://mcp.eu.intercom.com/mcp")).toBeVisible();
+  expect(screen.queryByLabelText("Region")).toBeNull();
+});
+
+test("a shortcut saves a custom account and isolates credentials across URL edits", async () => {
+  render(<meta.component endpointMode="custom" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Calendar tools" }));
+  const url = screen.getByLabelText("MCP server URL");
+  fireEvent.change(url, { target: { value: "http://invalid.test" } });
+  expect(screen.getByRole("button", { name: "Connect" })).toBeDisabled();
+  expect(screen.getByText(/Enter a complete HTTPS/)).toBeVisible();
+  fireEvent.change(url, { target: { value: "https://old.example.test/mcp" } });
+  const bearer = () => fireEvent.change(screen.getByLabelText("Authentication Type"), { target: { value: "bearer" } });
+  bearer();
+  fireEvent.change(screen.getByLabelText("Bearer token"), { target: { value: "fixture" } });
+  fireEvent.change(url, { target: { value: "https://account.example.test/mcp" } });
+  bearer();
+  expect(screen.getByLabelText("Bearer token")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("Bearer token"), { target: { value: "replacement" } });
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  await screen.findByRole("button", { name: "Connect Calendar tools" });
+  fireEvent.click(screen.getByRole("link", { name: "Connected integrations" }));
+  expect(await screen.findByRole("button", { name: "Manage Fixture tools" })).toBeVisible();
+});
+
+test("a custom US account leaves only EU available for listed setup", async () => {
+  render(<meta.component endpointMode="region" authentication="bearer" connected />);
+  expect(await screen.findByRole("button", { name: "Manage US account" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Connect Intercom" }));
+  expect(screen.queryByRole("option", { name: "United States" })).toBeNull();
+  expect(screen.getByRole("option", { name: "European Union" })).toBeEnabled();
+});

@@ -50,6 +50,57 @@ defmodule Vxpipe.Console.MCPListedOAuthPreparationTest do
     assert_receive :registered
   end
 
+  test "selected OAuth resource is pinned through registration and authorization", data do
+    {reference, opts} = configuration(data, "dcr")
+    fetch = opts[:listing_options][:fetcher]
+
+    spec = %{
+      "type" => "select",
+      "label" => "Environment",
+      "options" => [
+        %{"label" => "Sandbox", "value" => "https://sandbox.example.test/mcp"},
+        %{"label" => "Production", "value" => @endpoint}
+      ]
+    }
+
+    opts =
+      Keyword.put(opts, :listing_options,
+        fetcher: fn resource, params ->
+          {:ok, page} = fetch.(resource, params)
+
+          {:ok,
+           update_in(page, [:body, "items"], fn [item] ->
+             [put_in(item, ["connection", "endpoint"], spec)]
+           end)}
+        end
+      )
+
+    input = %{"listing" => reference, "revision" => "draft", "endpoint_choice" => @endpoint}
+
+    assert {:error, _} =
+             MCPOAuthPreparation.prepare(
+               opts,
+               "tenant",
+               %{input | "endpoint_choice" => "https://unknown.example.test/mcp"},
+               @origin
+             )
+
+    refute_received :registered
+    assert {:ok, target} = MCPOAuthPreparation.resolve_target(opts, "tenant", input)
+
+    assert {:ok, prepared} =
+             MCPOAuthPreparation.prepare_target(opts, "tenant", input, @origin, target)
+
+    assert prepared.attributes.resource == @endpoint
+    assert prepared.secrets["directory_entry"]["endpoint"] == @endpoint
+    assert Vxpipe.Calls.MCPOAuthProposal.prepared?(prepared, input)
+
+    refute Vxpipe.Calls.MCPOAuthProposal.prepared?(prepared, %{
+             input
+             | "endpoint_choice" => "https://sandbox.example.test/mcp"
+           })
+  end
+
   test "invalid explicit issuer fails target resolution before reading the directory", data do
     {reference, options} = configuration(data, "dcr")
     input = %{"listing" => reference, "revision" => "draft", "issuer" => "http://invalid.test"}

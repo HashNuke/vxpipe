@@ -11,7 +11,7 @@ defmodule Vxpipe.Console.Test.MCPBrowserDirectoryProxy do
   def init(options), do: options
 
   @impl true
-  def call(%{method: "GET", path_info: ["v1" | _]} = conn, options) do
+  def call(%{method: "GET", path_info: ["v2" | _]} = conn, options) do
     case MCPBrowserOutages.request(options.state) do
       {"unavailable", _} -> fault(conn, 503)
       {"rate_limited", _} -> conn |> put_resp_header("retry-after", "60") |> fault(429)

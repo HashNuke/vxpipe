@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
+import { validMcpUrl } from "./mcpDiscoveryApi";
 import { Button } from "../Button";
 import { Disclosure, Pairs, SelectField, TextField } from "./FormControls";
 import { McpCredentialSummary, type McpCredentialField } from "./McpCredentialSummary";
@@ -8,6 +9,7 @@ import type { McpDiscovery } from "./mcpDiscoveryApi";
 import type { OAuthGrant, OAuthPair } from "./oauthForm";
 
 type Props = {
+  endpointControl?: ReactNode;
   endpoint: string;
   selected: string;
   methodLabel: string;
@@ -51,7 +53,7 @@ type Props = {
 };
 
 export function McpAuthenticationForm({
-  endpoint, selected, methodLabel, managing, busy, readOnly, reconnecting,
+  endpointControl, endpoint, selected, methodLabel, managing, busy, readOnly, reconnecting,
   directoryEntry, details, savedGrant, apiKeyHeader, discoveryStatus = "idle",
   outcome, issuers = [], issuer, listedOAuth, manualIssuer, reuseRegistration, usesBrowserSignIn,
   oauthFields, draft, recoveryNotice, error, conflict, canSubmit, onClose, onSubmit, onEdit,
@@ -64,6 +66,7 @@ export function McpAuthenticationForm({
         {recoveryNotice && <p className="mcp-hint mb-4" role="status">{recoveryNotice}</p>}
         <fieldset disabled={busy || readOnly} className="m-0 min-w-0 border-0 p-0">
           <section className="mcp-form-section">
+            {endpointControl}
             {directoryEntry ? <>
               <div className="mcp-field"><span className="mcp-hint">MCP server URL</span><p className="break-all">{directoryEntry.endpoint}</p></div>
               {directoryEntry.setup_notes && <p className="mcp-hint whitespace-pre-wrap break-words">{directoryEntry.setup_notes}</p>}
@@ -72,6 +75,8 @@ export function McpAuthenticationForm({
                 {directoryEntry.documentation_url && <a className="underline" href={directoryEntry.documentation_url} target="_blank" rel="noopener noreferrer">Documentation</a>}
               </div>}
             </> : viewing ? <div className="mcp-field"><span className="mcp-hint">MCP server URL</span><p className="break-all">{endpoint}</p></div> : <TextField label="MCP server URL" type="url" disabled={reconnecting} value={endpoint} onChange={event => onUrlChange?.(event.target.value)} placeholder="https://mcp.example.com/mcp" />}
+            {endpointControl && !directoryEntry && endpoint && !validMcpUrl(endpoint) &&
+              <p className="mcp-hint" role="status">Enter a complete HTTPS server URL without credentials or a fragment.</p>}
             <div className={directoryEntry ? "my-2 space-y-2" : "mcp-field-note"}>
               {discoveryStatus !== "idle" && <p className="mcp-hint" role="status">{discoveryStatus === "waiting" ? "Waiting to check URL…" : discoveryStatus === "checking" ? "Checking MCP server and OAuth settings…" : discoveryStatus === "failed" || outcome === "unknown" ? listedOAuth ? "Could not discover OAuth settings. Check the authorization server URL, or retry." : "Could not discover settings. Choose authentication manually, or retry." : outcome === "partial" ? "Some OAuth settings could not be discovered. Check the authorization server or retry." : outcome === "unsupported_oauth" ? "This server does not support the OAuth security requirements needed to connect." : outcome === "issuer_required" ? "Choose an authorization server to continue discovery." : outcome === "anonymous" ? "Server accepts connections without authentication." : "OAuth settings discovered."}</p>}
               {(discoveryStatus === "failed" || outcome === "unknown" || outcome === "partial") && <Button type="button" onClick={onRetry}>Retry discovery</Button>}
@@ -89,7 +94,7 @@ export function McpAuthenticationForm({
               </>}
             </dl>
               {onEdit && <Button type="button" variant="ghost" aria-label="Edit authentication" onClick={onEdit}>Edit</Button>}
-            </div> : directoryEntry ? <p className="mcp-hint">{methodLabel}</p> : <SelectField label="Authentication Type" value={selected} onChange={value => onMethodChange?.(value)}>
+            </div> : directoryEntry ? (endpointControl && selected === "bearer" ? null : <p className="mcp-hint">{methodLabel}</p>) : <SelectField label="Authentication Type" value={selected} onChange={value => onMethodChange?.(value)}>
               <option value="" disabled>Select authentication type</option>
               <option value="cimd">OAuth - CIMD</option><option value="dcr">OAuth - DCR</option><option value="own_client">OAuth - Own client</option>
               <option value="bearer">Bearer token</option><option value="headers">Custom headers</option><option value="basic">HTTP Basic</option><option value="none">No authentication</option>

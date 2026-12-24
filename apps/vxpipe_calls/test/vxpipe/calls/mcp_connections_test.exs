@@ -110,6 +110,17 @@ defmodule Vxpipe.Calls.MCPConnectionsTest do
     assert {:ok, public} = MCPConnections.connect(data.principal, @tenant, input, options)
     assert public.directory_entry == entry
     assert public.directory_id == checked.connection.directory_id
+    selected = Map.put(input, "endpoint_choice", entry["endpoint"])
+    assert {:ok, _} = MCPConnections.connect(data.principal, @tenant, selected, options)
+
+    assert {:error, _} =
+             MCPConnections.connect(
+               data.principal,
+               @tenant,
+               %{selected | "endpoint_choice" => "https://other.example.test/mcp"},
+               options
+             )
+
     assert_receive {:mcp_probe, @tenant, ^input}
     assert_receive {:mcp_create, @tenant, %{directory_entry: ^entry}, %{"token" => "synthetic"}}
     refute inspect(public) =~ "synthetic"
@@ -192,6 +203,41 @@ defmodule Vxpipe.Calls.MCPConnectionsTest do
                MCPConnections.connect(data.principal, @tenant, input, changed_options)
 
       refute_received {:mcp_create, _, _, _}
+    end
+  end
+
+  test "a saved custom connection cannot be converted into a listed probe", data do
+    {entry, _, listed_options} = listed(data)
+
+    input = %{
+      "listing" => %{
+        "directory_id" => entry["directory_id"],
+        "integration_id" => entry["integration_id"],
+        "entry_revision" => entry["revision"],
+        "page" => %{}
+      },
+      "credentials" => data.input["credentials"]
+    }
+
+    for {status, action} <- [
+          {"connected", &MCPConnections.update/6},
+          {"revoked", &MCPConnections.reconnect/6}
+        ],
+        proposal <- [input, Map.put(input, "endpoint_choice", entry["endpoint"])] do
+      saved =
+        Map.merge(data.checked.connection, %{directory_entry: nil, generation: 4, status: status})
+
+      options =
+        Keyword.put(
+          listed_options,
+          :mcp_connection_repository,
+          {MCPRepositoryFixture, {self(), saved}}
+        )
+
+      assert {:error, :invalid_mcp_configuration} =
+               action.(data.principal, @tenant, "connection-id", 4, proposal, options)
+
+      refute_received {:mcp_probe, _, _}
     end
   end
 
@@ -567,7 +613,12 @@ defmodule Vxpipe.Calls.MCPConnectionsTest do
       "page" => %{}
     }
 
-    input = %{"listing" => reference, "revision" => "draft-9"}
+    input = %{
+      "listing" => reference,
+      "revision" => "draft-9",
+      "endpoint_choice" => data.input["endpoint"]
+    }
+
     snapshot = Map.merge(reference, %{"revision" => 1, "endpoint" => data.input["endpoint"]})
     result = %{endpoint: data.input["endpoint"], revision: "draft-9", listing: snapshot}
 
@@ -598,6 +649,9 @@ defmodule Vxpipe.Calls.MCPConnectionsTest do
           Map.put(result, :revision, "old-draft"),
           Map.put(result, :endpoint, "https://other.example.test/mcp"),
           Map.delete(result, :listing),
+          result
+          |> Map.put(:endpoint, "https://other.example.test/mcp")
+          |> put_in([:listing, "endpoint"], "https://other.example.test/mcp"),
           put_in(result, [:listing, "directory_id"], "other"),
           put_in(result, [:listing, "integration_id"], "other"),
           put_in(result, [:listing, "revision"], 2)

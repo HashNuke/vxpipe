@@ -306,10 +306,72 @@
               "const": "streamable_http"
             },
             "endpoint": {
-              "type": "string",
-              "format": "uri",
-              "pattern": "^https://[^/?#@]+(?:/[^?#]*)?$",
-              "maxLength": 2048
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^https://[^/?#@]+(?:/[^?#]*)?$",
+                  "maxLength": 2048
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "select"
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 80,
+                      "pattern": "\\S"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string",
+                            "maxLength": 80,
+                            "pattern": "\\S"
+                          },
+                          "value": {
+                            "type": "string",
+                            "format": "uri",
+                            "pattern": "^https://(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?[.])+[a-z][a-z0-9-]*[a-z0-9]/[a-zA-Z0-9_~./-]*$",
+                            "maxLength": 2048
+                          }
+                        },
+                        "required": [
+                          "label",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 2,
+                      "maxItems": 16,
+                      "uniqueItems": true
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "label",
+                    "options"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "custom"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
             },
             "authentication": {
               "oneOf": [
@@ -399,9 +461,32 @@
           "required": [
             "type",
             "transport",
-            "endpoint",
-            "authentication"
-          ]
+            "endpoint"
+          ],
+          "if": {
+            "properties": {
+              "endpoint": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "custom"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "authentication"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "authentication"
+            ]
+          }
         },
         "kind": {
           "const": "mcp"

@@ -5,14 +5,14 @@ defmodule Vxpipe.Console.MCPListedConnection do
   alias Vxpipe.MCP.PreflightRunner
 
   def check(options, tenant, input) do
-    with :ok <- input(input, ~w(listing endpoint auth_method credentials)) do
+    with :ok <- input(input, ~w(listing endpoint_choice endpoint auth_method credentials)) do
       runner = Keyword.get(options, :preflight_runner, PreflightRunner)
 
       PreflightRunner.run(runner, tenant, fn ->
         with {:ok, entry} <-
-               Listing.resolve_for(
+               Listing.resolve_input(
                  tenant,
-                 input["listing"],
+                 input,
                  Keyword.get(options, :listing_options, [])
                ) do
           probe(options, tenant, input["credentials"], entry)
@@ -30,7 +30,7 @@ defmodule Vxpipe.Console.MCPListedConnection do
   end
 
   def check_target(options, tenant, input, entry) do
-    with :ok <- input(input, ~w(listing endpoint auth_method credentials)) do
+    with :ok <- input(input, ~w(listing endpoint_choice endpoint auth_method credentials)) do
       runner = Keyword.get(options, :preflight_runner, PreflightRunner)
 
       PreflightRunner.run(runner, tenant, fn ->

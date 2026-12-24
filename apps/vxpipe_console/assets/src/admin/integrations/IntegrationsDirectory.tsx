@@ -11,11 +11,11 @@ import { localCategories } from "./directoryCategories";
 import { DirectoryFrame } from "./DirectoryFrame";
 import { integrationQuery, type IntegrationConnection, type McpConnection } from "./inventoryApi";
 import { useSipAccounts } from "./useSipAccounts";
-import { CustomMcpDialog } from "./CustomMcpDialog";
+import { McpSetupDialog } from "./McpSetupDialog";
 import { useIntegrationCategories } from "./useIntegrationCategories";
 import { useInventory, type IntegrationFetch } from "./useInventory";
 import { useOAuthReturn, type RestoredMcpDialog } from "./useOAuthReturn";
-import type { McpListing } from "./listedMcp";
+import type { EndpointSetup, McpListing } from "./listedMcp";
 
 const defaultFetch: IntegrationFetch = (input, init) => window.fetch(input, init);
 const sessionExpired = () => window.location.assign("/auth/login");
@@ -36,7 +36,7 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
   const sip = useSipAccounts(tenantKey, fetchImpl, csrfToken, canEdit, category, search, onSessionExpired);
   const cursor = category === "connected" ? null : params.get("cursor");
   const [searchInput, setSearchInput] = useState(search);
-  const [mcpDialog, setMcpDialog] = useState<(RestoredMcpDialog & { listing?: McpListing; tenantAccountEndpoint?: string }) | null>(null);
+  const [mcpDialog, setMcpDialog] = useState<(RestoredMcpDialog & { listing?: McpListing; endpointSetup?: EndpointSetup; tenantAccountEndpoint?: string }) | null>(null);
   const [retry, setRetry] = useState(0);
   const categoryMode = tenantKey === null ? null : category === "connected" ? "cached" : "browse";
   const { categories, categoriesFailed, loadingCategories, refreshCategories } =
@@ -86,12 +86,12 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
   const showMcpDialog = !!mcpDialog && mcpDialog.tenantKey === tenantKey && mcpDialog.actorId === actorId && (!!mcpDialog.connection || canManageMcps);
 
   const rows = items?.map((item): DirectoryRow => {
-    const { provider, listing } = item;
+    const { provider, listing, endpointSetup } = item;
     const connect = provider ? () => onManage(provider, undefined)
-      : tenantKey && listing && canManageMcps ? () => setMcpDialog({ tenantKey, actorId, listing }) : undefined;
+      : tenantKey && (listing || endpointSetup) && canManageMcps ? () => setMcpDialog({ tenantKey, actorId, listing, endpointSetup }) : undefined;
     return {
       id: item.id, name: item.name, provider, capabilities: item.capabilities, summary: item.summary, logoUrl: item.logoUrl,
-      connect: item.canConnect && (item.kind !== "mcp" || (canManageMcps && csrfToken && listing)) ? connect : undefined,
+      connect: item.canConnect && (item.kind !== "mcp" || (canManageMcps && csrfToken && (listing || endpointSetup))) ? connect : undefined,
       removing: removingProvider === provider,
       connections: item.connections.map(connection => ({
         name: connection.name, connected: connection.status === "connected",
@@ -115,7 +115,7 @@ export function IntegrationsDirectory({ tenantKey, actorId, onAuthorizationRedir
   });
 
   return <>
-    {showMcpDialog && mcpDialog && <CustomMcpDialog key={`${tenantKey}:${mcpDialog.connection?.id ?? mcpDialog.listing?.reference.integration_id ?? "new"}`} tenantKey={tenantKey} tenantName={data?.tenant?.name} csrfToken={csrfToken} fetchImpl={fetchImpl} onSessionExpired={onSessionExpired} onClose={closeMcp} onConnected={closeMcp} onOpenConnection={openMcp} allowTenantOverride={canManageMcps && tenantKey !== null} connection={mcpDialog.connection ? { ...mcpDialog.connection, canEdit: mcpDialog.connection.canEdit && canManageMcps } : undefined} listing={mcpDialog.listing} tenantAccountEndpoint={mcpDialog.tenantAccountEndpoint} initialDraft={mcpDialog.initialDraft} returnTo={oauthReturn.returnTo} onAuthorize={oauthReturn.authorize} recoveryNotice={mcpDialog.initialDraft ? oauthReturn.notice ?? undefined : undefined} />}
+    {showMcpDialog && mcpDialog && <McpSetupDialog setup={mcpDialog.endpointSetup} key={`${tenantKey}:${mcpDialog.connection?.id ?? mcpDialog.listing?.reference.integration_id ?? "new"}`} tenantKey={tenantKey} tenantName={data?.tenant?.name} csrfToken={csrfToken} fetchImpl={fetchImpl} onSessionExpired={onSessionExpired} onClose={closeMcp} onConnected={closeMcp} onOpenConnection={openMcp} allowTenantOverride={canManageMcps && tenantKey !== null} connection={mcpDialog.connection ? { ...mcpDialog.connection, canEdit: mcpDialog.connection.canEdit && canManageMcps } : undefined} listing={mcpDialog.listing} tenantAccountEndpoint={mcpDialog.tenantAccountEndpoint} initialDraft={mcpDialog.initialDraft} returnTo={oauthReturn.returnTo} onAuthorize={oauthReturn.authorize} recoveryNotice={mcpDialog.initialDraft ? oauthReturn.notice ?? undefined : undefined} />}
     <OAuthRecoveryNotice notice={showMcpDialog && mcpDialog?.initialDraft ? null : oauthReturn.notice}
       onRetry={oauthReturn.retryRecovery} />
     <DirectoryFrame tenant={tenant}

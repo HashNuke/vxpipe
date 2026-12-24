@@ -328,6 +328,60 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
 
     assert [%{"listing" => reference}] = result.page["items"]
 
+    select = %{
+      "type" => "select",
+      "label" => "Region",
+      "options" => [
+        %{"label" => "US", "value" => saved.endpoint},
+        %{"label" => "EU", "value" => "https://eu.example.test/mcp"}
+      ]
+    }
+
+    regional =
+      Map.merge(row, %{
+        "availability" => "available",
+        "connection" => %{"endpoint" => select, "authentication" => %{"type" => "bearer"}}
+      })
+
+    shortcut =
+      Map.merge(regional, %{
+        "id" => "shortcut",
+        "connection" => %{"endpoint" => %{"type" => "custom"}}
+      })
+
+    choices =
+      Keyword.put(opts, :fetcher, fn _, _ ->
+        {:ok, %{body: %{"items" => [regional, shortcut], "directory_id" => "public"}}}
+      end)
+
+    assert {:ok, updated} = Inventory.list(FakeUserIdentity.principal(), @tenant, %{}, choices)
+
+    assert [
+             %{
+               "listing" => ^reference,
+               "can_connect" => true,
+               "mcp_connections" => [%{id: "mcp-id"}]
+             },
+             %{"can_connect" => true} = custom
+           ] = updated.page["items"]
+
+    refute Map.has_key?(custom, "listing")
+    eu = %{saved | id: "eu", endpoint: "https://eu.example.test/mcp"}
+
+    for {accounts, available} <- [
+          {[saved, eu], false},
+          {[%{saved | tenant_key: :platform}, eu], true},
+          {[%{saved | directory_id: "public/listed-mcp"}], false}
+        ] do
+      joined = Keyword.put(choices, :mcp_loader, fn _, _, _ -> {:ok, accounts} end)
+      assert {:ok, inventory} = Inventory.list(FakeUserIdentity.principal(), @tenant, %{}, joined)
+
+      assert [%{"can_connect" => ^available, "mcp_connections" => matches}, _] =
+               inventory.page["items"]
+
+      assert length(matches) == length(accounts)
+    end
+
     assert reference == %{
              "directory_id" => "public",
              "integration_id" => "listed-mcp",

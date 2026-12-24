@@ -98,3 +98,16 @@ it("projects saved settings and hints and rejects malformed metadata", () => {
     expect(() => parseInventory({ ...inventory, connections: [{ ...saved, ...changes }] }, "tenant-a")).toThrow();
   }
 });
+
+it("counts dropdown labels as Unicode characters and omits occupied tenant destinations", () => {
+  const listing = { directory_id: "public", integration_id: "calendar", entry_revision: 1, page: { scope: "tenant" } };
+  const us = { label: "US", value: "https://us.example.test/mcp" };
+  const eu = { label: "🌐".repeat(50), value: "https://eu.example.test/mcp" };
+  const saved = { id: "us", server_name: "US account", tenant_key: "tenant-a", auth_method: "none", generation: 1,
+    endpoint: us.value, status: "connected", tool_count: 0, can_edit: true };
+  const row = { id: "calendar", revision: 1, name: "Calendar", kind: "mcp", listing,
+    connection: { endpoint: { type: "select", label: "Region", options: [us, eu] }, authentication: { type: "bearer" } },
+    connections: [], mcp_connections: [saved], can_connect: true };
+  const result = parseInventory({ ...inventoryFixture, local_items: [row], mcp_connections: [saved] }, "tenant-a");
+  expect(result.items[0].endpointSetup).toMatchObject({ options: [{ label: eu.label }] });
+});

@@ -6,6 +6,7 @@
 
 - Connect Airtable, Intercom (US), Make, Notion, Slack, Stripe, Supabase and Zapier
   from the [MCP directory](docs/en/usage/integrations.md#connect-an-mcp).
+  Listings can offer a choice of servers or ask for a custom server URL.
 - [Run the offline suite in parallel](docs/en/development/testing.md#local-checks)
   with `bin/test-parallel`. [Profile the test suite](docs/en/development/testing.md#measuring-test-time-and-overlap) with
   `bin/profile-tests` and compare test coverage and assertions with `bin/test-overlap`.
