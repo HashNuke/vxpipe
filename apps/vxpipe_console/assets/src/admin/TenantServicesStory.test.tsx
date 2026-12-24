@@ -1,5 +1,5 @@
 import { adminStoryHref } from "./adminStoryHref";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { ServiceInventoryStory } from "./stories/ResourceStories";
 
@@ -38,8 +38,9 @@ test.each([
   render(<ServiceInventoryStory scenario={scenario} theme="dark" />);
   fireEvent.click(await screen.findByRole("button", { name: "Connect Google AI Studio" }));
   fireEvent.change(await screen.findByLabelText("API key"), { target: { value: "fixture" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByText(message)).toBeVisible();
+  const save = screen.getByRole("button", { name: "Save" });
+  await act(async () => { fireEvent.click(save); });
+  expect(screen.getByText(message)).toBeVisible();
   if (scenario !== "save-success") expect(screen.getByLabelText("API key")).toHaveValue("");
 });
 
