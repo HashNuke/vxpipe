@@ -22,6 +22,7 @@ defmodule Vxpipe.Persistence.Application do
         {:ok, recovery_children} ->
           [
             Vxpipe.Persistence.Repo,
+            Vxpipe.Persistence.CallChanges,
             Vxpipe.Persistence.ModelsDevWorker.validator_child_spec(),
             {Oban, Application.fetch_env!(:vxpipe_persistence, Oban)},
             {Task, &Vxpipe.Persistence.ModelsDevWorker.enqueue_missing/0}
