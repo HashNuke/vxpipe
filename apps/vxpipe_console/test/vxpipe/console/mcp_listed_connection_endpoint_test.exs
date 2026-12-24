@@ -68,8 +68,14 @@ defmodule Vxpipe.Console.MCPListedConnectionEndpointTest do
         end
       ],
       connection_check: fn scoped_tenant, configuration ->
-        assert scoped_tenant == tenant.key
-        assert configuration.endpoint == "https://calendar.example.test/mcp"
+        assert scoped_tenant in [tenant.key, other.key]
+
+        expected =
+          if scoped_tenant == tenant.key,
+            do: "https://calendar.example.test/mcp",
+            else: "https://eu.example.test/mcp"
+
+        assert configuration.endpoint == expected
 
         assert {:ok, [{"x-api-key", _value}]} =
                  Vxpipe.MCP.Authentication.headers(configuration.authentication)
@@ -125,6 +131,71 @@ defmodule Vxpipe.Console.MCPListedConnectionEndpointTest do
       path: "/api/tenants/#{tenant.key}/mcp-connections",
       reference: Listing.reference(page, entry, %{"category" => "calendar", "limit" => 1})
     }
+  end
+
+  test "tenants select independently and reject stale, substituted and duplicate targets before probing",
+       data do
+    us = "https://calendar.example.test/mcp"
+    eu = "https://eu.example.test/mcp"
+
+    select = %{
+      "type" => "select",
+      "label" => "Region",
+      "options" => [%{"label" => "US", "value" => us}, %{"label" => "EU", "value" => eu}]
+    }
+
+    Agent.update(data.directory, fn page ->
+      Map.update!(page, "items", fn [item] ->
+        [put_in(item, ["connection", "endpoint"], select)]
+      end)
+    end)
+
+    input = %{
+      "listing" => data.reference,
+      "credentials" => credentials("initial"),
+      "endpoint_choice" => us
+    }
+
+    for bad <- [
+          Map.delete(input, "endpoint_choice"),
+          Map.put(input, "endpoint_choice", "https://other.example.test/mcp"),
+          put_in(input, ["listing", "entry_revision"], 2)
+        ] do
+      assert request(data, :post, data.path, bad).status in [422, 503]
+      refute_received :mcp_checked
+    end
+
+    for {tenant, url} <- [{data.tenant, us}, {data.other, eu}] do
+      path = "/api/tenants/#{tenant}/mcp-connections"
+
+      connection =
+        request(data, :post, path, %{input | "endpoint_choice" => url})
+        |> json_response(201)
+        |> Map.fetch!("connection")
+
+      assert connection["endpoint"] == url
+      assert connection["directory_entry"]["endpoint"] == url
+      assert_receive :mcp_checked
+    end
+
+    assert request(data, :post, data.path, %{input | "endpoint_choice" => eu}).status == 409
+    refute_received :mcp_checked
+    Agent.update(data.directory, fn _ -> :offline end)
+    assert {:ok, [saved]} = ConnectionStore.list(data.context, data.tenant)
+    assert saved.endpoint == us
+
+    path = data.path <> "/" <> saved.id
+    assert request(data, :delete, path, %{"generation" => 1}).status == 200
+    fresh = %{"generation" => 2, "credentials" => credentials("fresh")}
+
+    assert request(data, :post, path <> "/reconnect", Map.put(fresh, "endpoint_choice", eu)).status ==
+             422
+
+    refute_received :mcp_checked
+
+    restored = request(data, :post, path <> "/reconnect", fresh) |> json_response(200)
+    assert restored["connection"]["directory_entry"]["endpoint"] == us
+    assert_receive :mcp_checked
   end
 
   test "changed listing recipes find connected and revoked identities before credential validation",

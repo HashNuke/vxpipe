@@ -13,11 +13,11 @@ defmodule Vxpipe.Console.MCPListedOAuth do
   @fields ~w(endpoint auth_method revision issuer credentials initial_access_token)
   @client_fields ~w(client_id client_auth_method client_secret private_key algorithm key_id)
 
-  def input(options, tenant, %{"listing" => reference} = input, origin) do
-    with :ok <- validate(input, ["listing" | @fields]),
+  def input(options, tenant, %{"listing" => _} = input, origin) do
+    with :ok <- validate(input, ["listing", "endpoint_choice" | @fields]),
          :ok <- issuer(input),
          {:ok, entry} <-
-           Listing.resolve_for(tenant, reference, Keyword.get(options, :listing_options, [])),
+           Listing.resolve_input(tenant, input, Keyword.get(options, :listing_options, [])),
          {:ok, projected} <- project(options, tenant, input, origin, entry),
          do: {:ok, projected, entry}
   end

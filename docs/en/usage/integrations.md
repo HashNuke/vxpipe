@@ -180,7 +180,19 @@ To share one upstream account across all tenants, open **Platform Services** wit
 
 For Todoist, enter `https://ai.todoist.net/mcp`. After discovery, use **OAuth - CIMD**, choose **Connect**, and sign in to the Todoist account whose tools the connection should expose.
 
-Tenant Services also offers listed MCPs. A custom connection needs the full
+In tenant **Integrations**, choose **Connect** on a listed MCP. Check the
+server URL before entering credentials.
+
+- A fixed listing shows its server address immediately.
+- If a dropdown appears, choose the destination first. For Intercom, select
+  **United States** or **European Union** to match your workspace. Changing
+  the selection clears credentials and starts setup again. Each tenant can
+  save one listed connection per provider. Reconnecting uses its saved URL.
+- If the server URL is blank, use the provider's setup instructions to copy
+  your account's URL. Verify the host yourself. The account appears under
+  **Connected integrations** as a custom connection using the server's name.
+
+A custom connection needs the full
 MCP endpoint, including its path. Do not put tokens in the URL. Endpoint preflight
 checks available authentication metadata; it does not invoke a business tool.
 

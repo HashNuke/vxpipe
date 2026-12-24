@@ -411,6 +411,8 @@ defmodule Vxpipe.Calls.MCPConnections do
       else: {:error, :invalid_mcp_configuration}
   end
 
+  defp saved_input(%{"listing" => _}, _saved), do: {:error, :invalid_mcp_configuration}
+  defp saved_input(%{"endpoint_choice" => _}, _saved), do: {:error, :invalid_mcp_configuration}
   defp saved_input(input, _saved), do: {:ok, input}
 
   defp edit_input(input, saved, repository, owner, id)
@@ -485,7 +487,8 @@ defmodule Vxpipe.Calls.MCPConnections do
 
   defp input(%{"listing" => reference, "credentials" => credentials} = input)
        when is_map(reference) and is_map(credentials) do
-    if Map.keys(input) -- ~w(listing endpoint auth_method credentials) == [] and
+    if Map.keys(input) -- ~w(listing endpoint_choice endpoint auth_method credentials) == [] and
+         MCPDiscoveryProposal.valid_choice?(input) and
          byte_size(JSON.encode!(reference)) <= 8192 and
          byte_size(JSON.encode!(credentials)) <= 65_536,
        do: :ok,
@@ -536,9 +539,11 @@ defmodule Vxpipe.Calls.MCPConnections do
 
   defp check(options, owner, %{"listing" => reference} = input) do
     with {:ok, checked} <- probe(options, :check, [owner, input]) do
-      if matches_listing?(checked.connection, reference),
-        do: {:ok, checked},
-        else: {:error, :mcp_connection_failed}
+      if matches_listing?(checked.connection, reference) and
+           Map.get(input, "endpoint_choice", checked.connection.endpoint) ==
+             checked.connection.endpoint,
+         do: {:ok, checked},
+         else: {:error, :mcp_connection_failed}
     end
   end
 

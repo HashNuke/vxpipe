@@ -1,0 +1,24 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "crm",
+      "name": "CRM"
+    }
+  ],
+  "availability": "preview",
+  "kind": "mcp",
+  "name": "Zoho CRM",
+  "website_url": "https://www.zoho.com/crm/",
+  "icon_url": "https://www.zohowebstatic.com/sites/zweb/images/favicon.ico",
+  "documentation_url": "https://www.zoho.com/crm/developer/docs/mcp/setup/vscode.html",
+  "connection": {
+    "type": "mcp",
+    "transport": "streamable_http",
+    "endpoint": {
+      "type": "custom"
+    }
+  },
+  "setup_notes": "In Zoho CRM, open Setup > Developer Hub > MCP for AI Agents. Copy the server URL from the selected server and sign in to your CRM organization through OAuth. Only use a nonsecret address. Do not paste a Zoho MCP URL containing an API key or token."
+}

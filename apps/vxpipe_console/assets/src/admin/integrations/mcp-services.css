@@ -316,6 +316,7 @@
 .mcp-auth-type-row { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
 .mcp-auth-type-row .mcp-field { flex: 1; margin: 0; }
 .mcp-field > label {
+  overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 500;
   padding-top: 10px;

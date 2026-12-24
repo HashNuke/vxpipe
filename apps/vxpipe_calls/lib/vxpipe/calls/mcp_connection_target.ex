@@ -45,7 +45,8 @@ defmodule Vxpipe.Calls.MCPConnectionTarget do
       connection[:endpoint_identity] == target.endpoint_identity and
       connection[:directory_id] == target.directory_id and
       connection[:directory_entry] == target.directory_entry and
-      (is_nil(target.directory_entry) or connection[:server_name] == target.directory_entry["name"])
+      (is_nil(target.directory_entry) or
+         connection[:server_name] == target.directory_entry["name"])
   end
 
   def prepared?(prepared, target) do
@@ -54,10 +55,15 @@ defmodule Vxpipe.Calls.MCPConnectionTarget do
       prepared.secrets["directory_entry"] == target.directory_entry
   end
 
-  defp public_input(%{"listing" => _} = input), do: Map.take(input, ~w(listing revision issuer))
+  defp public_input(%{"listing" => _} = input),
+    do: Map.take(input, ~w(listing endpoint_choice revision issuer))
+
   defp public_input(input), do: Map.take(input, ~w(endpoint revision issuer))
 
-  defp valid?(%{endpoint: endpoint, endpoint_identity: endpoint, revision: revision} = target, input) do
+  defp valid?(
+         %{endpoint: endpoint, endpoint_identity: endpoint, revision: revision} = target,
+         input
+       ) do
     Map.keys(target) -- @fields == [] and
       StaticConfiguration.endpoint(endpoint) == {:ok, endpoint} and
       revision == input["revision"] and bound?(target, input)
@@ -65,7 +71,10 @@ defmodule Vxpipe.Calls.MCPConnectionTarget do
 
   defp valid?(_, _), do: false
 
-  defp bound?(%{directory_entry: %{} = entry, directory_id: identity} = target, %{"listing" => _} = input) do
+  defp bound?(
+         %{directory_entry: %{} = entry, directory_id: identity} = target,
+         %{"listing" => _} = input
+       ) do
     is_binary(entry["directory_id"]) and is_binary(entry["integration_id"]) and
       identity == entry["directory_id"] <> "/" <> entry["integration_id"] and
       MCPDiscoveryProposal.matches?(
@@ -74,15 +83,23 @@ defmodule Vxpipe.Calls.MCPConnectionTarget do
       )
   end
 
-  defp bound?(%{directory_entry: nil, directory_id: nil, endpoint: endpoint}, %{"endpoint" => input} = proposal) do
-    not Map.has_key?(proposal, "listing") and StaticConfiguration.endpoint(input) == {:ok, endpoint}
+  defp bound?(
+         %{directory_entry: nil, directory_id: nil, endpoint: endpoint},
+         %{"endpoint" => input} = proposal
+       ) do
+    not Map.has_key?(proposal, "listing") and
+      StaticConfiguration.endpoint(input) == {:ok, endpoint}
   end
 
   defp bound?(_, _), do: false
 
   defp duplicate({:ok, nil}, _tenant, _target), do: :ok
 
-  defp duplicate({:ok, %{tenant_key: tenant, id: id, generation: generation} = record}, tenant, target)
+  defp duplicate(
+         {:ok, %{tenant_key: tenant, id: id, generation: generation} = record},
+         tenant,
+         target
+       )
        when is_binary(id) and byte_size(id) in 1..128 and is_integer(generation) and
               generation > 0 and generation <= 9_007_199_254_740_991 do
     matching? =

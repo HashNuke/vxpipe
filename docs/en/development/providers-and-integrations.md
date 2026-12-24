@@ -225,7 +225,17 @@ separate complete local connection-status projection. It sends the immutable
 installation release version in `X-VxPipe-Version`, never tenant IDs, grants or
 local connection state. Directory origin is host configuration.
 
-The v1 envelope identifies `schema_version`, permanent `directory_id`, opaque
+Console reads `/v1/categories` and `/v1/integrations`. Schema version 1 supports
+fixed HTTPS URLs, labeled dropdowns and custom URL setup.
+
+A new dropdown connection sends `endpoint_choice` beside `listing` to Console.
+Console resolves it against that exact entry revision. Only the concrete URL
+enters the saved snapshot. A custom shortcut uses the ordinary custom request
+without a listing reference. Neither value goes to the directory.
+
+Saved accounts require no migration.
+
+The envelope identifies `schema_version`, permanent `directory_id`, opaque
 `revision`, `resource`, version echo, items and authoritative pagination. Integration
 pages also echo category/query/scope. Cursors belong to that request and snapshot;
 they are not page numbers. Do not merge a failed remote page with unrelated local

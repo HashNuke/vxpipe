@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - 'integrations/**'
+      - 'bin/validate-integrations'
       - '.github/workflows/integrations.yml'
   pull_request:
     paths:
       - 'integrations/**'
+      - 'bin/validate-integrations'
       - '.github/workflows/integrations.yml'
   workflow_dispatch:
 
@@ -26,5 +28,5 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install -r integrations/requirements-dev.txt
-      - run: python integrations/scripts/validate.py
+      - run: bin/validate-integrations
       - run: python -m unittest discover -s integrations/tests

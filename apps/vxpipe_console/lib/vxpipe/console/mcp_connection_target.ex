@@ -17,11 +17,13 @@ defmodule Vxpipe.Console.MCPConnectionTarget do
     end
   end
 
-  defp endpoint(options, owner, %{"listing" => reference}) do
+  defp endpoint(options, owner, %{"listing" => _} = input) do
     with {:ok, entry} <-
-           Listing.resolve_for(owner, reference, Keyword.get(options, :listing_options, [])),
+           Listing.resolve_input(owner, input, Keyword.get(options, :listing_options, [])),
          do: {:ok, entry["endpoint"], entry}
   end
+
+  defp endpoint(_, _, %{"endpoint_choice" => _}), do: {:error, :invalid_mcp_endpoint}
 
   defp endpoint(_options, _owner, %{"endpoint" => value}) do
     with {:ok, endpoint} <- StaticConfiguration.endpoint(value), do: {:ok, endpoint, nil}
