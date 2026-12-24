@@ -24,6 +24,24 @@ mix test
 mix deps.unlock --check-unused
 ```
 
+For a parallel run of the full offline ExUnit suite after setup, use
+`bin/test-parallel` from the umbrella root. It compiles in the test environment
+and runs up to three BEAM processes at once. Use `bin/test-parallel --jobs 2`
+on machines with less CPU or memory. Keep using `mix test` for focused runs,
+the standard failure manifest and single-process troubleshooting.
+
+The runner uses Mix partitions for Call Engine and runs the WebRTC handoff
+file separately from the other Gateway tests. All other applications run
+together with the umbrella database setup. Each group has a private temporary
+directory and failure manifest. The command reports failed groups and exits
+unsuccessfully if any group fails. To repeat one group after compilation,
+run `MIX_ENV=test mix compile` and then, for example,
+`bin/test-parallel --group transfer`.
+
+CI runs those same groups on separate runners. Compilation, formatting,
+static checks, the native thread contract, Console asset builds and Console
+tests must also pass before the combined check succeeds.
+
 For Console assets, use the existing `mix assets.build` and `mix assets.test`
 tasks. Browser workspaces have `npm test`, `npm run check` and
 `npm run build-storybook` at the root. Run `mix help TASK` before unfamiliar Mix

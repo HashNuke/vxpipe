@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Run the offline umbrella tests in independent BEAM processes."""
+
+import argparse
+import asyncio
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE = ROOT / "apps/vxpipe_call_engine"
+GATEWAY = ROOT / "apps/vxpipe_gateway"
+TRANSFER = Path("test/vxpipe/gateway/http/human_transfer_webrtc_test.exs")
+PARTITIONS = 3
+
+
+def groups():
+    # Keep persistence and Console in one VM with the umbrella's Ecto aliases.
+    rest = [str(p.relative_to(ROOT)) for p in sorted(ROOT.glob("apps/*/test"))
+            if p.parent not in (ENGINE, GATEWAY)]
+    gateway = [str(p.relative_to(GATEWAY)) for p in sorted((GATEWAY / "test").rglob("*_test.exs"))
+               if p != GATEWAY / TRANSFER]
+    yield "transfer", GATEWAY, [str(TRANSFER)], None
+    yield "remaining", ROOT, rest, None
+    for index in range(1, PARTITIONS + 1):
+        yield f"engine-{index}", ENGINE, ["--partitions", str(PARTITIONS)], index
+    yield "gateway", GATEWAY, gateway, None
+
+
+async def run_group(job, env, base, slots):
+    name, cwd, paths, partition = job
+    tmp = Path(base) / name
+    tmp.mkdir()
+    child = dict(env, TMPDIR=str(tmp))
+    if partition:
+        child["MIX_TEST_PARTITION"] = str(partition)
+    # Concurrent partitions must not overwrite each other's Mix manifests.
+    command = [
+        "elixir", "-e",
+        'Application.put_env(:ex_unit, :failures_manifest_path, Path.join(System.tmp_dir!(), "failures"))',
+        "-S", "mix", "test", "--no-compile", *paths,
+    ]
+    async with slots:
+        print(f"Starting {name}", flush=True)
+        start = time.monotonic()
+        process = await asyncio.create_subprocess_exec(*command, cwd=cwd, env=child)
+        try:
+            status = await process.wait()
+        finally:
+            if process.returncode is None:
+                process.terminate()
+                await process.wait()
+        print(f"{name} exited {status} in {time.monotonic() - start:.2f}s", flush=True)
+        return status
+
+
+async def run(jobs, env, limit):
+    slots = asyncio.Semaphore(limit)
+    with tempfile.TemporaryDirectory(prefix="vxpipe-") as base:
+        results = await asyncio.gather(*(run_group(job, env, base, slots) for job in jobs))
+    return [job[0] for job, result in zip(jobs, results) if result]
+
+
+def main():
+    jobs = list(groups())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--group", choices=[job[0] for job in jobs],
+                        help="run one group after a separate test compilation (CI)")
+    parser.add_argument("--jobs", type=int, default=3, choices=range(1, len(jobs) + 1),
+                        help="maximum simultaneous local BEAM processes (default 3)")
+    args = parser.parse_args()
+    start = time.monotonic()
+    env = dict(os.environ, MIX_ENV="test")
+    if args.group:
+        jobs = [job for job in jobs if job[0] == args.group]
+    else:
+        subprocess.run(["mix", "compile"], cwd=ROOT, env=env, check=True)
+        # Leave CPU for the other VMs when schedulers have no work.
+        env["ERL_FLAGS"] = env.get("ERL_FLAGS", "") + " +S 2:2 +sbwt none +sbwtdcpu none +sbwtdio none"
+
+    failed = asyncio.run(run(jobs, env, args.jobs))
+    print(f"Parallel test wall time {time.monotonic() - start:.2f}s")
+    if failed:
+        sys.exit("Failed groups: " + ", ".join(failed))
+
+
+if __name__ == "__main__":
+    main()
