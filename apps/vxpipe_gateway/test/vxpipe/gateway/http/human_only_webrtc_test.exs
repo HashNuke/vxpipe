@@ -486,8 +486,23 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
       )
 
     assert_receive {:vxpipe_readiness_changed, ^specialist_ready, %{status: :ready}}, 2_000
-    :ok = send_audio(client, 1, 960, 8_000)
-    assert specialist_client |> await_audio(5_000) |> decodable_pcm_size() == 1_920
+
+    # Exercise the adopted route with 60 ms of audio. A single UDP packet can be lost.
+    started = System.monotonic_time(:millisecond)
+
+    for frame <- 0..2 do
+      receive do
+      after
+        max(started + frame * 20 - System.monotonic_time(:millisecond), 0) -> :ok
+      end
+
+      :ok = send_audio(client, frame + 1, (frame + 1) * 960, 8_000)
+    end
+
+    remaining = max(started + 5_000 - System.monotonic_time(:millisecond), 0)
+    pcm = specialist_client |> await_audio(remaining) |> decode_pcm()
+    assert byte_size(pcm) == 1_920
+    refute pcm == :binary.copy(<<0>>, 1_920)
   end
 
   test "two admitted humans exchange live mix-minus audio over WebRTC" do
@@ -1152,9 +1167,11 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
     refute_receive {:ex_webrtc, ^client, {:rtp, ^output_track_id, _rid, %Packet{}}}, timeout_ms
   end
 
-  defp decodable_pcm_size(packet) do
+  defp decodable_pcm_size(packet), do: byte_size(decode_pcm(packet))
+
+  defp decode_pcm(packet) do
     decoder = Decoder.Native.create(48_000, 1)
-    packet |> then(&Decoder.Native.decode_packet(decoder, &1.payload)) |> byte_size()
+    Decoder.Native.decode_packet(decoder, packet.payload)
   end
 
   defp stop_room_on_exit(plan) do
