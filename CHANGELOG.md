@@ -4,6 +4,8 @@
 
 ### Added
 
+- Check integration submissions offline with
+  [`bin/validate-integrations`](integrations/README.md).
 - Connect Airtable, Intercom, Make, Notion, Slack, Stripe, Supabase and Zapier
   from the [MCP directory](docs/en/usage/integrations.md#connect-an-mcp).
   Choose United States or European Union for Intercom. Listings can also ask

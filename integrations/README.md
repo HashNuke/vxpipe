@@ -50,9 +50,18 @@ Add an integration by submitting a JSON definition in `integrations/`.
 
 ```sh
 python3 -m pip install -r integrations/requirements-dev.txt
-python3 integrations/scripts/validate.py
+bin/validate-integrations
 python3 -m unittest discover -s integrations/tests
 ```
+
+To review submissions before copying them into the catalog, pass one or more
+JSON files. For example, run `bin/validate-integrations /tmp/example-calendar.json`.
+Each file replaces the matching filename in memory or adds a new listing.
+The command checks the resulting catalog against [the schema](schema/schema.json)
+and flags duplicate JSON keys, conflicting categories and invalid MCP choices.
+It reports filenames and exits nonzero on errors. It never writes to the
+catalog, fetches URLs or authenticates. Pull requests run the same check
+without arguments against the full directory.
 
 ## MCP endpoints
 
