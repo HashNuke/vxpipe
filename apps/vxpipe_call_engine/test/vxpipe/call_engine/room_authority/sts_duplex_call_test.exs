@@ -20,6 +20,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
   alias Vxpipe.CallEngine.MediaPolicy.Authority, as: MediaPolicyAuthority
   alias Vxpipe.CallEngine.Provider.MorseCode.{Config, Decoder, Encoder}
   alias Vxpipe.CallEngine.Speech.Session
+  alias Vxpipe.CallEngine.TestDuplexClock
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestCallStartup, TestTransferConnection}
   alias Vxpipe.Providers.MorseCode.DuplexSTSSession
 
@@ -45,7 +46,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
     assert completed.correlation_id == started.correlation_id
     assert completed.endpointing == :inferred_gap
     assert_receive {:vxpipe_event, %AgentSpeechStarted{} = agent_started}, 5_000
-    output = collect_output(context.sink, [])
+    output = collect_output(context)
     assert {:ok, decoder} = Decoder.new(%{context.config | sample_rate: 16_000})
     assert {:ok, _decoder, events} = Decoder.push(decoder, output)
     assert {:partial, "RECEIVED HI"} in events
@@ -70,7 +71,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
     context = room()
     push_sts(context, context.pcm)
     assert_receive {:vxpipe_event, %AgentSpeechStarted{} = started}, 5_000
-    {first_end_ms, generated_ms} = await_first_word(context, 0)
+    {first_end_ms, generated_ms} = await_first_word(context)
 
     assert :ok =
              TestAudioOutputSink.playback_progress(context.sink, first_end_ms, generated_ms)
@@ -78,7 +79,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
     assert {:ok, backchannel} = Encoder.encode(context.config, "I")
     sequence_offset = div(byte_size(context.pcm), 320)
     push_sts(context, backchannel, sequence_offset)
-    _discarded_tail = collect_output(context.sink, [])
+    _discarded_tail = collect_output(context)
     assert :ok = TestAudioOutputSink.playback_completed(context.sink)
 
     assert_receive {:vxpipe_event,
@@ -101,7 +102,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
     <<short_tone::binary-size(160), _::binary>> = tone
     push_sts(context, short_tone, div(byte_size(context.pcm), 320))
 
-    rest = collect_output(sink, [])
+    rest = collect_output(context)
     output = first_frame.payload <> rest
     played = div(byte_size(output) * 1_000, 16_000 * 2)
     assert :ok = TestAudioOutputSink.playback_progress(sink, played, played)
@@ -161,7 +162,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
     assert is_reference(released.speech_to_speech_capability.input_epoch)
     assert Session.provider(:sys.get_state(context.capability).session) == provider
     assert :sys.get_state(provider).hold_log == [{:hold, :started}, {:hold, :ended}]
-    output = collect_output(context.sink, [])
+    output = collect_output(context)
     played = div(byte_size(output) * 1_000, 16_000 * 2)
     assert :ok = TestAudioOutputSink.playback_progress(context.sink, played, played)
     assert :ok = TestAudioOutputSink.playback_completed(context.sink)
@@ -172,7 +173,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
     context = room(%{}, true)
     push_sts(context, context.pcm)
     assert_receive {:vxpipe_event, %AgentSpeechStarted{}}, 5_000
-    {first_end_ms, generated_ms} = await_first_word(context, 0)
+    {first_end_ms, generated_ms} = await_first_word(context)
     assert :ok = TestAudioOutputSink.playback_progress(context.sink, first_end_ms, generated_ms)
 
     state = :sys.get_state(context.authority)
@@ -220,7 +221,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
   test "a soft reply onset reaches the room sink before the louder activation frame" do
     context = room()
     push_sts(context, context.pcm)
-    output = collect_output(context.sink, [])
+    output = collect_output(context)
 
     first_audible =
       output
@@ -262,7 +263,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
 
     assert {:ok, tone} = Encoder.encode(context.config, "I")
     push_sts(context, tone, div(byte_size(context.pcm), 320))
-    _discarded_tail = collect_output(sink, [])
+    _discarded_tail = collect_output(context)
     assert :ok = TestAudioOutputSink.playback_completed(sink)
 
     assert_receive {:vxpipe_event,
@@ -275,11 +276,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
     assert_receive {:vxpipe_event, %ToolCallCompleted{}}, 5_000
     assert :sys.get_state(context.authority).sts_tool_calls == %{}
 
-    output = collect_output(sink, [])
+    output = collect_output(context)
     settle_output(sink, output)
     assert_receive {:vxpipe_event, %TextOutput{text: "RECEIVED I"}}, 5_000
 
-    output = collect_output(sink, [])
+    output = collect_output(context)
     settle_output(sink, output)
     assert_receive {:vxpipe_event, %TextOutput{text: "RECEIVED TEXT OK"}}, 5_000
   end
@@ -446,7 +447,11 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
     end
   end
 
-  defp await_first_word(context, generated_ms) do
+  defp await_first_word(context) do
+    await_first_word(context, 0, TestDuplexClock.freeze(context.capability, 10_000))
+  end
+
+  defp await_first_word(context, generated_ms, clock) do
     output = :sys.get_state(context.capability).active_output
 
     first =
@@ -461,23 +466,34 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
         receive do
           {:test_audio_output, sink, frame} when sink == context.sink ->
             duration = div(byte_size(frame.payload) * 1_000, frame.sample_rate * 2)
-            await_first_word(context, generated_ms + duration)
+
+            await_first_word(
+              context,
+              generated_ms + duration,
+              TestDuplexClock.reset_budget(clock)
+            )
         after
-          10_000 -> flunk("first aligned word did not reach the room sink")
+          0 -> await_first_word(context, generated_ms, TestDuplexClock.advance_frame!(clock))
         end
     end
   end
 
-  defp collect_output(sink, frames) do
+  defp collect_output(context) do
+    clock = TestDuplexClock.freeze(context.capability, 10_000)
+    collect_output(context.sink, [], clock)
+  end
+
+  defp collect_output(sink, frames, clock) do
     receive do
       {:test_audio_output, ^sink, frame} ->
         assert frame.sample_rate == 16_000
-        collect_output(sink, [frame.payload | frames])
+        collect_output(sink, [frame.payload | frames], TestDuplexClock.reset_budget(clock))
 
       {:test_audio_output_finish, ^sink, _turn} ->
         frames |> Enum.reverse() |> IO.iodata_to_binary()
     after
-      10_000 -> flunk("duplex reply did not reach the room sink")
+      0 ->
+        collect_output(sink, frames, TestDuplexClock.advance_frame!(clock))
     end
   end
 
