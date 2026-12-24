@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Stage a release in an isolated website checkout. Git promotes the complete build."""
+import fcntl
+import gzip
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tarfile
+import tempfile
+
+SCHEMA = "https://schemas.agentskills.io/discovery/0.2.0/schema.json"
+BASE = "/.well-known/agent-skills/"
+
+
+def semver(text):
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", text):
+        raise ValueError("Expected a stable major.minor.patch version")
+    return tuple(map(int, text.split(".")))
+
+
+def package(source):
+    if source.is_symlink():
+        raise ValueError("Skill root must be a directory")
+    files = {}
+    for path in sorted(source.rglob("*")):
+        name = path.relative_to(source).as_posix()
+        if path.is_symlink() or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_./-]*", name):
+            raise ValueError(f"Unsafe input: {name}")
+        if path.is_dir() or name == "VERSION":
+            continue
+        if not path.is_file() or not re.fullmatch(r"SKILL.md|references/.+\.md|scripts/.+\.py", name):
+            raise ValueError(f"Unexpected resource: {name}")
+        files[name] = path.read_bytes()
+    if source.name == "vxpipe-flow-editor":
+        required = {"scripts/bind_prompt.py", "references/prompts.md", "references/resources.md",
+                    "references/settings.md", "references/verification.md"}
+        if required - files.keys():
+            raise ValueError("Incomplete flow editor skill")
+    for name, data in files.items():
+        if name.endswith(".md"):
+            for target in re.findall(r"\]\(([^)#]+)", data.decode()):
+                if "://" not in target and os.path.normpath(Path(name).parent / target) not in files:
+                    raise ValueError(f"Missing resource: {target}")
+    header = files["SKILL.md"].decode().split("---\n", 2)[1]
+    metadata = dict(line.split(": ", 1) for line in header.splitlines())
+    if metadata["name"] != source.name or not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", source.name):
+        raise ValueError("Invalid skill name")
+    stream = io.BytesIO()
+    with gzip.GzipFile(fileobj=stream, mode="wb", mtime=0) as zipped:
+        with tarfile.open(fileobj=zipped, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+            for name, data in files.items():
+                member = tarfile.TarInfo(name)
+                member.size = len(data)
+                member.mode = 0o755 if name.startswith("scripts/") else 0o644
+                tar.addfile(member, io.BytesIO(data))
+    return metadata["description"], stream.getvalue()
+
+
+def atomic(path, content, immutable=False):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        temp = Path(handle.name)
+        handle.write(content)
+    try:
+        temp.chmod(0o644)
+        if immutable:
+            try:
+                os.link(temp, path)
+            except FileExistsError:
+                pass
+            if path.is_symlink() or path.read_bytes() != content:
+                raise ValueError("Archive verification failed. Bump VERSION for changed content.")
+        else:
+            temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def catalogue(entries):
+    sections = ["""---
+title: Agent skills
+description: Install and update Vxpipe skills for your coding agent.
+---
+
+Installing a skill grants no workspace access. Connect [Platform MCP](/en/docs/usage/platform-mcp/) to your own installation separately. Review the tenants and deny the connection if the permissions are broader than needed.
+
+For clients supporting Agent Skills Discovery, add [the Vxpipe index](/.well-known/agent-skills/index.json) and select the skill by name. Refresh the index to check for updates.
+
+For a manual install, download the archive, compare its SHA-256 with the digest below and unpack it into a new directory named after the skill. Keep SKILL.md, references and scripts together. Use the directory under `~/.agents/skills/` for Codex or OpenCode, or `~/.claude/skills/` for Claude Code. To update, verify the new download and replace the old directory. Start a fresh session.
+"""]
+    for entry in entries:
+        name, url = entry["name"], entry["url"]
+        if entry["type"] == "archive" and url.startswith(BASE + name + "-"):
+            version = url[len(BASE + name + "-"):-7]
+            sections.append(f"""
+## {name}
+
+{entry['description']}
+
+[Download {name} {version}]({url})
+
+`{entry['digest']}`
+""")
+    sections.append("""
+Try asking your agent to use vxpipe-flow-editor to inspect the available services and draft a library receptionist flow. Ask it to show the draft without saving, publishing or calling.
+""")
+    return "".join(sections).encode()
+
+
+def rules(path, content):
+    start, end = "# BEGIN Vxpipe skills", "# END Vxpipe skills"
+    text = path.read_text() if path.exists() else ""
+    if start in text:
+        before, _, rest = text.partition(start)
+        _, marker, after = rest.partition(end)
+        if not marker:
+            raise ValueError("Invalid generated rules")
+        text = before + after.lstrip("\n")
+    prefix = text.rstrip() + "\n" if text else ""
+    atomic(path, (prefix + start + "\n" + content + end + "\n").encode())
+
+
+def publish(source, site):
+    for directory in ("public/.well-known/agent-skills", "src/content/docs/en/docs"):
+        parent = site
+        for part in Path(directory).parts:
+            parent /= part
+            if parent.is_symlink():
+                raise ValueError("Unsafe output directory")
+    description, data = package(source)
+    version = (source / "VERSION").read_text().strip()
+    number = semver(version)
+    name = source.name
+    folder = site / "public" / BASE.strip("/")
+    folder.mkdir(parents=True, exist_ok=True)
+    index = folder / "index.json"
+    for path in (index, site / "public/_headers", site / "public/_redirects"):
+        if path.is_symlink():
+            raise ValueError("Unsafe output file")
+    document = json.loads(index.read_bytes()) if index.exists() else {"$schema": SCHEMA, "skills": []}
+    if document["$schema"] != SCHEMA:
+        raise ValueError("Unknown schema")
+    entries = document["skills"]
+    prefix = BASE + name + "-"
+    digest = "sha256:" + hashlib.sha256(data).hexdigest()
+    for prior in entries:
+        if prior["name"] == name:
+            url = prior["url"]
+            if url == prefix + version + ".tar.gz" and prior["digest"] != digest:
+                raise ValueError("Refusing to replace indexed bytes")
+            if not url.startswith(prefix) or not url.endswith(".tar.gz") or semver(url[len(prefix):-7]) > number:
+                raise ValueError("Refusing to replace a newer or unknown release")
+            pinned = folder / url[len(BASE):]
+            if pinned.is_symlink() or "sha256:" + hashlib.sha256(pinned.read_bytes()).hexdigest() != prior["digest"]:
+                raise ValueError("Invalid pinned archive")
+    filename = f"{name}-{version}.tar.gz"
+    atomic(folder / filename, data, immutable=True)
+    entry = dict(name=name, description=description, type="archive", url=BASE + filename,
+                 digest=digest)
+    document["skills"] = sorted([item for item in entries if item["name"] != name] + [entry],
+                                key=lambda item: item["name"])
+    atomic(site / "src/content/docs/en/docs/skills.md", catalogue(document["skills"]))
+    headers = "/en/docs/skills/\n  Cache-Control: no-cache\n"
+    headers += f"{BASE}index.json\n  Cache-Control: no-cache\n  Content-Type: application/json\n"
+    for archive in sorted(folder.glob("*.tar.gz")):
+        headers += f"{BASE}{archive.name}\n  Cache-Control: public, max-age=31536000, immutable\n  Content-Type: application/gzip\n"
+    rules(site / "public/_headers", headers)
+    rules(site / "public/_redirects", "/docs/skills /en/docs/skills/ 302\n/docs/skills/ /en/docs/skills/ 302\n")
+    atomic(index, (json.dumps(document, indent=2) + "\n").encode())
+
+
+if __name__ == "__main__":
+    skill, checkout = map(Path, sys.argv[1:])
+    lock = os.open(checkout, os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        publish(skill, checkout)
+    finally:
+        os.close(lock)
