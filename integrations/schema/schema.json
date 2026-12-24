@@ -236,17 +236,6 @@
                   "additionalProperties": false
                 }
               ]
-            },
-            "legacy_setup_notes": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 1000
-            },
-            "legacy_endpoint": {
-              "type": "string",
-              "format": "uri",
-              "pattern": "^https://(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?[.])+[a-z][a-z0-9-]*[a-z0-9]/[a-zA-Z0-9_~./-]*$",
-              "maxLength": 2048
             }
           },
           "required": [
@@ -278,23 +267,6 @@
             "required": [
               "authentication"
             ]
-          },
-          "dependentRequired": {
-            "legacy_setup_notes": ["legacy_endpoint"]
-          },
-          "dependentSchemas": {
-            "legacy_endpoint": {
-              "properties": {
-                "endpoint": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "const": "select"
-                    }
-                  }
-                }
-              }
-            }
           }
         },
         {

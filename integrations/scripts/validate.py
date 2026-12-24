@@ -22,8 +22,6 @@ def validate_choices(connection):
         raise ValueError("Duplicate MCP option label or URL")
     if any(segment in {".", ".."} for url in urls for segment in url.split("/")):
         raise ValueError("Use a normalized MCP URL")
-    if "legacy_endpoint" in connection and connection["legacy_endpoint"] not in urls:
-        raise ValueError("Legacy endpoint must be an offered URL")
 
 
 def main():

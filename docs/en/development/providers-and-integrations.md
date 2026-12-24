@@ -225,23 +225,15 @@ separate complete local connection-status projection. It sends the immutable
 installation release version in `X-VxPipe-Version`, never tenant IDs, grants or
 local connection state. Directory origin is host configuration.
 
-Console reads `/v2/categories` and `/v2/integrations`. Both versions use
-envelope schema version 1. Only v2 returns dropdown and custom endpoint objects.
-The publisher projects explicit legacy URLs into v1 and omits other object
-endpoints before it counts or paginates results. Cursors are version-specific.
+Console reads `/v1/categories` and `/v1/integrations`. Schema version 1 supports
+fixed HTTPS URLs, labeled dropdowns and custom URL setup.
 
 A new dropdown connection sends `endpoint_choice` beside `listing` to Console.
 Console resolves it against that exact entry revision. Only the concrete URL
 enters the saved snapshot. A custom shortcut uses the ordinary custom request
 without a listing reference. Neither value goes to the directory.
 
-Deploy the publisher with both routes first. Verify both with the installation
-version header, then release Console. Publish the Intercom definition last,
-in a separate change to the catalog on main. Check that v1 still returns the
-US URL and v2 offers both regions. To roll back, restore the previous fixed
-definitions and verify the resulting snapshot before reverting Console.
-Keep the dual-version publisher until v2 clients and retained object snapshots
-have drained. Saved accounts require no migration.
+Saved accounts require no migration.
 
 The envelope identifies `schema_version`, permanent `directory_id`, opaque
 `revision`, `resource`, version echo, items and authoritative pagination. Integration

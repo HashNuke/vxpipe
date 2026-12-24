@@ -43,7 +43,7 @@ defmodule Vxpipe.Console.MCPBrowserOutagesTest do
     assert MCPBrowserOutages.snapshot(state).forwarded == 0
 
     Req.Test.expect(__MODULE__, fn conn ->
-      assert conn.request_path == "/v2/integrations"
+      assert conn.request_path == "/v1/integrations"
       assert conn.query_string == "category=calendar&limit=20"
       assert get_req_header(conn, "x-vxpipe-version") == ["0.1.0"]
       assert get_req_header(conn, "if-none-match") == ["previous"]
@@ -112,7 +112,7 @@ defmodule Vxpipe.Console.MCPBrowserOutagesTest do
     state = start_supervised!({MCPBrowserOutages, upstream: "http://127.0.0.1:41872"})
     options = %{state: state, http_options: [plug: {Req.Test, __MODULE__}]}
 
-    assert conn(:post, "/v2/integrations")
+    assert conn(:post, "/v1/integrations")
            |> MCPBrowserDirectoryProxy.call(options)
            |> Map.fetch!(:status) == 404
 
@@ -140,7 +140,7 @@ defmodule Vxpipe.Console.MCPBrowserOutagesTest do
   end
 
   defp proxy(state) do
-    conn(:get, "/v2/integrations?category=calendar&limit=20")
+    conn(:get, "/v1/integrations?category=calendar&limit=20")
     |> put_req_header("x-vxpipe-version", "0.1.0")
     |> put_req_header("if-none-match", "previous")
     |> put_req_header("authorization", "synthetic-private")

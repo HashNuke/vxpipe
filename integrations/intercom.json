@@ -32,9 +32,7 @@
     },
     "authentication": {
       "type": "bearer"
-    },
-    "legacy_endpoint": "https://mcp.intercom.com/mcp",
-    "legacy_setup_notes": "For US-hosted workspaces only. Use an Intercom API access token with the required workspace permissions. For EU hosting, add the EU endpoint from the documentation as a custom MCP connection."
+    }
   },
   "setup_notes": "Choose the region where your workspace is hosted. Use an Intercom API access token with the required workspace permissions."
 }

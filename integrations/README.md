@@ -84,11 +84,6 @@ contain visible text and fit in 80 characters. Use canonical HTTPS URLs with
 lowercase hostnames, a slash and a simple path. Omit credentials, templates,
 queries, fragments and dot segments. Keep each URL within 2,048 characters.
 
-When migrating a previously published fixed listing, set
-`connection.legacy_endpoint` to its original URL, which must still be a choice.
-Use `connection.legacy_setup_notes` to preserve the original guidance for
-older clients. Both fields are publisher-only. New listings omit both.
-
 If each account has its own URL, include setup guidance on the listing and
 use this connection object. Omit authentication. The operator supplies a
 nonsecret URL and configures a custom account.
