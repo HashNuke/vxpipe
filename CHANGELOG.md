@@ -11,7 +11,8 @@
   Connection loss hides speaker activity and switches to periodic refresh.
 - Connect a coding agent from the optional Platform MCP step in onboarding.
   Switch between Services and Platform MCP or continue without granting access.
-- Install the versioned vxpipe-flow-editor skill from the [skills catalogue](https://vxpipe.com/docs/skills) or discover it through the agent skills index.
+- Install vxpipe-flow-editor from the [skills catalogue](https://vxpipe.com/docs/skills)
+  or the agent skills index. Both link to versioned GitHub release downloads.
 - Check integration submissions offline with
   [`bin/validate-integrations`](integrations/README.md).
 - Connect Airtable, Intercom, Make, Notion, Slack, Stripe, Supabase and Zapier

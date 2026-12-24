@@ -17,8 +17,10 @@ Read [Platform MCP](../docs/en/usage/platform-mcp.md) for permissions and availa
 
 ## Release a skill
 
-The flow editor has its own stable major.minor.patch in `vxpipe-flow-editor/VERSION`. Bump it whenever the portable files change. Run `python3 -B -m unittest discover skills/test`. The [discovery draft](https://github.com/cloudflare/agent-skills-discovery-rfc) schema version is independent.
+The flow editor has its own stable major.minor.patch in `vxpipe-flow-editor/VERSION`. Bump it whenever the portable files change. Run `python3 -B -m unittest discover skills/test` locally. The [discovery draft](https://github.com/cloudflare/agent-skills-discovery-rfc) schema version is independent.
 
-The documentation workflow imports the handbook, then runs `bin/publish-skills skills/vxpipe-flow-editor SITE` against a fresh website checkout. It verifies immutable archive bytes before updating the catalogue and index. The workflow compares the built static files with the staged originals. Only a successful build reaches the website branch, in one fast-forward push. A rejected push needs a fresh checkout and rebuild. Keep prior archives in the website tree. Never reuse a released version or edit the generated index by hand.
+On the documentation branch (normally main), the documentation workflow runs `bin/publish-skills skills/vxpipe-flow-editor`. This is a publishing command that uses GitHub CLI and GITHUB_SHA. It creates a public release such as `skills-vxpipe-flow-editor-v1.0.0` on vxpipe/vxpipe with a single packaged asset and keeps the application release marked latest. It reuses existing releases only after checking the exact downloaded bytes. Never edit a released asset or reuse a tag. Repository-wide immutability is optional and the publisher never enables it.
 
-After deployment, request `/.well-known/agent-skills/index.json` with the previous ETag, download the referenced archive and compare its SHA-256 with the index. Check the original pinned URL and the catalogue at `/docs/skills` too.
+The website checkout independently downloads the public asset without credentials, verifies SHA-256, then generates the index and catalogue from the same metadata. Only a successful build reaches the website branch in one fast-forward push. If a download or build fails, fix the problem and rerun the documentation workflow. An unchanged verified release can be reused. For a conflicting or damaged release, investigate and cut a new version. Do not delete older downloads.
+
+After deployment, request `/.well-known/agent-skills/index.json` with the previous ETag, follow the GitHub download redirects and compare the SHA-256 with the index. Check the original pinned URL and the catalogue at `/docs/skills` too.
