@@ -21,7 +21,6 @@ export function CallDetailsPage({
   initialTab = "chat",
   reconnecting,
   initialHistoryFilters,
-  compactStatus,
   audioQuality,
 }: {
   state: CallDetailsPageState;
@@ -29,7 +28,6 @@ export function CallDetailsPage({
   contextHref?: (path: string) => string;
   recordingHref?: string | null;
   playbackHref?: string;
-  compactStatus?: boolean;
   initialHistoryFilters?: Partial<HistoryFilters>;
   reconnecting?: boolean;
   initialTab?: CallConsoleProps["initialTab"];
@@ -50,7 +48,7 @@ export function CallDetailsPage({
     <CallDetailsConsoleHeader
       callId={state.callId}
       flowRevision={state.flowRevision}
-      indicator={compactStatus && state.status === "ready" && <CallArchiveIndicator details={state.controller.details} />}
+      indicator={state.status === "ready" && <CallArchiveIndicator details={state.controller.details} />}
       breadcrumbs={[
         { label: "Tenants", href: contextHref("/admin") },
         {
@@ -71,7 +69,6 @@ export function CallDetailsPage({
       {reconnecting && <span role="status" className="text-xs text-[var(--admin-amber)]">Reconnecting · Checking every 10 seconds</span>}
       {state.status === "ready" ? (
         <CallArchiveStatus
-          compact={compactStatus}
           tenantKey={state.tenant.key}
           callId={state.callId}
           details={state.controller.details}

@@ -72,7 +72,6 @@ export function CallDetailsStory({
       playbackHref={playbackError ? "data:audio/wav;base64,AAAA" : new URL("./stories/sample-conversation.mp3", import.meta.url).href}
       recordingHref={downloadAvailable ? new URL("./stories/sample-recording.mka", import.meta.url).href : null}
       contextHref={(path) => adminStoryHref(path, theme)}
-      compactStatus
       reconnecting={reconnecting}
       state={sequence?.page ?? state}
       initialTab={initialTab}

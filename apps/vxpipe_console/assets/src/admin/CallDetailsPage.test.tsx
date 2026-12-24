@@ -139,11 +139,17 @@ test("clears the partial history warning when the archive gap is filled", () => 
   const snapshot = state.controller.details.getSnapshot();
   const store = createCallDetailsStore(snapshot);
   render(<CallDetailsPage state={{...state, controller: {details: store}}} />);
-  expect(screen.getByRole("status")).toHaveTextContent("Partial history");
+  const warning = screen.getByRole("button", { name: "Partial history" });
+  expect(warning).toHaveAccessibleDescription("Some messages or events may be missing from this call’s history.");
+  fireEvent.click(warning);
+  expect(screen.getByRole("dialog")).toBeVisible();
   act(() => { store.replaceBaseline({...snapshot, completeness: {
     state: "complete", missingSequenceCount: 0, droppedLiveRecords: 0,
   }}); });
-  expect(screen.queryByText("Partial history")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Partial history" })).toBeNull();
+  expect(screen.getByText("Call warnings cleared")).toHaveAttribute("aria-live", "polite");
+  act(() => { store.replaceBaseline(snapshot); });
+  expect(screen.getByRole("button", { name: "Partial history" })).toHaveAttribute("aria-expanded", "false");
 });
 
 test("offers a recording download when the call was recorded", () => {
@@ -241,7 +247,7 @@ test("a history gap takes priority over exclusions and clears without replacing 
   if (state.status !== "ready") throw new Error("Expected a recorded call");
   const baseline = state.controller.details.getSnapshot();
   const details = createCallDetailsStore(baseline);
-  render(<CallDetailsPage compactStatus state={{ ...state, controller: { details } }} />);
+  render(<CallDetailsPage state={{ ...state, controller: { details } }} />);
   const player = screen.getByLabelText("Call recording") as HTMLAudioElement;
   player.currentTime = 3;
   act(() => { details.replaceBaseline({ ...baseline, completeness: {
