@@ -22,6 +22,7 @@ export type OnboardingProvider = {
 };
 
 export type OnboardingPageState = {
+  mcpEndpoint?: string;
   directory?: import("./serviceBindingsApi").BindingDirectory;
   tenant:
     | { status: "creating"; name: string }

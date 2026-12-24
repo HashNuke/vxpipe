@@ -1484,6 +1484,7 @@ function RoutedApp({
     const canEdit = tenant.status === "ready" && !!principal && canWriteTenantCredentials(principal.role, membershipAccess(principal.user, tenant.key));
     return (
       <OnboardingPage
+        mcpEndpoint={onboarding.mcpEndpoint}
         onRetry={() => setOnboardingReload((version) => version + 1)}
         onDashboard={tenant.status === "ready" ? async () => {
           const response = await fetchImpl("/api/onboarding/demo-tenant/complete", {
@@ -1784,6 +1785,7 @@ async function loadOnboarding(
   );
   return {
     tenant: { status: "ready", key: tenant.key, name: tenant.name },
+    mcpEndpoint: tenant.mcpEndpoint,
     directory,
     providers,
     servicesReady,

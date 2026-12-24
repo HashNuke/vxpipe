@@ -3,10 +3,13 @@ defmodule Vxpipe.Console.AdminOnboardingController do
 
   use Phoenix.Controller, formats: [:json]
 
+  alias Vxpipe.Gateway.OAuth.Configuration
+
   def ensure_demo_tenant(conn, _params) do
     case Vxpipe.Calls.ensure_demo_tenant(conn.assigns.user_principal) do
       {:ok, tenant} ->
         json(conn, %{
+          mcp_endpoint: mcp_endpoint(),
           tenant: %{
             key: tenant.key,
             name: tenant.name,
@@ -23,6 +26,15 @@ defmodule Vxpipe.Console.AdminOnboardingController do
         conn
         |> put_status(503)
         |> json(%{error: %{code: "demo_tenant_unavailable"}})
+    end
+  end
+
+  defp mcp_endpoint do
+    options = Configuration.build(Application.get_env(:vxpipe_console, :oauth, []))
+
+    case Configuration.resolve(options) do
+      {:ok, %{enabled: true, resource: resource}} -> resource
+      _ -> nil
     end
   end
 

@@ -93,7 +93,7 @@ test("Demo reopens onboarding until dashboard completion succeeds", async () => 
     }
     if (url.pathname === "/admin/api/session") return response({ user, role: { ...role, kind: "superadmin" } });
     if (url.pathname === "/api/onboarding/demo-tenant") {
-      return response({ tenant: { key, name: "Demo", created_at: "2026-10-13T00:00:00Z" } });
+      return response({ mcp_endpoint: "https://install.example.com/mcp", tenant: { key, name: "Demo", created_at: "2026-10-13T00:00:00Z" } });
     }
     if (url.pathname.endsWith("/service-bindings")) return response({
       tenant: { key, name: "Demo" }, bindings: [], model_catalog: modelCatalogFixture, provider_capabilities: {},
@@ -108,6 +108,7 @@ test("Demo reopens onboarding until dashboard completion succeeds", async () => 
     return base(input);
   });
   const first = render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect MCP" }));
   fireEvent.click(await screen.findByRole("button", { name: "Go to dashboard" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not finish onboarding");
   expect(window.location.pathname).toBe("/getting-started");

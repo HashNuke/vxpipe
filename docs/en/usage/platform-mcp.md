@@ -13,6 +13,9 @@ than an API key.
 
 ## Connect a client
 
+In **Getting started**, choose **Connect MCP** or select **Platform MCP** in the progress list. Choose your client and copy the setup instructions for this installation. If you already connected, skip registration. You can return to **Services** at any time. **Go to dashboard** finishes setup without requiring a grant. If MCP is disabled or unavailable, finish directly from Services.
+
+
 Configure an OAuth-capable MCP client with `https://YOUR_HOST/mcp`. Complete
 Console login and consent. Do not attach a static Vxpipe API key. The client acts
 within the user's current role, tenant access and approved grant.
