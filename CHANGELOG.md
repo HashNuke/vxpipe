@@ -6,8 +6,9 @@
 
 - In Call Details, open the icon after the call ID to see recording exclusions,
   missing audio and gaps in call history together.
-- Preview optional Platform MCP onboarding, live activity and reconnecting
-  states in Console Storybook.
+- Follow active calls in Call Details with automatic updates for messages,
+  transfers and tool results. Connection loss switches to periodic refresh.
+- Preview optional Platform MCP onboarding in Console Storybook.
 - Check integration submissions offline with
   [`bin/validate-integrations`](integrations/README.md).
 - Connect Airtable, Intercom, Make, Notion, Slack, Stripe, Supabase and Zapier
