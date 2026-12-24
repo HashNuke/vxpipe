@@ -13,8 +13,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
-    name: Umbrella and Console checks
+  beam:
+    name: Mix (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [quality, transfer, engine-1, engine-2, engine-3, gateway, remaining]
     # Newest available Ubuntu image; 26.04 is in public preview as of 2026-09-13.
     runs-on: ubuntu-26.04
     timeout-minutes: 45
@@ -25,7 +29,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:18
+        image: ${{ matrix.group == 'remaining' && 'postgres:18' || '' }}
         env:
           POSTGRES_USER: postgres
           POSTGRES_DB: vxpipe_test
@@ -67,6 +71,7 @@ jobs:
           key: mix-ubuntu-26.04-${{ runner.arch }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'mix.exs', 'apps/*/mix.exs', 'bin/patch-hex-diagnostics') }}
 
       - name: Set up Node.js
+        if: matrix.group == 'quality'
         uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -84,32 +89,74 @@ jobs:
           mix deps.compile ortex --include-children
 
       - name: Test dependency preparation
-        run: python3 test/shell/setup_test.py
+        if: matrix.group == 'quality'
+        run: |
+          python3 test/shell/setup_test.py
+          python3 test/shell/parallel_test.py
 
       - name: Check formatting
+        if: matrix.group == 'quality'
         run: mix format --check-formatted
 
       - name: Compile with warnings as errors
         run: mix compile --warnings-as-errors
 
       - name: Run Credo
+        if: matrix.group == 'quality'
         run: mix credo --strict
 
       - name: Check for unused locked dependencies
+        if: matrix.group == 'quality'
         run: mix deps.unlock --check-unused
 
       - name: Install Console assets
+        if: matrix.group == 'quality'
         run: mix assets.setup
 
       - name: Type-check and build Console assets
+        if: matrix.group == 'quality'
         run: mix assets.build
 
-      - name: Test Console assets
-        run: mix assets.test
-
       - name: Verify Silero native thread contract in a fresh VM
+        if: matrix.group == 'quality'
         working-directory: apps/vxpipe_call_engine
         run: mix test test/vxpipe/call_engine/speech/silero_native_threads_test.exs --only native_thread_contract
 
-      - name: Test umbrella
-        run: mix test
+      - name: Test umbrella group
+        if: matrix.group != 'quality'
+        run: bin/test-parallel --group "${{ matrix.group }}"
+
+  console:
+    name: Console tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/vxpipe_console/assets/package-lock.json
+      # The Console imports the locally built SDK workspaces.
+      - run: npm ci
+      - run: npm run build
+      - run: npm ci
+        working-directory: apps/vxpipe_console/assets
+      - run: npm test
+        working-directory: apps/vxpipe_console/assets
+
+  # Preserve the existing required status across all matrix jobs.
+  checks:
+    name: Umbrella and Console checks
+    needs: [beam, console]
+    if: always()
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Require every group to pass
+        run: |
+          test "${{ needs.beam.result }}" = success
+          test "${{ needs.console.result }}" = success
