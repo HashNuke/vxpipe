@@ -225,17 +225,31 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
       {_, _, dial, authority} = start_desk("backup")
       send(authority, {:vxpipe_staff_released, dial.entry_attempt, self(), unquote(reason)})
 
-      receive do
-        {:test_outbound_leg_connect, _, _, _} ->
-          flunk("backup dial preceded the failure fact")
+      # The writer and dialer run independently. The room sequences both facts
+      # before dispatching the backup dial.
+      assert_receive {:test_archive_fact,
+                      %{
+                        kind: :participant_transfer_failed,
+                        sequence: failure_sequence,
+                        payload: %{"destination_flow_key" => "desk", "cause" => unquote(cause)}
+                      }},
+                     1500
 
-        {:test_archive_fact, %{kind: :participant_transfer_failed, payload: payload}} ->
-          assert payload["cause"] == unquote(cause)
-      after
-        1500 -> flunk("missing primary failure fact")
-      end
+      assert_receive {:test_archive_fact,
+                      %{
+                        kind: :participant_transfer_started,
+                        sequence: backup_sequence,
+                        payload: %{
+                          "destination_flow_key" => "backup",
+                          "trigger" => %{"reason" => "primary_failed"}
+                        }
+                      }},
+                     1500
 
-      assert_receive {:test_outbound_leg_connect, _, %{to: "+15550001002"}, _}, 2000
+      assert failure_sequence < backup_sequence
+      assert_receive {:test_outbound_leg_connect, _, backup, _}, 2000
+      assert backup.to == "+15550001002"
+      refute_received {:test_outbound_leg_connect, _, _, _}
     end
   end
 
