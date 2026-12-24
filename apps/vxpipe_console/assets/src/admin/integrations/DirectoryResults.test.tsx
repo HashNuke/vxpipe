@@ -22,3 +22,15 @@ test("failed pagination keeps the rows visible with actions disabled until retry
   fireEvent.click(screen.getByRole("button", { name: "Edit Google" }));
   expect(edit).toHaveBeenCalledOnce();
 });
+
+test("an existing custom account can be managed while another choice is free", () => {
+  const connect = vi.fn();
+  const item = { id: "intercom", name: "Intercom", capabilities: [], summary: "", connect,
+    connections: [], mcpConnections: [{ id: "us", serverName: "US account", connected: true,
+      inherited: false, inheritedReadOnly: false, open: vi.fn() }] };
+  render(<DirectoryResults items={[item]} sectionName="Support" connected={false} status="ready"
+    selectCursor={vi.fn()} onRetry={vi.fn()} />);
+  expect(screen.getByRole("button", { name: "Manage US account" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Connect Intercom" }));
+  expect(connect).toHaveBeenCalledOnce();
+});

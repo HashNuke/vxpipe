@@ -30,3 +30,19 @@ test("the directory owns the dialog and closes it after a simulated sign-in hand
   fireEvent.click(connect);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
+
+test("an environment change rediscovers the selected resource before OAuth", async () => {
+  render(<meta.component environment />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect Calendar tools" }));
+  const choose = (value: string) => fireEvent.change(screen.getByLabelText("Environment"), { target: { value } });
+  const button = () => within(screen.getByRole("dialog")).getByRole("button", { name: "Connect" });
+  const sandbox = "https://sandbox.example.test/mcp";
+  choose(sandbox);
+  choose("https://calendar.example.test/mcp");
+  choose(sandbox);
+  expect(button()).toBeDisabled();
+  expect(screen.getByText(sandbox)).toBeVisible();
+  await waitFor(() => expect(button()).toBeEnabled(), { timeout: 3000 });
+  fireEvent.click(button());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});

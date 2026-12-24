@@ -27,14 +27,15 @@ Add an integration by submitting a JSON definition in `integrations/`.
    with the largest actual pixel dimensions (including ICO frames). Do not use
    an unrelated social-preview image, guess a larger URL, or use a monochrome
    pinned-tab mask when a full-color icon is available. Include the candidates
-   and their dimensions in your pull request.
+   and their dimensions in your pull request. Keep exactly one selected
+   `icon_url` per MCP and at most one per native integration. Keep alternate
+   logo URLs out of catalog files and discovery reports.
    Native providers whose landing page declares no usable icon may omit
    `icon_url`; the directory omits their logo and clients use a neutral icon.
    MCP definitions still require a declared icon. Do not use an empty string,
    null, guessed branding, or omit a supplied icon merely because a fetch fails.
 5. Set `kind` and `connection` using the official integration documentation.
-   For MCP, supply the complete HTTPS endpoint, `streamable_http` transport and
-   authentication recipe. Endpoint paths are significant.
+   For MCP, use `streamable_http` and choose one [endpoint form](#mcp-endpoints).
 6. Optionally add `minimum_vxpipe_version`, such as `"0.2.0"`, when a minimum
    VxPipe release is known. Use a complete SemVer value without a `v` prefix.
    Omission means no additional version minimum is declared; it is not a claim
@@ -53,7 +54,54 @@ python3 integrations/scripts/validate.py
 python3 -m unittest discover -s integrations/tests
 ```
 
-MCP authentication recipes:
+## MCP endpoints
+
+Use a complete URL string for a fixed destination, for example
+`"endpoint": "https://mcp.notion.com/mcp"`. Include the authentication recipe.
+
+For a finite set of destinations, use one dropdown and a shared recipe.
+Choose a field label that makes sense for the service, such as Region or
+Environment. No option is preselected.
+
+```json
+{
+  "type": "mcp",
+  "transport": "streamable_http",
+  "endpoint": {
+    "type": "select",
+    "label": "Environment",
+    "options": [
+      {"label": "Production", "value": "https://tools.example.com/mcp"},
+      {"label": "Sandbox", "value": "https://sandbox.example.com/mcp"}
+    ]
+  },
+  "authentication": {"type": "bearer"}
+}
+```
+
+Supply 2–16 choices with unique labels and distinct URLs. Labels must
+contain visible text and fit in 80 characters. Use canonical HTTPS URLs with
+lowercase hostnames, a slash and a simple path. Omit credentials, templates,
+queries, fragments and dot segments. Keep each URL within 2,048 characters.
+
+When migrating a previously published fixed listing, set
+`connection.legacy_endpoint` to its original URL, which must still be a choice.
+Use `connection.legacy_setup_notes` to preserve the original guidance for
+older clients. Both fields are publisher-only. New listings omit both.
+
+If each account has its own URL, include setup guidance on the listing and
+use this connection object. Omit authentication. The operator supplies a
+nonsecret URL and configures a custom account.
+
+```json
+{
+  "type": "mcp",
+  "transport": "streamable_http",
+  "endpoint": {"type": "custom"}
+}
+```
+
+## MCP authentication recipes
 
 | Type | Fields |
 | --- | --- |

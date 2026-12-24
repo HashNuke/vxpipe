@@ -20,7 +20,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Request do
       {:ok,
        %{
          resource: Atom.to_string(resource),
-         url: origin <> "/v1/" <> Atom.to_string(resource),
+         url: origin <> "/v2/" <> Atom.to_string(resource),
          params: params,
          headers: [
            {"accept", "application/json"},

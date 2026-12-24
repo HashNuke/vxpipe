@@ -28,7 +28,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Listing do
   def resolve(reference, options \\ []) do
     with {:ok, request} <- lookup_request(reference) do
       fetcher = Keyword.get(options, :fetcher, &Cache.fetch/2)
-      resolve_page(fetcher, request, reference)
+      resolve_page(fetcher, request, reference, Keyword.get(options, :choice, :error))
     end
   end
 
@@ -66,7 +66,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Listing do
 
   defp lookup_request(_reference), do: {:error, :invalid_mcp_listing}
 
-  defp resolve_page(fetcher, request, reference) do
+  defp resolve_page(fetcher, request, reference, choice) do
     with {:ok, %{body: body}} <- fetcher.(:integrations, request.params),
          {:ok, page} <- Page.validate(body, request),
          true <- page["directory_id"] == reference["directory_id"],
@@ -74,7 +74,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Listing do
            Enum.find(page["items"], &(&1["id"] == reference["integration_id"])),
          true <- item["revision"] == reference["entry_revision"],
          true <- item["availability"] in ~w(available preview),
-         {:ok, snapshot} <- snapshot(page["directory_id"], item) do
+         {:ok, snapshot} <- snapshot(page["directory_id"], item, choice) do
       {:ok, snapshot}
     else
       _ -> {:error, :mcp_listing_unavailable}
@@ -85,10 +85,33 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Listing do
     :exit, _ -> {:error, :mcp_listing_unavailable}
   end
 
-  defp snapshot(directory, item) do
+  def resolve_input(owner, %{"listing" => reference} = input, options) do
+    choice = Map.fetch(input, "endpoint_choice")
+
+    if choice != :error and
+         (Map.has_key?(input, "endpoint") or Map.has_key?(input, "auth_method")) do
+      {:error, :invalid_mcp_listing}
+    else
+      resolve_for(owner, reference, Keyword.put(options, :choice, choice))
+    end
+  end
+
+  defp destination(endpoint, :error) when is_binary(endpoint),
+    do: StaticConfiguration.endpoint(endpoint)
+
+  defp destination(%{"type" => "select", "options" => options}, {:ok, choice}) do
+    case Enum.find(options, &(&1["value"] == choice)) do
+      %{"value" => endpoint} -> StaticConfiguration.endpoint(endpoint)
+      nil -> {:error, :invalid_mcp_listing}
+    end
+  end
+
+  defp destination(_, _), do: {:error, :invalid_mcp_listing}
+
+  defp snapshot(directory, item, choice) do
     connection = item["connection"]
 
-    with {:ok, endpoint} <- StaticConfiguration.endpoint(connection["endpoint"]),
+    with {:ok, endpoint} <- destination(connection["endpoint"], choice),
          {:ok, recipe} <- recipe(connection["authentication"]),
          true <- Enum.all?(~w(setup_url documentation_url), &safe_link?(item[&1])) do
       {:ok,

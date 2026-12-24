@@ -19,9 +19,9 @@ type Header = { id: number; name: string; value: string };
 type SavedOAuth = { registrationMethod: OAuthMethod; grant: OAuthGrant; clientAuth: ClientAuthentication };
 export type OAuthHandoff = { authorizationUrl: string; attemptId: string; connectionId: string };
 const authorize = (handoff: OAuthHandoff) => window.location.assign(handoff.authorizationUrl);
-export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchImpl, onSessionExpired, onClose, onConnected, connection, listing, onAuthorize = authorize, returnTo, initialDraft, recoveryNotice, onOpenConnection, allowTenantOverride, tenantAccountEndpoint }: {
+export function CustomMcpDialog({ setupTitle, endpointControl, tenantKey, tenantName = "", csrfToken, fetchImpl, onSessionExpired, onClose, onConnected, connection, listing, onAuthorize = authorize, returnTo, initialDraft, recoveryNotice, onOpenConnection, allowTenantOverride, tenantAccountEndpoint }: {
   connection?: McpConnection; tenantKey: string | null; csrfToken: string; fetchImpl: IntegrationFetch; onSessionExpired: () => void;
-  listing?: McpListing;
+  listing?: McpListing; setupTitle?: string; endpointControl?: React.ReactNode;
   onClose: () => void; onConnected: () => void;
   onAuthorize?: (handoff: OAuthHandoff, draft: OAuthDraft) => void; returnTo?: string; initialDraft?: OAuthDraft; recoveryNotice?: string;
   onOpenConnection?: (connection: McpConnection) => void;
@@ -82,7 +82,7 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const discovery = useMcpDiscovery({ tenantKey, csrfToken, endpoint, revision: String(revision), issuer,
-    ...(!saved && currentListing ? { listing: currentListing.reference } : {}),
+    ...(!saved && currentListing ? { listing: currentListing.reference, endpoint_choice: currentListing.choice } : {}),
     ...(saved && listedOAuth ? { connection: { connection_id: saved.id, generation: saved.generation } } : {}),
     active: !readOnly && (listedOAuth ? !saved || replaceCredentials : !directoryEntry && (!saved || endpoint !== saved.endpoint || (replaceCredentials && (saved.authMethod === "oauth" || ["cimd", "dcr", "own_client"].includes(method))))), fetchImpl, onSessionExpired });
   const savedMethod: Method = saved?.authMethod === "oauth" ? savedOAuth?.registrationMethod ?? "" : (saved?.authMethod ?? "") as Method;
@@ -135,8 +135,8 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
     const requestUrl = browserOAuth ? saved ? `${connectionUrl}/oauth` : `${mcpApiPrefix(tenantKey)}/mcp-oauth` : reconnecting ? `${connectionUrl}/reconnect` : connectionUrl;
     const requestBody = refreshTools && saved ? { generation: saved.generation, refresh_tools: true } : oauthMethod ? {
       ...(listedOAuth ? listedOAuthRequest(oauthMethod, String(revision), reuseRegistration ? { ...oauthValues, initialAccessToken: "" } : oauthValues, issuer, saved ? undefined : currentListing?.reference) : oauthRequest(oauthMethod, endpoint, String(revision), oauthValues, issuer)),
-      ...(saved ? { generation: saved.generation } : {}), ...(browserOAuth && returnTo ? { return_to: returnTo } : {}),
-    } : { ...(directoryEntry ? (!saved && currentListing ? { listing: currentListing.reference } : {}) : { endpoint, auth_method: selected }),
+      ...(saved ? { generation: saved.generation } : {}), ...(!saved && currentListing?.choice ? { endpoint_choice: currentListing.choice } : {}), ...(browserOAuth && returnTo ? { return_to: returnTo } : {}),
+    } : { ...(directoryEntry ? (!saved && currentListing ? { listing: currentListing.reference, endpoint_choice: currentListing.choice } : {}) : { endpoint, auth_method: selected }),
       ...(replaceCredentials ? { credentials } : {}), ...(saved ? { generation: saved.generation } : {}) };
     const controller = new AbortController(); pending.current = controller;
     setBusy(true); setError(""); setConflict(null);
@@ -219,7 +219,7 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
     finally { if (!controller.signal.aborted) setBusy(false); }
   }
 
-  const form = <McpAuthenticationForm
+  const form = <McpAuthenticationForm endpointControl={endpointControl}
     endpoint={endpoint} selected={selected} methodLabel={methodLabel} managing={managing}
     busy={busy} readOnly={readOnly} reconnecting={reconnecting}
     directoryEntry={directoryEntry} details={{ status: toolsStatus, fields: credentialFields }}
@@ -239,7 +239,7 @@ export function CustomMcpDialog({ tenantKey, tenantName = "", csrfToken, fetchIm
               issuer={issuer ?? (typeof discovery.data?.oauth?.issuer === "string" ? discovery.data.oauth.issuer : "")}
               onIssuerChange={changeIssuer} onChange={patch => setOAuthEdits(current => ({ ...current, ...patch }))} />}
   />;
-  const title = reconnecting ? `Reconnect ${saved?.serverName}` : saved?.serverName ?? (directoryEntry ? `Connect ${directoryEntry.name}` : overriding || tenantAccountEndpoint ? "Connect tenant account" : "Connect MCP");
+  const title = reconnecting ? `Reconnect ${saved?.serverName}` : saved?.serverName ?? setupTitle ?? (directoryEntry ? `Connect ${directoryEntry.name}` : overriding || tenantAccountEndpoint ? "Connect tenant account" : "Connect MCP");
   const inherited = inheritedPlatform && !overriding;
   return <McpDialogView title={title} busy={busy} onClose={onClose} form={form} error={error}
     inherited={!!inherited}

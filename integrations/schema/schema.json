@@ -102,10 +102,72 @@
               "const": "streamable_http"
             },
             "endpoint": {
-              "type": "string",
-              "format": "uri",
-              "pattern": "^https://[^/@?#]+(?:/[^?#]*)?$",
-              "maxLength": 2048
+              "oneOf": [
+                {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^https://[^/@?#]+(?:/[^?#]*)?$",
+                  "maxLength": 2048
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "select"
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 80,
+                      "pattern": "\\S"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string",
+                            "maxLength": 80,
+                            "pattern": "\\S"
+                          },
+                          "value": {
+                            "type": "string",
+                            "format": "uri",
+                            "pattern": "^https://(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?[.])+[a-z][a-z0-9-]*[a-z0-9]/[a-zA-Z0-9_~./-]*$",
+                            "maxLength": 2048
+                          }
+                        },
+                        "required": [
+                          "label",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 2,
+                      "maxItems": 16,
+                      "uniqueItems": true
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "label",
+                    "options"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "custom"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
             },
             "authentication": {
               "oneOf": [
@@ -174,15 +236,66 @@
                   "additionalProperties": false
                 }
               ]
+            },
+            "legacy_setup_notes": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "legacy_endpoint": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?[.])+[a-z][a-z0-9-]*[a-z0-9]/[a-zA-Z0-9_~./-]*$",
+              "maxLength": 2048
             }
           },
           "required": [
             "type",
             "transport",
-            "endpoint",
-            "authentication"
+            "endpoint"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "endpoint": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "custom"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "authentication"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "authentication"
+            ]
+          },
+          "dependentRequired": {
+            "legacy_setup_notes": ["legacy_endpoint"]
+          },
+          "dependentSchemas": {
+            "legacy_endpoint": {
+              "properties": {
+                "endpoint": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "select"
+                    }
+                  }
+                }
+              }
+            }
+          }
         },
         {
           "type": "object",
@@ -239,96 +352,7 @@
       "then": {
         "properties": {
           "connection": {
-            "type": "object",
-            "properties": {
-              "type": {
-                "const": "mcp"
-              },
-              "transport": {
-                "const": "streamable_http"
-              },
-              "endpoint": {
-                "type": "string",
-                "format": "uri",
-                "pattern": "^https://[^/@?#]+(?:/[^?#]*)?$",
-                "maxLength": 2048
-              },
-              "authentication": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "const": "oauth2"
-                      },
-                      "registration": {
-                        "enum": [
-                          "discover",
-                          "cimd",
-                          "dcr",
-                          "preregistered"
-                        ]
-                      },
-                      "scopes": {
-                        "type": "array",
-                        "maxItems": 50,
-                        "uniqueItems": true,
-                        "items": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 256
-                        }
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "registration"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "enum": [
-                          "none",
-                          "bearer",
-                          "basic"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "type"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "const": "api_key"
-                      },
-                      "header_name": {
-                        "type": "string",
-                        "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "header_name"
-                    ],
-                    "additionalProperties": false
-                  }
-                ]
-              }
-            },
-            "required": [
-              "type",
-              "transport",
-              "endpoint",
-              "authentication"
-            ],
-            "additionalProperties": false
+            "$ref": "#/properties/connection/oneOf/0"
           },
           "categories": {
             "items": {

@@ -98,6 +98,20 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Page do
     )
   end
 
+  defp valid_mcp_endpoint?(%{"type" => "custom"}), do: true
+
+  defp valid_mcp_endpoint?(%{"type" => "select", "options" => options}) do
+    values = Enum.map(options, & &1["value"])
+    labels = Enum.map(options, &String.trim(&1["label"]))
+
+    values == Enum.uniq(values) and labels == Enum.uniq(labels) and
+      Enum.all?(values, fn value ->
+        valid_mcp_endpoint?(value) and
+          not Enum.any?(String.split(value, "/"), &(&1 in [".", ".."])) and
+          Vxpipe.MCP.StaticConfiguration.endpoint(value) == {:ok, value}
+      end)
+  end
+
   defp valid_mcp_endpoint?(endpoint) do
     with {:ok, %URI{scheme: "https", host: host, userinfo: nil, query: nil, fragment: nil} = uri} <-
            URI.new(endpoint) do

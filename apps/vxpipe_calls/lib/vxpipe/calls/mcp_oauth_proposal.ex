@@ -6,7 +6,8 @@ defmodule Vxpipe.Calls.MCPOAuthProposal do
 
   def validate(%{"listing" => reference, "revision" => revision} = input)
       when is_map(reference) and is_binary(revision) and byte_size(revision) in 1..128 do
-    if Map.keys(input) -- @listed_fields == [] and String.valid?(revision) and
+    if Map.keys(input) -- ["endpoint_choice" | @listed_fields] == [] and
+         MCPDiscoveryProposal.valid_choice?(input) and String.valid?(revision) and
          is_map(Map.get(input, "credentials", %{})) and
          byte_size(JSON.encode!(reference)) <= 8192 and byte_size(JSON.encode!(input)) <= 81_920,
        do: :ok,
@@ -16,6 +17,7 @@ defmodule Vxpipe.Calls.MCPOAuthProposal do
   end
 
   def validate(%{"listing" => _}), do: {:error, :invalid_oauth_preparation}
+  def validate(%{"endpoint_choice" => _}), do: {:error, :invalid_oauth_preparation}
   def validate(%{}), do: :ok
   def validate(_), do: {:error, :invalid_oauth_preparation}
 
@@ -43,9 +45,10 @@ defmodule Vxpipe.Calls.MCPOAuthProposal do
   end
 
   def saved_input(input, _connection) when is_map(input) do
-    if Map.has_key?(input, "listing") or Map.has_key?(input, "directory_entry"),
-      do: {:error, :invalid_oauth_reconnect},
-      else: {:ok, input}
+    if Map.has_key?(input, "endpoint_choice") or Map.has_key?(input, "listing") or
+         Map.has_key?(input, "directory_entry"),
+       do: {:error, :invalid_oauth_reconnect},
+       else: {:ok, input}
   end
 
   def saved_input(_, _), do: {:error, :invalid_oauth_reconnect}

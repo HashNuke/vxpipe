@@ -14,7 +14,7 @@ defmodule Vxpipe.Console.IntegrationsDirectoryTransportTest do
     {:ok, {_address, port}} = ThousandIsland.listener_info(server)
     {:ok, request} = Request.build(:categories, %{})
     # Only this local fixture bypasses the configured HTTPS-origin boundary.
-    request = %{request | url: "http://127.0.0.1:#{port}/v1/categories"}
+    request = %{request | url: "http://127.0.0.1:#{port}/v2/categories"}
 
     assert {:ok, %{body: %{"items" => []}}} = Transport.fetch(request)
     assert_receive {:directory_request, version, []}

@@ -67,6 +67,42 @@ defmodule Vxpipe.Console.MCPListedPreflightTest do
     assert_receive {:anonymous, "tenant", "https://calendar.example.test/mcp"}
   end
 
+  test "only an offered destination can reach DNS and anonymous discovery", data do
+    eu = "https://eu.example.test/mcp"
+
+    spec = %{
+      "type" => "select",
+      "label" => "Region",
+      "options" => [
+        %{"label" => "US", "value" => "https://us.example.test/mcp"},
+        %{"label" => "EU", "value" => eu}
+      ]
+    }
+
+    page =
+      Map.update!(data.page, "items", fn [item] ->
+        [put_in(item, ["connection", "endpoint"], spec)]
+      end)
+
+    opts =
+      Keyword.put(data.options, :listing_options, fetcher: fn _, _ -> {:ok, %{body: page}} end)
+
+    for input <- [
+          data.input,
+          Map.put(data.input, "endpoint_choice", "https://other.example.test/mcp")
+        ] do
+      assert {:error, _} = MCPPreflight.discover(opts, "tenant", input)
+      refute_received {:dns, _}
+      refute_received {:anonymous, _, _}
+    end
+
+    assert {:ok, %{endpoint: ^eu, listing: %{"endpoint" => ^eu}}} =
+             MCPPreflight.discover(opts, "tenant", Map.put(data.input, "endpoint_choice", eu))
+
+    assert_receive {:dns, "eu.example.test"}
+    assert_receive {:anonymous, "tenant", ^eu}
+  end
+
   test "a failed listing lookup cannot probe a browser-provided endpoint", data do
     options =
       Keyword.put(data.options, :listing_options,

@@ -1,6 +1,6 @@
 import { connectionMetadata } from "../connectionMetadata";
 import { setupProviders, type SetupProviderId, type SetupProvider, type SetupConnection } from "../setupCatalog";
-import { listedMethod, parseDirectoryEntry, parseListing, type McpDirectoryEntry, type McpListing } from "./listedMcp";
+import { parseEndpointSetup, type EndpointSetup, listedMethod, parseDirectoryEntry, parseListing, type McpDirectoryEntry, type McpListing } from "./listedMcp";
 
 export type IntegrationConnection = SetupConnection & {
   provider: SetupProviderId; name: string; source: "tenant" | "platform";
@@ -14,7 +14,7 @@ export type McpConnection = {
 export type IntegrationEntry = {
   id: string; name: string; kind: "provider" | "mcp"; summary: string;
   provider?: SetupProviderId; capabilities: SetupProvider["capabilities"]; logoUrl?: string; mcpConnections: McpConnection[]; connections: IntegrationConnection[]; canConnect: boolean;
-  listing?: McpListing;
+  listing?: McpListing; endpointSetup?: EndpointSetup;
 };
 export type IntegrationPagination = {
   total: number; start: number; end: number; next: string | null; previous: string | null;
@@ -70,13 +70,16 @@ function entry(value: unknown, tenantKey: string | null): IntegrationEntry {
     !capabilities.every(item => ["stt", "llm", "tts", "sts", "telephony", "decisions"].includes(item))) throw invalid();
   const mcps = value.mcp_connections ?? (value.kind === "provider" ? [] : undefined);
   if (!Array.isArray(mcps)) throw invalid();
-  return { id: value.id, name: value.name, mcpConnections: mcps.map(item => parseMcpConnection(item, tenantKey)), kind: value.kind as IntegrationEntry["kind"],
+  const mcpConnections = mcps.map(item => parseMcpConnection(item, tenantKey));
+  const occupied = new Set(mcpConnections.filter(item => item.ownerScope === "tenant").map(item => item.endpoint));
+  const endpointSetup = value.kind === "mcp" ? parseEndpointSetup(value, occupied) : undefined;
+  return { endpointSetup, id: value.id, name: value.name, mcpConnections, kind: value.kind as IntegrationEntry["kind"],
     provider: value.kind === "provider" ? value.connection.provider_id as SetupProviderId : undefined,
     capabilities: capabilities.map(value => value === "sts" ? "s2s" : value) as SetupProvider["capabilities"],
     summary: text(value.summary, 200) ? value.summary : "",
     logoUrl: text(value.logo_url) && value.logo_url.startsWith("https://") ? value.logo_url : undefined,
     connections: value.connections.map(connection), canConnect: value.can_connect,
-    listing: value.kind === "mcp" ? parseListing(value) : undefined };
+    listing: !endpointSetup && value.kind === "mcp" ? parseListing(value) : undefined };
 }
 
 export function parseInventory(value: unknown, tenantKey: string | null): IntegrationInventory {
