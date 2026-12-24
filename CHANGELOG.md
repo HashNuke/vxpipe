@@ -4,6 +4,8 @@
 
 ### Added
 
+- [Profile the test suite](docs/en/development/testing.md#measuring-test-time-and-overlap) with
+  `bin/profile-tests` and compare test coverage and assertions with `bin/test-overlap`.
 - Define an incoming staff phone with its own ring time and one optional backup in a flow.
   The caller stays on hold while the primary ring stops and the backup connects.
   Outgoing SIP calls send a silent frame on answer to open the return audio path.

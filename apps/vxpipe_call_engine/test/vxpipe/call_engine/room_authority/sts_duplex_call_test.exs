@@ -1,5 +1,5 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine
   alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, ParticipantCapabilitySupervisor}
@@ -25,16 +25,6 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
 
   @morse [unit_duration_ms: 60]
   @track %{track_id: "microphone", codec: :linear16, sample_rate: 16_000, channels: 1}
-
-  setup do
-    original = Application.fetch_env!(:vxpipe_call_engine, CallEngine.Application)
-
-    settings =
-      Keyword.put(original, :speech_to_speech, providers: %{DuplexSTSSession => [enabled: true]})
-
-    Application.put_env(:vxpipe_call_engine, CallEngine.Application, settings)
-    on_exit(fn -> Application.put_env(:vxpipe_call_engine, CallEngine.Application, original) end)
-  end
 
   test "one caller utterance and its spoken reply settle as one turn each" do
     context = room()
@@ -353,7 +343,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
     agent = Map.fetch!(plan.participants, plan.entry_receiver)
     privacy = Map.get(plan.participants, "privacy")
     sink = start_supervised!({TestAudioOutputSink, observer: self()})
-    assert {:ok, opened} = TestCallStartup.start_call(plan)
+    runtime = [speech_to_speech: [providers: %{DuplexSTSSession => [enabled: true]}]]
+    assert {:ok, opened} = TestCallStartup.start_call(plan, speech_runtime: runtime)
     [{authority, _}] = Registry.lookup(CallEngine.RoomRegistry, {plan.tenant_id, plan.room_id})
 
     assert {:ok, command} =

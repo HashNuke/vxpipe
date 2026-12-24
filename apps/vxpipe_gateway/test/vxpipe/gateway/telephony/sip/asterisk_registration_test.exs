@@ -239,8 +239,11 @@ defmodule Vxpipe.Gateway.Telephony.SIP.AsteriskRegistrationTest do
     options = [telephony_service_repository: {__MODULE__, store}]
     http = [telephony: options]
     assert [] == Directory.children([], http)
-    [spec] = Directory.children([@entry], http)
-    directory = start_supervised!(spec)
+    [{Directory, args}] = Directory.children([@entry], http)
+    # The application may already own the registered directory on a configured host.
+    directory =
+      start_supervised!(%{id: Directory, start: {GenServer, :start_link, [Directory, args, []]}})
+
     _ = :sys.get_state(directory)
     key = {Asterisk, @tenant, @id}
     assert [{worker, _}] = Registry.lookup(LegRegistry, key)
