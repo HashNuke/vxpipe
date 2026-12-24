@@ -273,9 +273,16 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
 
   test "losing the native idle worker retires its timer and keeps human input usable" do
     {plan, room, caller, voice, _sink} = start_call()
+    await_idle = watch_idle_admission(plan, "receiver")
     submit(room, caller, "Wait a moment", "worker-idle")
     invoke_idle(1)
     assert_receive {:vxpipe_event, %AgentTurnCompleted{correlation_id: "worker-idle"}}
+
+    # Turn completion can precede the room arming the timer we intend to retire.
+    await_idle.()
+    [{room_pid, _}] = Registry.lookup(CallEngine.RoomRegistry, {room.tenant_id, room.room_id})
+    assert %{phase: :quiet, worker: worker, token: token} = :sys.get_state(room_pid).idle_wait
+
     activation = plan.participants["receiver"].activation_id
     registry = CallEngine.AgentActivationSupervisor.child_ref(activation, :invocation_registry)
 
@@ -285,10 +292,14 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
     assert {:ok, execution} =
              CallEngine.Tool.InvocationRegistry.running_execution(registry, "idle-operation")
 
+    assert execution.worker == worker
     monitor = Process.monitor(execution.worker)
     assert :ok = DynamicSupervisor.terminate_child(supervisor, execution.worker)
     assert_receive {:DOWN, ^monitor, :process, _, _}
     refute_receive {:test_agent_runtime_stream, _, _}, 1_100
+    assert :sys.get_state(room_pid).idle_wait == nil
+    send(room_pid, {:vxpipe_idle_wait_deadline, token, :quiet})
+    assert :sys.get_state(room_pid).idle_wait == nil
     submit(room, caller, "Continue now", "worker-resumption")
     assert_receive {:test_agent_runtime_stream, response, request}
     assert JSON.decode!(List.last(request.messages).content)["message"] == "Continue now"
@@ -402,12 +413,23 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
 
   @tag timeout: 45_000
   test "a missing first response is bounded and fresh human input remains usable" do
-    {_plan, room, caller, voice, _sink} = start_call()
+    {plan, room, caller, voice, _sink} = start_call()
+    activation = plan.participants["receiver"].activation_id
+    session = CallEngine.AgentActivationSupervisor.whereis_child(activation, :session)
+    expire = Vxpipe.AgentRuntime.TestRequestDeadline.watch(session)
     submit(room, caller, "Wait a moment", "missing-ack-idle")
     assert_receive {:test_agent_runtime_stream, provider, _request}
     monitor = Process.monitor(provider)
 
-    assert_receive {:vxpipe_event, %AgentTurnFailed{correlation_id: "missing-ack-idle"}}, 31_000
+    expire.(30_000)
+
+    assert_receive {:vxpipe_event,
+                    %AgentTurnFailed{
+                      correlation_id: "missing-ack-idle",
+                      reason: :provider_timeout
+                    }},
+                   31_000
+
     assert_receive {:DOWN, ^monitor, :process, ^provider, _}, 1_000
 
     refute_receive {:vxpipe_event, %ToolCallCompleted{tool_call_id: "idle-operation"}}, 200
@@ -738,8 +760,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.IdleRoomTest do
     refute_receive {:test_agent_runtime_stream, _, _}, 100
   end
 
-  # Observe the actual scheduled message and timer reference. Keep the one-second
-  # playback test and missing-provider deadline on the real scheduler.
+  # The one-second playback case still exercises real timer expiry.
   defp watch_deadline(room, phase) do
     [{pid, _}] = Registry.lookup(CallEngine.RoomRegistry, {room.tenant_id, room.room_id})
     trace = :trace.session_create(__MODULE__, self(), [])
