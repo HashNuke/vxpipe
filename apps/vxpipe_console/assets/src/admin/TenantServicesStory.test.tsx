@@ -36,8 +36,12 @@ test.each([
   ["save-success", /Service saved/],
 ] as const)("credential submission shows the %s result", async (scenario, message) => {
   render(<ServiceInventoryStory scenario={scenario} theme="dark" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Connect Google AI Studio" }));
-  fireEvent.change(await screen.findByLabelText("API key"), { target: { value: "fixture" } });
+  const connect = await screen.findByRole("button", { name: "Connect Google AI Studio" });
+  // Opening the dialog resets provider secrets in an effect. Finish it before typing.
+  await act(async () => { fireEvent.click(connect); });
+  const apiKey = screen.getByLabelText("API key");
+  fireEvent.change(apiKey, { target: { value: "fixture" } });
+  expect(apiKey).toHaveValue("fixture");
   const save = screen.getByRole("button", { name: "Save" });
   await act(async () => { fireEvent.click(save); });
   expect(screen.getByText(message)).toBeVisible();
