@@ -66,7 +66,7 @@ export function DirectoryResults({
             {connection.connected ? <span className="setup-service-status" title="Connected"><CheckCheck size={18} aria-hidden /><span className="sr-only">Connected</span></span> : <span className="mcp-status-warning directory-attention"><CircleAlert size={16} aria-hidden />Reconnect required</span>}
             <Button disabled={!connection.edit || removing || status !== "ready"} aria-label={`Edit ${item.name}${item.connections.length > 1 ? ` (${connection.name})` : ""}`} onClick={connection.edit}>{item.connections.length > 1 ? `Edit ${connection.name}` : "Edit"}</Button>
           {connection.remove && <Button variant="ghost" disabled={removing || status !== "ready"} aria-label={`Remove ${item.name} (${connection.name}) credentials`} onClick={connection.remove}>{item.removing ? "Removing…" : "Remove"}</Button>}
-          </Fragment>)}{item.connections.length === 0 && item.mcpConnections.length === 0 && <>
+          </Fragment>)}{item.connections.length === 0 && (item.mcpConnections.length === 0 || item.connect) && <>
             <Button disabled={!item.connect || status !== "ready"} aria-label={`Connect ${item.name}`} onClick={item.connect}>Connect</Button>
           </>}</div>
         </article>;

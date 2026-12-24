@@ -175,6 +175,9 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
   defp listing_references(page, params) do
     Map.update!(page, "items", fn items ->
       Enum.map(items, fn
+        %{"connection" => %{"endpoint" => %{"type" => "custom"}}} = item ->
+          item
+
         %{"kind" => "mcp"} = item ->
           Map.put(item, "listing", Listing.reference(page, item, params))
 
@@ -203,7 +206,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
             connections == [] and can_connect and item["availability"] != "retired"
 
           "mcp" ->
-            matched_mcps == [] and can_connect_mcp and
+            can_connect_mcp and destination_available?(item, matched_mcps) and
               item["availability"] in ~w(available preview) and
               supported_recipe?(item["connection"])
 
@@ -218,6 +221,8 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
       |> Map.put("can_connect", connect?)
     end)
   end
+
+  defp supported_recipe?(%{"endpoint" => %{"type" => "custom"}}), do: true
 
   defp supported_recipe?(%{"authentication" => %{"type" => type}})
        when type in ~w(none bearer basic),
@@ -280,12 +285,34 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Inventory do
     }
   end
 
+  # A tenant may override an inherited endpoint. Only tenant-owned accounts
+  # occupy a choice, and a listed account occupies the entire provider.
+  defp destination_available?(
+         %{"connection" => %{"endpoint" => %{"type" => "select", "options" => options}}} = item,
+         records
+       ) do
+    owned = Enum.reject(records, &(Map.get(&1, :tenant_key) == :platform))
+
+    not Enum.any?(owned, &matches_directory?(&1, item)) and
+      Enum.any?(options, fn option ->
+        not Enum.any?(owned, &same_endpoint?(&1.endpoint, option["value"]))
+      end)
+  end
+
+  defp destination_available?(_, records), do: records == []
+
+  defp matches_endpoint?(%{"type" => "select", "options" => options}, url),
+    do: Enum.any?(options, &same_endpoint?(url, &1["value"]))
+
+  defp matches_endpoint?(endpoint, url), do: is_binary(endpoint) and same_endpoint?(url, endpoint)
+
   defp matching_mcps(
          %{"kind" => "mcp", "connection" => %{"endpoint" => endpoint}} = item,
          records
        ) do
     Enum.filter(records, fn record ->
-      matches_directory?(record, item) or same_endpoint?(record.endpoint, endpoint)
+      matches_directory?(record, item) or
+        matches_endpoint?(endpoint, record.endpoint)
     end)
   end
 

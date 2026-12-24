@@ -1,0 +1,24 @@
+{
+  "$schema": "schema/schema.json",
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "customer-support",
+      "name": "Customer support"
+    }
+  ],
+  "availability": "preview",
+  "kind": "mcp",
+  "name": "Zendesk Bridge",
+  "website_url": "https://developer.zendesk.com/",
+  "icon_url": "https://developer.zendesk.com/icons/icon-512x512.png?v=eda544f803a28e8193436df02ebc401d",
+  "documentation_url": "https://support.zendesk.com/hc/en-us/articles/11400026079130",
+  "connection": {
+    "type": "mcp",
+    "transport": "streamable_http",
+    "endpoint": {
+      "type": "custom"
+    }
+  },
+  "setup_notes": "Requires Zendesk Bridge early access. In Admin Center, create an OAuth client and leave Allowed scopes blank. Under AI > External AI, configure Bring your own provider with that client. Paste the MCP server URL from Setup > Tools here and choose OAuth - Own client. Before signing in, match the Zendesk redirect URI to the Callback URL shown here. Enter client credentials separately."
+}

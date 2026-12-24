@@ -8,8 +8,7 @@
             48,
             48
           ]
-        ],
-        "url": "https://www.airtable.com/favicon.ico"
+        ]
       }
     ],
     "landing_page": "https://airtable.com/"
@@ -31,8 +30,7 @@
             48,
             48
           ]
-        ],
-        "url": "https://www.intercom.com/intercom-marketing-site/favicons/favicon.ico"
+        ]
       },
       {
         "format": "png",
@@ -41,8 +39,7 @@
             16,
             16
           ]
-        ],
-        "url": "https://www.intercom.com/intercom-marketing-site/favicons/favicon-16x16.png"
+        ]
       },
       {
         "format": "png",
@@ -51,8 +48,7 @@
             32,
             32
           ]
-        ],
-        "url": "https://www.intercom.com/intercom-marketing-site/favicons/favicon-32x32.png"
+        ]
       }
     ],
     "landing_page": "https://www.intercom.com/"
@@ -66,8 +62,7 @@
             32,
             32
           ]
-        ],
-        "url": "https://cdn.prod.website-files.com/6a294495bc84130c6dd0c4fd/6a7b944121e8a94aaf6ca04f_favicon-32x32.png"
+        ]
       },
       {
         "format": "png",
@@ -76,8 +71,7 @@
             48,
             48
           ]
-        ],
-        "url": "https://cdn.prod.website-files.com/6a294495bc84130c6dd0c4fd/6a7b9440756d01907cfc9ba4_favicon-32x32.png"
+        ]
       },
       {
         "format": "png",
@@ -86,8 +80,7 @@
             180,
             180
           ]
-        ],
-        "url": "https://cdn.prod.website-files.com/6a294495bc84130c6dd0c4fd/6a7b9441756d01907cfc9bc0_favicon-32x32.png"
+        ]
       },
       {
         "format": "png",
@@ -96,8 +89,7 @@
             192,
             192
           ]
-        ],
-        "url": "https://cdn.prod.website-files.com/6a294495bc84130c6dd0c4fd/6a7b9441756d01907cfc9bbb_favicon-32x32.png"
+        ]
       },
       {
         "format": "png",
@@ -106,8 +98,7 @@
             512,
             512
           ]
-        ],
-        "url": "https://cdn.prod.website-files.com/6a294495bc84130c6dd0c4fd/6a7b9441e295d2f297063147_favicon-32x32.png"
+        ]
       }
     ],
     "landing_page": "https://www.make.com/"
@@ -117,7 +108,6 @@
       {
         "external": false,
         "format": "svg",
-        "url": "https://www.notion.com/front-static/shared/logos/block-sticker-v3.svg",
         "viewBox": "0 0 277 289"
       },
       {
@@ -127,8 +117,7 @@
             512,
             512
           ]
-        ],
-        "url": "https://www.notion.com/front-static/logo-ios-v2.png"
+        ]
       }
     ],
     "landing_page": "https://www.notion.com/"
@@ -142,8 +131,7 @@
             35,
             34
           ]
-        ],
-        "url": "https://a.slack-edge.com/9cc0056/img/icons/favicon-32.png"
+        ]
       }
     ],
     "landing_page": "https://slack.com/"
@@ -153,7 +141,6 @@
       {
         "external": false,
         "format": "svg",
-        "url": "https://images.stripeassets.com/fzn2n1nzq965/1hgcBNd12BfT9VLgbId7By/01d91920114b124fb4cf6d448f9f06eb/favicon.svg",
         "viewBox": "0 0 512 512"
       },
       {
@@ -163,8 +150,7 @@
             96,
             96
           ]
-        ],
-        "url": "https://images.stripeassets.com/fzn2n1nzq965/4vVgZi0ZMoEzOhkcv7EVwK/8cce6fdcf2733b2ec8e99548908847ed/favicon.png?w=96&h=96"
+        ]
       },
       {
         "format": "ico",
@@ -181,8 +167,7 @@
             48,
             48
           ]
-        ],
-        "url": "https://assets.stripeassets.com/fzn2n1nzq965/nu0iR4KqmkdJ52fgRts09/c3a10df318e7ffb1f516073daadea625/favicon.ico"
+        ]
       },
       {
         "format": "png",
@@ -191,8 +176,7 @@
             180,
             180
           ]
-        ],
-        "url": "https://images.stripeassets.com/fzn2n1nzq965/4vVgZi0ZMoEzOhkcv7EVwK/8cce6fdcf2733b2ec8e99548908847ed/favicon.png?w=180&h=180"
+        ]
       }
     ],
     "landing_page": "https://stripe.com/"
@@ -214,8 +198,7 @@
             48,
             48
           ]
-        ],
-        "url": "https://supabase.com/favicon/favicon.ico"
+        ]
       },
       {
         "format": "png",
@@ -224,8 +207,7 @@
             180,
             180
           ]
-        ],
-        "url": "https://supabase.com/favicon/apple-icon-180x180.png"
+        ]
       }
     ],
     "landing_page": "https://supabase.com/"
@@ -251,8 +233,7 @@
             192,
             192
           ]
-        ],
-        "url": "https://zapier.com/favicon.ico"
+        ]
       }
     ],
     "landing_page": "https://zapier.com/"

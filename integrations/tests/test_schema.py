@@ -1,5 +1,6 @@
 import copy
 import json
+import runpy
 import unittest
 from pathlib import Path
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
@@ -52,3 +53,37 @@ class SetupMetadataTests(unittest.TestCase):
         for value in ("", None, "http://example.com/icon.png", "https://user:secret@example.com/icon.png"):
             with self.subTest(icon=value), self.assertRaises(ValidationError):
                 self.validator.validate({**native, "icon_url": value})
+
+    def test_choices_have_unique_labels_and_urls(self):
+        check = runpy.run_path(str(ROOT / "scripts" / "validate.py"))["validate_choices"]
+        a = {"label": "US", "value": "https://us.example.com/mcp"}
+        b = {"label": "EU", "value": "https://eu.example.com/mcp"}
+        for second in [{**b, "label": " US "}, {**b, "value": a["value"]}]:
+            with self.assertRaises(ValueError):
+                check({"endpoint": {"type": "select", "options": [a, second]}})
+
+    def test_select_and_custom_endpoints_are_distinct(self):
+        connection = self.definition["connection"]
+        options = [{"label": label, "value": f"https://{host}.example.com/mcp"}
+                   for label, host in [("US", "us"), ("EU", "eu")]]
+        endpoint = {"type": "select", "label": "Region", "options": options}
+        connection["endpoint"] = endpoint
+        self.validator.validate(self.definition)
+        with self.assertRaises(ValidationError):
+            self.validator.validate({**self.definition, "connection": {**connection, "preset": options[0]["value"]}})
+        for invalid in [{"type": "custom"}, {**endpoint, "label": " "},
+                        {**endpoint, "options": options[:1]}, {**endpoint, "extra": True}]:
+            connection["endpoint"] = invalid
+            with self.assertRaises(ValidationError):
+                self.validator.validate(self.definition)
+        connection["endpoint"] = {"type": "custom"}
+        del connection["authentication"]
+        for field in ("value", "options", "url"):
+            connection["endpoint"] = {"type": "custom", field: "https://example.com/mcp"}
+            with self.assertRaises(ValidationError):
+                self.validator.validate(self.definition)
+        connection["endpoint"] = {"type": "custom"}
+        self.validator.validate(self.definition)
+        connection["endpoint"] = endpoint
+        with self.assertRaises(ValidationError):
+            self.validator.validate(self.definition)

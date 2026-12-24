@@ -16,7 +16,7 @@ defmodule Vxpipe.Console.MCPOAuthPreparation do
              Vxpipe.Console.MCPListedOAuth.saved(
                options,
                tenant,
-               Map.delete(input, "listing"),
+               Map.drop(input, ~w(listing endpoint_choice)),
                origin,
                entry
              ),

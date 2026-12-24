@@ -1,7 +1,7 @@
 defmodule Vxpipe.Console.IntegrationsDirectory.ListingTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.Console.IntegrationsDirectory.{Listing, Request}
+  alias Vxpipe.Console.IntegrationsDirectory.{Listing, Page, Request}
 
   test "resolves an exact public reference through the existing tenant list request" do
     owner = self()
@@ -201,6 +201,38 @@ defmodule Vxpipe.Console.IntegrationsDirectory.ListingTest do
              Listing.resolve(reference(), fetcher: fn _, _ -> exit(:noproc) end)
   end
 
+  test "custom shortcuts have no recipe or listing authority and malformed choices invalidate the page" do
+    {:ok, request} = Request.build(:integrations, reference()["page"])
+
+    custom =
+      update_item(page(), fn item ->
+        Map.update!(item, "connection", fn connection ->
+          connection |> Map.delete("authentication") |> Map.put("endpoint", %{"type" => "custom"})
+        end)
+      end)
+
+    assert {:ok, _} = Page.validate(custom, request)
+    assert {:error, _} = resolve(custom)
+
+    a = %{"label" => "US", "value" => "https://us.example.test/mcp"}
+    b = %{"label" => "EU", "value" => "https://eu.example.test/mcp"}
+
+    specs =
+      for bad <- [
+            %{b | "label" => " US "},
+            %{b | "value" => a["value"]},
+            Map.delete(b, "label"),
+            Map.put(b, "extra", true),
+            %{b | "value" => "https://eu.example.test/../mcp"}
+          ],
+          do: %{"type" => "select", "label" => "Region", "options" => [a, bad]}
+
+    for spec <- [%{"type" => "custom"} | specs] do
+      invalid = update_item(page(), &put_in(&1, ["connection", "endpoint"], spec))
+      assert {:error, :invalid_page} = Page.validate(invalid, request)
+    end
+  end
+
   defp resolve(page),
     do: Listing.resolve(reference(), fetcher: fn _, _ -> {:ok, %{body: page}} end)
 
@@ -214,6 +246,56 @@ defmodule Vxpipe.Console.IntegrationsDirectory.ListingTest do
   end
 
   defp update_item(page, fun), do: Map.update!(page, "items", &Enum.map(&1, fun))
+
+  test "a choice must belong to this exact public listing and stays out of directory queries" do
+    eu = "https://eu.example.test/mcp"
+    us = "https://us.example.test/mcp"
+
+    endpoint = %{
+      "type" => "select",
+      "label" => "Region",
+      "options" => [%{"value" => eu, "label" => "EU"}, %{"value" => us, "label" => "US"}]
+    }
+
+    page = update_item(page(), &put_in(&1, ["connection", "endpoint"], endpoint))
+
+    options = [
+      listing_options: [
+        fetcher: fn _, params ->
+          assert params == reference()["page"]
+          {:ok, %{body: page}}
+        end
+      ]
+    ]
+
+    resolve = fn values ->
+      Vxpipe.Console.MCPConnectionTarget.resolve(
+        options,
+        "tenant",
+        Map.put(values, "listing", reference())
+      )
+    end
+
+    for url <- [us, eu] do
+      assert {:ok, %{endpoint: ^url, directory_entry: %{"endpoint" => ^url}}} =
+               resolve.(%{"endpoint_choice" => url})
+    end
+
+    for invalid <- [
+          %{},
+          %{"endpoint_choice" => "https://unknown.example.test/mcp"},
+          %{"endpoint_choice" => eu, "endpoint" => us}
+        ] do
+      assert {:error, _} = resolve.(invalid)
+    end
+
+    assert {:error, _} =
+             Vxpipe.Console.MCPConnectionTarget.resolve(
+               [listing_options: [fetcher: fn _, _ -> {:ok, %{body: page()}} end]],
+               "tenant",
+               %{"listing" => reference(), "endpoint_choice" => eu}
+             )
+  end
 
   defp page do
     %{
