@@ -125,3 +125,12 @@ test("fallback mode explains delayed updates without hiding the conversation", (
   expect(screen.queryByText("Connected")).toBeNull();
   expect(screen.getByText(/reschedule my delivery/)).toBeVisible();
 });
+
+test.each([false, true])("observer keeps streaming text without word highlights when reconnecting is %s", reconnecting => {
+  render(<CallDetailsStory scenario="ongoing" reconnecting={reconnecting} theme="light" />);
+  expect(screen.getByRole("img", { name: "Streaming" })).toBeVisible();
+  expect(screen.getByText("Tomorrow morning is available. Would you like me to confirm it?")).toBeVisible();
+  const speaking = screen.queryByRole("img", { name: "Assistant is speaking" });
+  if (reconnecting) expect(speaking).toBeNull();
+  else expect(speaking).toBeVisible();
+});

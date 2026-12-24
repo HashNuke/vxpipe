@@ -4,6 +4,15 @@ defmodule Vxpipe.Console.CallReviewTest do
 
   @moduletag :laws
 
+  # A snapshot can retain a speaking participant after the observer disconnects.
+  def show_speaker?(speaking, reconnecting), do: speaking and not reconnecting
+
+  laws "observer activity requires a current connection" do
+    law(current(), expects: show_speaker?(true, false))
+    law(stale(), expects: not show_speaker?(true, true))
+    law(quiet(reconnecting), expects: not show_speaker?(false, reconnecting))
+  end
+
   # Inputs model explicit coverage metadata, never a guess based on silence.
   def show_exclusions?(available, coverage), do: available and coverage == :exclusions
 

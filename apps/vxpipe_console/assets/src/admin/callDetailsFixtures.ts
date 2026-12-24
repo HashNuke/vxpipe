@@ -200,9 +200,6 @@ function snapshot(
           occurredAt: occurredAt(recorded ? 5 : 10),
           ...(recorded ? { recordingOffsetMs: 5000 } : {}),
           state: selectedCall.state === "running" ? "streaming" : "final",
-          ...(selectedCall.state === "running"
-            ? { spokenRange: { start: 0, end: 34 } }
-            : {}),
         },
       },
       {
@@ -275,7 +272,7 @@ function liveController(
 ): CallConsoleController["live"] {
   let local: LocalSessionSnapshot = {
     connectionState: "connected",
-    alignment: "word",
+    alignment: "unavailable",
     microphone: "off",
     speakerMuted: false,
     inputDevice: "Built-in microphone",

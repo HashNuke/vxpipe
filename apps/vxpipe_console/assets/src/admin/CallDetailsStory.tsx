@@ -33,7 +33,16 @@ export function CallDetailsStory({
 }) {
   const state = useMemo(() => {
     const value = callDetailsFixture(scenario);
-    if (reconnecting && value.status === "ready") return { ...value, controller: { details: value.controller.details } };
+    if (reconnecting && value.status === "ready") {
+      const snapshot = value.controller.details.getSnapshot();
+      const details = createCallDetailsStore({
+        ...snapshot,
+        participants: snapshot.participants.map(person => person.value.state === "speaking"
+          ? { ...person, value: { ...person.value, state: "listening" } }
+          : person),
+      });
+      return { ...value, controller: { details } };
+    }
     return latency && value.status === "ready"
       ? { ...value, controller: { ...value.controller, latency: createLatencyFixture(typeof latency === "string" ? latency : "available") } }
       : value;
