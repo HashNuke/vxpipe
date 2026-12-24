@@ -25,23 +25,6 @@ jobs:
 
     env:
       MIX_ENV: test
-      VXPIPE_TEST_DATABASE_URL: ecto://postgres@localhost:5432/vxpipe_test
-
-    services:
-      postgres:
-        image: ${{ matrix.group == 'remaining' && 'postgres:18' || '' }}
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_DB: vxpipe_test
-          # This disposable CI service contains only test data.
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d vxpipe_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
 
     steps:
       - name: Check out repository
@@ -55,6 +38,13 @@ jobs:
           sudo apt-get install --yes --no-install-recommends build-essential pkg-config libssl-dev
           rustc --version
           cargo --version
+
+      - name: Install PostgreSQL 18 if missing
+        if: matrix.group == 'remaining'
+        run: |
+          if ! command -v pg_virtualenv || ! test -x /usr/lib/postgresql/18/bin/postgres; then
+            sudo apt-get install --yes --no-install-recommends postgresql-18
+          fi
 
       - name: Set up Erlang and Elixir
         id: beam
@@ -133,8 +123,15 @@ jobs:
         if: matrix.group == 'remaining'
         run: mix do --app vxpipe_console esbuild.install --if-missing
 
+      # pg_virtualenv supplies the connection settings and removes the cluster on exit.
+      - name: Test remaining apps with disposable PostgreSQL
+        if: matrix.group == 'remaining'
+        env:
+          VXPIPE_TEST_DATABASE: vxpipe_test
+        run: pg_virtualenv -v 18 bin/test-parallel --group remaining
+
       - name: Test umbrella group
-        if: matrix.group != 'quality'
+        if: matrix.group != 'quality' && matrix.group != 'remaining'
         run: bin/test-parallel --group "${{ matrix.group }}"
 
   console:
