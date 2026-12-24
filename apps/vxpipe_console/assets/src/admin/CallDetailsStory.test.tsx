@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 import { CallDetailsStory } from "./CallDetailsStory";
 import { GuardrailCallDetails } from "./stories/GuardrailCallDetails";
 
@@ -90,7 +90,38 @@ test.each([
   ["recorded-incomplete", "Incomplete recording"],
 ] as const)("%s explains coverage without hiding the available audio", (scenario, label) => {
   render(<CallDetailsStory scenario={scenario} theme="light" />);
+  const indicator = screen.getByRole("button", { name: label });
+  fireEvent.focus(indicator);
   expect(screen.getByText(label)).toBeVisible();
+  fireEvent.keyDown(indicator, { key: "Escape" });
+  expect(screen.queryByText(label)).toBeNull();
   expect(screen.getByRole("button", { name: "Play recording" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Download recording" })).toBeVisible();
+});
+
+test("one control explains coverage and independent history gaps", () => {
+  render(<CallDetailsStory scenario="combined-gaps" theme="dark" />);
+  fireEvent.click(screen.getByRole("button", { name: /Incomplete recording.*Partial history/ }));
+  expect(screen.getByRole("dialog")).toBeVisible();
+  expect(screen.getByRole("dialog")).toHaveTextContent(/Some audio is missing.*Some messages or events/);
+});
+
+test("the observer story reveals a request, response and reply in order", () => {
+  vi.useFakeTimers();
+  try {
+    render(<CallDetailsStory scenario="data-request-live" replay theme="light" />);
+    expect(screen.queryByText(/Your delivery is scheduled/)).toBeNull();
+    act(() => vi.advanceTimersByTime(6000));
+    expect(screen.getByText(/Data request response/i)).toBeVisible();
+    expect(screen.queryByText(/Your delivery is scheduled/)).toBeNull();
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.getByText(/Your delivery is scheduled/)).toBeVisible();
+  } finally { vi.useRealTimers(); }
+});
+
+test("fallback mode explains delayed updates without hiding the conversation", () => {
+  render(<CallDetailsStory scenario="ongoing" reconnecting theme="light" />);
+  expect(screen.getByText("Reconnecting · Checking every 10 seconds")).toBeVisible();
+  expect(screen.queryByText("Connected")).toBeNull();
+  expect(screen.getByText(/reschedule my delivery/)).toBeVisible();
 });

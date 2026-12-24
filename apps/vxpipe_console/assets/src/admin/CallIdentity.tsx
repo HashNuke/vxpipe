@@ -1,11 +1,14 @@
+import type { ReactNode } from "react";
 import { CopyButton } from "./CopyButton";
 
 export function CallIdentity({
   callId,
   flowRevision,
+  indicator,
 }: {
   callId: string;
   flowRevision: number | null;
+  indicator?: ReactNode;
 }) {
   return (
     <div className="flex items-center gap-2 has-[[role=alert]]:basis-full has-[[role=alert]]:break-all font-mono text-xs text-[var(--admin-muted)]">
@@ -17,6 +20,7 @@ export function CallIdentity({
         aria-label="Copy call ID"
         errorMessage={`Copy failed. Copy manually: ${callId}`}
       />
+      {indicator}
     </div>
   );
 }

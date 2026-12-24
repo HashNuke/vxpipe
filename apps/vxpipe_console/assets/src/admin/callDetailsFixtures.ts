@@ -25,6 +25,7 @@ export type CallDetailsFixtureScenario =
   | "ended"
   | "recorded"
   | "recorded-exclusions"
+  | "combined-gaps"
   | "recorded-incomplete"
   | "recording-unavailable"
   | "partial-archive"
@@ -373,6 +374,7 @@ export function callDetailsFixture(
   if (scenario === "data-request" || scenario === "data-request-rejected")
     return readyState(calls[1], "complete", demoFlow, demoTenant, scenario);
   if (scenario === "keypad-actions") return readyState(calls[1], "complete", { ...demoFlow, name: "Reception" }, demoTenant, "keypad-actions");
+  if (scenario === "combined-gaps") return readyState(calls[1], "incomplete", longFlow, longTenant, "default", { status: "recorded", coverage: "incomplete" });
   if (scenario === "ongoing") return readyState(calls[0], "unconfirmed");
   if (scenario === "ended") return readyState(calls[1], "complete");
   if (scenario === "recorded" || scenario === "recorded-exclusions" || scenario === "recorded-incomplete")
