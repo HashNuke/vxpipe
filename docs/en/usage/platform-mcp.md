@@ -71,7 +71,7 @@ Use `validate_flow` with `tenant_key` and the complete `flow_definition`. For an
 
 ## Use a coding agent
 
-Download the [versioned skill](https://vxpipe.com/docs/skills) or install the complete `skills/vxpipe-flow-editor` directory from the Vxpipe repository in your agent’s skills directory. Connect Platform MCP as described above. Use `flows.read` for inspection and `flows.write` to save a draft. Check which tools the server advertises before editing older installations.
+Download the [versioned skill](https://vxpipe.com/docs/skills) or install the complete [vxpipe-flow-editor directory](https://github.com/vxpipe/skills/tree/main/skills/vxpipe-flow-editor) from the Vxpipe skills repository in your agent’s skills directory. Connect Platform MCP as described above. Use `flows.read` for inspection and `flows.write` to save a draft. Check which tools the server advertises before editing older installations.
 
 Ask the agent to read the saved revision back and show which settings changed. Separately authorize any paid test, external action or publication. A successful draft save alone does not demonstrate what a caller hears.
 

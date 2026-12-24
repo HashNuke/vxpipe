@@ -4,8 +4,6 @@ on:
   push:
     paths:
       - 'docs/**'
-      - 'skills/**'
-      - 'bin/publish-skills'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
@@ -17,29 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    if: github.repository == 'vxpipe/vxpipe' && github.ref_type == 'branch' && github.ref_name == (vars.DOCS_PUBLISH_BRANCH || 'main')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    outputs:
-      skill: ${{ steps.publish.outputs.skill }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: python3 -B -m unittest discover skills/test
-      - name: Publish or verify skill archive
-        id: publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          skill=$(bin/publish-skills skills/vxpipe-flow-editor)
-          echo "skill=$skill" >> "$GITHUB_OUTPUT"
-
   publish:
-    needs: release
+    if: github.repository == 'vxpipe/vxpipe' && github.ref_type == 'branch' && github.ref_name == (vars.DOCS_PUBLISH_BRANCH || 'main')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -66,8 +43,6 @@ jobs:
 
       - name: Import and build the handbook
         working-directory: site
-        env:
-          SKILL_RELEASE: ${{ needs.release.outputs.skill }}
         run: |
           npm ci
           npm run docs:import -- ../source/docs
