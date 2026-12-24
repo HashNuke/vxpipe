@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'docs/**'
+      - 'skills/**'
+      - 'bin/publish-skills'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
@@ -46,14 +48,23 @@ jobs:
         run: |
           npm ci
           npm run docs:import -- ../source/docs
+          python3 -B -m unittest discover ../source/skills/test
+          ../source/bin/publish-skills ../source/skills/vxpipe-flow-editor .
           npm run build
+          cmp public/.well-known/agent-skills/index.json dist/.well-known/agent-skills/index.json
+          for archive in public/.well-known/agent-skills/*.tar.gz; do
+            cmp "$archive" "dist/${archive#public/}"
+          done
+          test -s dist/en/docs/skills/index.html
+          grep -q '^/docs/skills ' dist/_redirects
+          grep -q '^/.well-known/agent-skills/index.json' dist/_headers
 
       - name: Publish generated content
         working-directory: site
         env:
           DOCS_SOURCE_SHA: ${{ github.sha }}
         run: |
-          git add -- src/content/docs src/content/docs-locales.json src/content/docs-source.json public/docs-assets
+          git add -- src/content/docs src/content/docs-locales.json src/content/docs-source.json public/docs-assets public/.well-known/agent-skills public/_headers public/_redirects
           if git diff --cached --quiet; then
             echo 'Documentation is already current.'
             exit 0
