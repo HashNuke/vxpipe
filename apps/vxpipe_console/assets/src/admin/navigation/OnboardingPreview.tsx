@@ -37,7 +37,7 @@ export function OnboardingPreview({ tenant, connected, canEdit = true, canEditAp
   const connections = visible.map(provider => ({ provider, name: provider, status: "connected" as const, source: "tenant" as const }));
   const servicesReady = voiceServicesReady(connections, providers);
   return <AdminLayoutContext.Provider value>
-    <OnboardingPage state={{
+    <OnboardingPage mcpEndpoint="https://vxpipe.example/mcp" state={{
       tenant: { status: "ready", key: tenant.key, name: tenant.name },
       providers: visible.flatMap(provider => provider === "vertex_ai" ? [] : [onboardingProvider(provider, "valid")]),
       servicesReady,

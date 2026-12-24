@@ -24,6 +24,7 @@ vi.mock("@vxpipe/react", () => ({
 }));
 
 import { CallDetailsPage } from "./CallDetailsPage";
+import { CallDetailsConsoleHeader } from "./CallDetailsConsoleHeader";
 
 function recordingController(recording: unknown) {
   const snapshot = { call: { id: "call-1", recording }, completeness: { state: "complete" } };
@@ -233,4 +234,31 @@ test("the header shows only the ID suffix and copies the full ID without a revis
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test("a history gap takes priority over exclusions and clears without replacing playback", () => {
+  const state = callDetailsFixture("recorded-exclusions");
+  if (state.status !== "ready") throw new Error("Expected a recorded call");
+  const baseline = state.controller.details.getSnapshot();
+  const details = createCallDetailsStore(baseline);
+  render(<CallDetailsPage compactStatus state={{ ...state, controller: { details } }} />);
+  const player = screen.getByLabelText("Call recording") as HTMLAudioElement;
+  player.currentTime = 3;
+  act(() => { details.replaceBaseline({ ...baseline, completeness: {
+    state: "incomplete", missingSequenceCount: 1, droppedLiveRecords: 0,
+  } }); });
+  fireEvent.click(screen.getByRole("button", { name: "Partial history, Recorded with exclusions" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent(/Partial history.*Recorded with exclusions/);
+  act(() => { details.replaceBaseline(baseline); });
+  expect(screen.getByRole("button", { name: "Recorded with exclusions" })).toBeVisible();
+  expect(screen.getByLabelText("Call recording")).toBe(player);
+  expect(player.currentTime).toBe(3);
+});
+
+test("the header keeps the indicator after the call ID without a flow or version", () => {
+  render(<CallDetailsConsoleHeader breadcrumbs={[{ label: "Tenants", href: "/admin" }]}
+    flowRevision={null} callId="call-1" indicator={<button>Partial history</button>} />);
+  const [copy, indicator] = screen.getAllByRole("button");
+  expect(indicator).toHaveAccessibleName("Partial history");
+  expect(copy).toHaveAccessibleName("Copy call ID");
 });

@@ -4,8 +4,9 @@ import type { CallDetailsReader } from "@vxpipe/core";
 import { AlertTriangle } from "lucide-react";
 import { CallRecording } from "./CallRecording";
 
-export function CallArchiveStatus({ details, tenantKey, callId, recordingHref, playbackHref, onPlayback }: {
+export function CallArchiveStatus({ details, compact, tenantKey, callId, recordingHref, playbackHref, onPlayback }: {
   details: CallDetailsReader;
+  compact?: boolean;
   tenantKey: string;
   callId: string;
   recordingHref?: string | null;
@@ -19,14 +20,14 @@ export function CallArchiveStatus({ details, tenantKey, callId, recordingHref, p
   const href = recordingHref === undefined ? `${base}.mka` : recordingHref;
   return (
     <>
-      {coverage && (
+      {!compact && coverage && (
         <span role="status" className="shrink-0 text-xs font-medium text-[var(--admin-ink)]">
           {coverage === "exclusions" ? "Recorded with exclusions" : "Incomplete recording"}
         </span>
       )}
       <CallRecording status={recording?.status ?? "not_requested"}
         playbackHref={playbackHref ?? `${base}.wav`} onPlayback={onPlayback} href={href} filename={`call-${callId}.mka`} />
-      {snapshot.completeness.state === "incomplete" && <PartialHistory />}
+      {!compact && snapshot.completeness.state === "incomplete" && <PartialHistory />}
     </>
   );
 }
