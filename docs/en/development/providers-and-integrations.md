@@ -214,7 +214,7 @@ python3 -m unittest discover -s integrations/tests
 
 The sibling `../vxpipe-integrations-web` repository owns the publisher/API. Its
 signed GitHub push webhook imports top-level definitions from one pinned commit
-of `HashNuke/vxpipe` `main`. Data changes refresh the catalog without rebuilding
+of `vxpipe/vxpipe` `main`. Data changes refresh the catalog without rebuilding
 the publisher. Failed imports retain the last published snapshot. There is no
 runtime source fallback to the retired standalone definitions repository.
 

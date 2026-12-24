@@ -12,7 +12,7 @@ Elixir 1.20, Node.js and Python. Also install PostgreSQL, Rust, C/C++ build tool
 `pkg-config` and OpenSSL development headers. Start PostgreSQL before setup.
 
 ```shell
-git clone https://github.com/HashNuke/vxpipe.git
+git clone https://github.com/vxpipe/vxpipe.git
 cd vxpipe
 bin/setup
 bin/dev
@@ -198,7 +198,7 @@ secret together.
 After merging this documentation work, switch the publishing source:
 
 ```shell
-gh variable set DOCS_PUBLISH_BRANCH --repo HashNuke/vxpipe --body main
+gh variable set DOCS_PUBLISH_BRANCH --repo vxpipe/vxpipe --body main
 ```
 
 This setting does not merge branches. Push a documentation change on `main` to
@@ -209,7 +209,7 @@ For a failed publication, inspect the `Publish documentation` run in the source
 repository. An import/build failure leaves the website branch unchanged. Fix
 broken links, frontmatter or build errors in their owning repository, then push
 the correction or rerun the failed run with `gh run rerun RUN_ID --failed --repo
-HashNuke/vxpipe`. A concurrent website push can reject the publisher's push; rerun
+vxpipe/vxpipe`. A concurrent website push can reject the publisher's push; rerun
 to import onto the latest website revision. Never force-push generated content.
 
 After publication succeeds, check the website commit's Cloudflare build separately.

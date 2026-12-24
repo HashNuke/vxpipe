@@ -57,7 +57,7 @@ Directory API schemas/examples live in `assets/integrations/` and are linked fro
 the provider guide. The historical Boruta probe lives in `~/notes/vxpipe/labnotes/experiments/`;
 it is not run or published by the documentation build.
 
-The [original inventory](https://github.com/HashNuke/vxpipe/blob/1914be98/docs/_TOC.md)
+The [original inventory](https://github.com/vxpipe/vxpipe/blob/1914be98/docs/_TOC.md)
 maps all 120 previous files to the consolidated topics. Superseded designs and
 dated implementation evidence remain available at that revision; historical
 labnotes link to it directly. Current behavior belongs in the handbook.
