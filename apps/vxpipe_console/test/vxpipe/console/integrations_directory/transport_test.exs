@@ -17,7 +17,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.TransportTest do
     Req.Test.expect(__MODULE__, fn conn ->
       conn = fetch_query_params(conn)
       assert conn.query_params == %{"q" => "calendar", "scope" => "platform", "limit" => "20"}
-      assert conn.request_path == "/v2/integrations"
+      assert conn.request_path == "/v1/integrations"
       assert get_req_header(conn, "x-vxpipe-version") == [Request.installation_version()]
       assert get_req_header(conn, "authorization") == []
       assert get_req_header(conn, "cookie") == []

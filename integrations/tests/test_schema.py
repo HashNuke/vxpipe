@@ -54,15 +54,13 @@ class SetupMetadataTests(unittest.TestCase):
             with self.subTest(icon=value), self.assertRaises(ValidationError):
                 self.validator.validate({**native, "icon_url": value})
 
-    def test_choices_have_unique_labels_and_urls_and_explicit_legacy_membership(self):
+    def test_choices_have_unique_labels_and_urls(self):
         check = runpy.run_path(str(ROOT / "scripts" / "validate.py"))["validate_choices"]
         a = {"label": "US", "value": "https://us.example.com/mcp"}
         b = {"label": "EU", "value": "https://eu.example.com/mcp"}
-        for second, legacy in [({**b, "label": " US "}, a["value"]),
-                               ({**b, "value": a["value"]}, a["value"]),
-                               (b, "https://other.example.com/mcp")]:
+        for second in [{**b, "label": " US "}, {**b, "value": a["value"]}]:
             with self.assertRaises(ValueError):
-                check({"endpoint": {"type": "select", "options": [a, second]}, "legacy_endpoint": legacy})
+                check({"endpoint": {"type": "select", "options": [a, second]}})
 
     def test_select_and_custom_endpoints_are_distinct(self):
         connection = self.definition["connection"]
@@ -72,7 +70,7 @@ class SetupMetadataTests(unittest.TestCase):
         connection["endpoint"] = endpoint
         self.validator.validate(self.definition)
         with self.assertRaises(ValidationError):
-            self.validator.validate({**self.definition, "connection": {**connection, "legacy_setup_notes": "US only"}})
+            self.validator.validate({**self.definition, "connection": {**connection, "preset": options[0]["value"]}})
         for invalid in [{"type": "custom"}, {**endpoint, "label": " "},
                         {**endpoint, "options": options[:1]}, {**endpoint, "extra": True}]:
             connection["endpoint"] = invalid

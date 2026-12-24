@@ -8,7 +8,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.RequestTest do
              Request.build(:integrations, %{"q" => "  CaLeNdAr  ", "scope" => "tenant"})
 
     assert request.url ==
-             "https://integrations-api-production-2803.up.railway.app/v2/integrations"
+             "https://integrations-api-production-2803.up.railway.app/v1/integrations"
 
     assert request.params == %{"q" => "calendar", "scope" => "tenant", "limit" => 20}
 
@@ -57,7 +57,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.RequestTest do
 
   test "only accepts an HTTPS origin without credentials, query or path" do
     assert {:ok, request} = Request.build(:categories, %{}, "https://directory.example:8443/")
-    assert request.url == "https://directory.example:8443/v2/categories"
+    assert request.url == "https://directory.example:8443/v1/categories"
 
     for origin <- [
           "http://directory.example",
