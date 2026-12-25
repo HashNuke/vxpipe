@@ -21,12 +21,15 @@ Pin a version or digest for repeatable deployments.
 
 ## Configure the application
 
-Create a protected `vxpipe.env` file:
+In a private directory outside the checkout, save a copy of
+[`env.sample`](../../../../env.sample) as `vxpipe.env` and restrict access with
+`chmod 600 vxpipe.env`. Fill in the active placeholders. Leave optional lines
+commented to use the defaults. For example, a fresh installation needs these
+settings:
 
 ```dotenv
 DATABASE_URL=postgresql://USER:PASSWORD@DB_HOST:5432/vxpipe
 APP_HOST=voice.example.com
-PORT=4000
 SECRET_KEY_BASE=REPLACE_WITH_SIGNING_SECRET
 VXPIPE_ENCRYPTION_KEY=REPLACE_WITH_64_HEX_CHARACTERS
 VXPIPE_SETUP_TOKEN=REPLACE_WITH_FIRST_SETUP_TOKEN
@@ -90,8 +93,6 @@ Only enable it when the proxy overwrites both `X-Forwarded-Proto` and
 
 For a loopback proxy, point the public hostname at this host and use Caddy for HTTPS.
 Replace `voice.example.com` with the same hostname you set in `APP_HOST`.
-Enter `VXPIPE_SETUP_TOKEN` in **Local setup proof**. Remove the variable
-after creating the first Superadmin and recreate the container.
 
 ```shell
 docker run --detach \
@@ -113,9 +114,15 @@ docker run --detach \
 ```
 
 Check `https://voice.example.com/healthz`, then open
-`https://voice.example.com/auth/setup` and
-[create your first account](../roles-and-tenants.md#first-account).
-Verify a real call to check providers and media.
+`https://voice.example.com/auth/setup`. Confirm the Installation URL and select
+**Continue**. Enter `VXPIPE_SETUP_TOKEN` in **Setup token** below
+**Confirm password** to [create your first account](../roles-and-tenants.md#first-account).
+In version 0.8.0 the field is labeled **Local setup proof**.
+
+Remove `VXPIPE_SETUP_TOKEN` from `vxpipe.env`. Caddy shares VxPipe’s network
+namespace, so stop and remove the proxy first, then the application. Retain the
+certificate volume and repeat both `docker run` commands above. Sign in again
+and verify a real call to check providers and media.
 
 Telephony requires reachable HTTPS/WSS callbacks. Browser calls also require a
 working WebRTC media path; proxying the HTTP listener alone does not provide it.

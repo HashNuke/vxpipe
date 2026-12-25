@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-Vxpipe has three configuration layers:
+VxPipe has three configuration layers:
 
 | Layer | Use it for |
 | --- | --- |
@@ -20,27 +20,38 @@ live in [`config/config.exs`](../../../config/config.exs).
 
 ## Deployment settings
 
+Start with [`env.sample`](../../../env.sample) for a fresh production installation.
+Replace each active `TODO`. Commented lines show optional settings with their
+defaults or a `TODO` for values you supply. Leave unused settings commented
+out. For local development, let `bin/setup` manage your checkout’s `.env`.
+For [Railway](install/railway.md#set-environment-variables), use service
+variables and references instead of uploading the sample.
+
 | Variable | Meaning |
 | --- | --- |
 | `VXPIPE_DB_URL` or `DATABASE_URL` | PostgreSQL URL. Required for hosted tenant operation. `VXPIPE_DB_URL` wins. |
 | `VXPIPE_DB_POOL_SIZE` or `DB_POOL_SIZE` | Positive pool size; default `10`. The prefixed value wins, including over `pool_size` in the URL. |
-| `VXPIPE_PROXY_MODE` | Defaults to `loopback`. Use [managed](install/railway.md#configure-the-public-url) only behind a trusted proxy that replaces `X-Forwarded-Proto` and `X-Real-IP`. |
-| `VXPIPE_SETUP_TOKEN` | Required for fresh production setup. Use a random proof of at least 32 bytes without surrounding whitespace. Set before exposing a fresh database. |
-| `APP_HOST` | Public hostname, without scheme/path. Required in production. Non-loopback hosts advertise HTTPS; TLS is terminated by the hosting proxy. |
-| `PORT` | Internal HTTP port; default `4000`. Public production hosts bind on all IPv4 interfaces. |
+| `VXPIPE_PROXY_MODE` | Defaults to `loopback`, which accepts HTTPS forwarding from localhost. Use [`managed`](install/railway.md#configure-the-public-url) only behind a trusted proxy that replaces `X-Forwarded-Proto` and `X-Real-IP`. |
+| `VXPIPE_SETUP_TOKEN` | Required for fresh production setup. Use a random token of at least 32 bytes without surrounding whitespace. Enter it in **Setup token** on the account step, then remove the variable and redeploy. |
+| `APP_HOST` | Hostname only, such as `voice.example.com`, without a scheme, port or path. Required in production. Non-loopback hosts advertise HTTPS; TLS is terminated by the hosting proxy. |
+| `PORT` | Internal HTTP port from `1` to `65535`. Defaults to `4000`. Public production hosts bind on all IPv4 interfaces. |
 | `SECRET_KEY_BASE` | Stable random signing secret, at least 64 bytes. Required in production and for a non-loopback development listener. |
-| `VXPIPE_ENCRYPTION_KEY` | 32 random bytes encoded as 64 hex characters. Generate once with `openssl rand -hex 32`. |
+| `VXPIPE_ENCRYPTION_KEY` | Required with PostgreSQL. Supply 32 random bytes encoded as exactly 64 hex characters. Generate once with `openssl rand -hex 32`. |
 | `VXPIPE_ROOM_SAMPLE_RATE` | Internal mono PCM rate for newly prepared rooms. Set `16000` for 16 kHz (default) or `48000` for 48 kHz. Both use 20 ms frames. To roll back, set `48000` and restart the release. Previously prepared calls and recordings retain their original format. |
 | `VXPIPE_WRITE_TELEPHONY_CONNECTION_TYPES` | Leave unset during a rolling upgrade. After all readers support connection types, set to `true` and restart writers to pin the connection type and configuration revision in new call plans. Unsetting it restores legacy writes. Keep compatible readers for existing extended plans. |
 | `TELEPHONY_HOST` | Optional explicit HTTPS callback/media origin, including a mount prefix when needed. Overrides the Installation URL for telephony. |
+| `MORSE_CODE_API_BASE_URL` | Optional trusted HTTPS origin for a self-hosted MorseCode API. |
+| `VXPIPE_SIP_TRUNKS`, `VXPIPE_ASTERISK_SERVERS` | Optional JSON arrays. See [SIP trunks](flows/sip.md) and [Asterisk servers](flows/asterisk.md) for examples. |
+| `VXPIPE_TELNYX_SIP_G722`, `VXPIPE_ASTERISK_G722` | Both default to `true`. Set the relevant flag to `false` to disable G.722. |
+| `VXPIPE_MCP_ACCESS_TOKEN_TTL_SECONDS` | Integer from `1` to `86400` seconds, default `3600`. The remaining authorization grant lifetime caps the token lifetime. |
 | `VXPIPE_MCP_RESOURCE_URL` | Optional explicit resource audience for inbound platform MCP; defaults to the public origin plus `/mcp`. |
 | `VXPIPE_INTEGRATIONS_DIRECTORY_ORIGIN` | Optional HTTPS origin for the public integration directory. Normally use the bundled default. |
 | `VXPIPE_GUARDRAIL_EVALUATION_TIMEOUT_MS` | Maximum time for one Guardrails evaluation, including its HTTP retry. Defaults to `2000` milliseconds. |
 | `VXPIPE_GUARDRAIL_RESPONSE_TIMEOUT_MS` | Maximum elapsed time for a guarded response, starting when the agent begins handling it. Generation, checks and rewrites share this budget. Defaults to `30000` milliseconds. An earlier command or model timeout applies first. |
-| `VXPIPE_S3_URL_STYLE` | Custom endpoints use `path` by default. Choose `virtual` to address the bucket as a subdomain. |
+| `VXPIPE_S3_URL_STYLE` | Custom endpoints use `path` by default. Choose `virtual` to address the bucket as a subdomain, as required by Railway Buckets. |
 | `STORAGE_BUCKET` | Optional shared S3 bucket for recordings and call-detail publications. Requires persistence. |
 | `AWS_REGION` | Object-storage region; defaults to `us-east-1`. Use `auto` for Cloudflare R2. |
-| `AWS_ENDPOINT_URL` | Optional S3-compatible endpoint URL, including `http://` or `https://`. Omit for AWS S3. |
+| `AWS_ENDPOINT_URL` | Optional S3-compatible endpoint URL, such as `https://storage.example.com`. Use an HTTP(S) origin without a bucket, credentials, path, query or fragment. Omit for AWS S3. |
 | `AWS_ENDPOINT_URL_S3` | S3-specific endpoint URL. Takes precedence over `AWS_ENDPOINT_URL`; an empty value falls back to the global endpoint. |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Optional object-storage credentials. Otherwise ExAws uses its credential chain. Session token is needed only for temporary credentials. |
 
@@ -50,6 +61,10 @@ For Cloudflare R2, set `AWS_ENDPOINT_URL_S3` to
 `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, `AWS_REGION` to `auto`, and
 `STORAGE_BUCKET` to the bucket name. Use the bucket's R2 S3 access key and secret.
 The endpoint is the account's S3 API URL, without a bucket path.
+
+Generate each secret independently with `openssl rand -hex 32`. The signing
+key, installation key and setup token must all be different. Keep the signing
+and installation keys stable across deployments.
 
 Use the same installation key on every replica. On first startup VxPipe
 creates a data key and stores it encrypted in PostgreSQL. Tenant webhook
@@ -97,7 +112,7 @@ as required. See [Agent runtime](../development/agents-and-mcp.md) for schedulin
 and lifecycle semantics. Flows select supported provider/model/voice options;
 they cannot set transport URLs, authentication headers or arbitrary modules.
 
-## Development-only settings
+## Development settings
 
 `VXPIPE_DEV_TLS`, `VXPIPE_DEV_TLS_CERTFILE` and `VXPIPE_DEV_TLS_KEYFILE` control local
 TLS. To use a self-hosted MorseCode API, set `MORSE_CODE_API_BASE_URL` to its

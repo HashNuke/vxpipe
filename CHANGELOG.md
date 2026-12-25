@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The first-account form now labels the **Local setup proof** field **Setup token**.
+
 ## 0.8.0 - 2026-12-25
 
 ### Added

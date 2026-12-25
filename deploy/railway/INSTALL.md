@@ -11,7 +11,9 @@ credentials. Start with one replica.
    `VXPIPE_ENCRYPTION_KEY` to a protected password manager. Preserve
    `SECRET_KEY_BASE` separately. Keep both values stable across redeployments.
 2. Open the generated HTTPS domain at `/auth/setup`. Confirm the public URL.
-   Enter `VXPIPE_SETUP_TOKEN` in **Local setup proof** and create the first
+   Select **Continue**. On **Setup SuperAdmin Account**, paste
+   `VXPIPE_SETUP_TOKEN` into **Setup token** below **Confirm password**.
+   Version 0.8.0 calls this field **Local setup proof**. Create the first
    Superadmin. If setup fails, recheck the token and re-enter your password.
 3. Remove `VXPIPE_SETUP_TOKEN`, redeploy, and sign in again. The token cannot
    recover a lost account. A populated installation awaiting initial setup

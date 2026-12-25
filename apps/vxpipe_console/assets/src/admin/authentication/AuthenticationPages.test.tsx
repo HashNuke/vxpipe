@@ -12,13 +12,13 @@ import { users } from "./fixtures";
 
 afterEach(cleanup);
 
-test("an upgraded installation asks for its local setup proof", async () => {
+test("protected setup submits the entered setup token", async () => {
   const submit = vi.fn().mockResolvedValue({});
   render(<AuthPage mode="setup" proofRequired onSubmit={submit} />);
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "owner@example.test" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "an example passphrase" } });
   fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "an example passphrase" } });
-  fireEvent.change(screen.getByLabelText("Local setup proof"), { target: { value: "local-proof" } });
+  fireEvent.change(screen.getByLabelText("Setup token"), { target: { value: "local-proof" } });
   fireEvent.click(screen.getByRole("button", { name: /Create Superadmin account/ }));
   await waitFor(() => expect(submit).toHaveBeenCalledWith("owner@example.test", "an example passphrase", "local-proof"));
 });
