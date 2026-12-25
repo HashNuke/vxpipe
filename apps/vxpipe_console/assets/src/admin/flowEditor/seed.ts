@@ -50,7 +50,7 @@ export function newFlow(catalog: ModelCatalog, choice: NewCallDirection): Source
   }
   return {
     readOnly: false,
-    source: {
+    flowDefinition: {
       schema_version: "20261128.01",
       ...(choice.direction === "outgoing" ? { outgoing_call: { callee: entry, handled_by: handler } } : { incoming_call: { caller: entry, handled_by: handler } }),
       defaults: { model_type: "llm", capabilities },

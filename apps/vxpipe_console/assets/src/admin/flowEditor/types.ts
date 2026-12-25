@@ -160,7 +160,7 @@ export type WaitSounds = Partial<Record<WaitSoundSlot, string | null>> | null;
 export type Visibility = "hidden" | "metadata" | "full";
 
 // Optional fields stay omitted until explicitly edited. Parsing never inserts defaults.
-export type FlowSource = {
+export type FlowDefinition = {
   dtmf?: { source: "media_stream" };
   conversation_languages?: string[];
   schema_version: "20261128.01" | "20261125.01" | "20261004.01" | "20260915.01";
@@ -181,5 +181,5 @@ export type FlowSource = {
   /** Highest allocated per-flow `pN` participant ref. Holes are preserved; never reused. */
   participant_key_sequence?: number;
 };
-export type SourceDocument = { source: FlowSource; readOnly: boolean; participantKeyFloor?: number; notice?: string };
+export type SourceDocument = { flowDefinition: FlowDefinition; readOnly: boolean; participantKeyFloor?: number; notice?: string };
 export type SourceIssue = { code: string; path: string[]; reason: string };

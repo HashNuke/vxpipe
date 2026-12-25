@@ -35,9 +35,9 @@ test("flow JSON dialog fetches a previously unloaded TTS model and blocks missin
   let current: SourceDocument = structuredClone(editorFixture);
   const onChange = vi.fn((next: SourceDocument) => { current = next; });
   render(<ModelCatalogClientContext value={client}>
-    <SourceView open onOpenChange={vi.fn()} source={current.source} catalog={{}} onChange={onChange} onFeedback={vi.fn()} />
+    <SourceView open onOpenChange={vi.fn()} flowDefinition={current.flowDefinition} catalog={{}} onChange={onChange} onFeedback={vi.fn()} />
   </ModelCatalogClientContext>);
-  const broken = structuredClone(editorFixture.source);
+  const broken = structuredClone(editorFixture.flowDefinition);
   broken.defaults!.capabilities!.text_to_speech = { provider: "elevenlabs", model: "eleven_flash_v2_5" } as never;
   fireEvent.change(screen.getByRole("textbox", { name: "Flow JSON" }), { target: { value: JSON.stringify(broken) } });
   fireEvent.click(screen.getByRole("button", { name: "Apply JSON" }));
@@ -48,7 +48,7 @@ test("flow JSON dialog fetches a previously unloaded TTS model and blocks missin
 test("participant JSON dialog validates an inactive TTS override with a different provider", async () => {
   const client = mockClient() as unknown as ModelCatalogClient;
   const document: SourceDocument = structuredClone(editorFixture);
-  document.source.defaults = {
+  document.flowDefinition.defaults = {
     model_type: "speech_to_speech",
     capabilities: { speech_to_speech: { provider: "morse", model: "morse" } },
   } as never;
@@ -71,22 +71,22 @@ test("flow JSON dialog accepts a valid catalog-backed voice and applies the draf
   let current: SourceDocument = structuredClone(editorFixture);
   const onChange = vi.fn((next: SourceDocument) => { current = next; });
   render(<ModelCatalogClientContext value={client}>
-    <SourceView open onOpenChange={vi.fn()} source={current.source} catalog={{}} onChange={onChange} onFeedback={vi.fn()} />
+    <SourceView open onOpenChange={vi.fn()} flowDefinition={current.flowDefinition} catalog={{}} onChange={onChange} onFeedback={vi.fn()} />
   </ModelCatalogClientContext>);
-  const valid = structuredClone(editorFixture.source);
+  const valid = structuredClone(editorFixture.flowDefinition);
   valid.defaults!.capabilities!.text_to_speech = { provider: "elevenlabs", model: "eleven_flash_v2_5", options: { voice: "voice-id" } } as never;
   fireEvent.change(screen.getByRole("textbox", { name: "Flow JSON" }), { target: { value: JSON.stringify(valid) } });
   fireEvent.click(screen.getByRole("button", { name: "Apply JSON" }));
   await waitFor(() => expect(onChange).toHaveBeenCalledOnce());
-  expect(current.source.defaults!.capabilities!.text_to_speech).toMatchObject({ provider: "elevenlabs", model: "eleven_flash_v2_5" });
+  expect(current.flowDefinition.defaults!.capabilities!.text_to_speech).toMatchObject({ provider: "elevenlabs", model: "eleven_flash_v2_5" });
 });
 
 test("uses a supplied catalog even when the editor has no async model client", async () => {
-  const source = structuredClone(editorFixture.source);
+  const flowDefinition = structuredClone(editorFixture.flowDefinition);
   const onChange = vi.fn();
   const catalog = { text_to_speech: { elevenlabs: [elevenlabsDescriptor()] } } as unknown as ModelCatalog;
-  render(<SourceView open onOpenChange={vi.fn()} source={source} catalog={catalog} onChange={onChange} onFeedback={vi.fn()} />);
-  const next = structuredClone(source);
+  render(<SourceView open onOpenChange={vi.fn()} flowDefinition={flowDefinition} catalog={catalog} onChange={onChange} onFeedback={vi.fn()} />);
+  const next = structuredClone(flowDefinition);
   next.defaults!.capabilities!.text_to_speech = { provider: "elevenlabs", model: "eleven_flash_v2_5" };
   fireEvent.change(screen.getByRole("textbox", { name: "Flow JSON" }), { target: { value: JSON.stringify(next) } });
   fireEvent.click(screen.getByRole("button", { name: "Apply JSON" }));
@@ -99,16 +99,16 @@ test("a pending catalog lookup cannot overwrite a newer document", async () => {
   let resolve!: (models: ReturnType<typeof elevenlabsDescriptor>[]) => void;
   client.models.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
   const onChange = vi.fn();
-  const source = structuredClone(editorFixture.source);
-  const view = (current: typeof source) => <ModelCatalogClientContext value={client as unknown as ModelCatalogClient}>
-    <SourceView open onOpenChange={vi.fn()} source={current} catalog={{}} onChange={onChange} onFeedback={vi.fn()} />
+  const flowDefinition = structuredClone(editorFixture.flowDefinition);
+  const view = (current: typeof flowDefinition) => <ModelCatalogClientContext value={client as unknown as ModelCatalogClient}>
+    <SourceView open onOpenChange={vi.fn()} flowDefinition={current} catalog={{}} onChange={onChange} onFeedback={vi.fn()} />
   </ModelCatalogClientContext>;
-  const { rerender } = render(view(source));
-  const next = structuredClone(source);
+  const { rerender } = render(view(flowDefinition));
+  const next = structuredClone(flowDefinition);
   next.defaults!.capabilities!.text_to_speech = { provider: "elevenlabs", model: "eleven_flash_v2_5", options: { voice: "voice-id" } };
   fireEvent.change(screen.getByRole("textbox", { name: "Flow JSON" }), { target: { value: JSON.stringify(next) } });
   fireEvent.click(screen.getByRole("button", { name: "Apply JSON" }));
-  rerender(view({ ...source, name: "Newer revision" }));
+  rerender(view({ ...flowDefinition, name: "Newer revision" }));
   resolve([elevenlabsDescriptor()]);
   await waitFor(() => expect(screen.queryByRole("button", {name: "Applying…"})).not.toBeInTheDocument());
   expect(onChange).not.toHaveBeenCalled();

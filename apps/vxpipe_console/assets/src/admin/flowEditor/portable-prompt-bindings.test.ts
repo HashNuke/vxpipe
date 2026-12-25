@@ -11,6 +11,6 @@ test.each(fixture.cases)("editable source accepts the portable binding contract 
   const end = start + new TextEncoder().encode(binding.text).length;
   const owner = { ...fixture.source.participants.owner, prompt, prompt_mentions: [{ ...binding, start, end }] };
   const input = { ...fixture.source, participants: { ...fixture.source.participants, owner } };
-  const issues = validateSource(parseSource(JSON.stringify(input)).source);
+  const issues = validateSource(parseSource(JSON.stringify(input)).flowDefinition);
   expect(issues.filter((issue) => issue.path.includes("prompt_mentions")).length === 0, name).toBe(valid);
 });

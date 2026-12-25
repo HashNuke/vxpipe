@@ -7,11 +7,11 @@ import { createEditorState, editorReducer } from "./editor-state";
 import { voiceSelectionIssues } from "./voice-validation";
 import { modelCatalogFixture } from "../modelCatalogFixtures";
 import { editorFixture } from "./editorFixtures";
-import type { AgentParticipant, FlowSource } from "./types";
+import type { AgentParticipant, FlowDefinition } from "./types";
 
 const intakePrompt = "Help the caller schedule an appointment. Ask which date and time they prefer, confirm the details, and transfer to the specialist when needed.";
 
-function llmBase(overrides: Partial<AgentParticipant> = {}): FlowSource {
+function llmBase(overrides: Partial<AgentParticipant> = {}): FlowDefinition {
   return {
     schema_version: "20261128.01",
     incoming_call: { caller: "caller", handled_by: "intake" },
@@ -30,31 +30,31 @@ function llmBase(overrides: Partial<AgentParticipant> = {}): FlowSource {
   };
 }
 
-function intakeAgent(source: FlowSource): AgentParticipant {
-  const intake = source.participants.intake;
+function intakeAgent(flowDefinition: FlowDefinition): AgentParticipant {
+  const intake = flowDefinition.participants.intake;
   if (intake?.type !== "agent") throw new Error("Expected an intake agent");
   return intake;
 }
 
 test("A1 editSource rejects a forged previous-schema document", () => {
   const forged = structuredClone(editorFixture);
-  forged.source.schema_version = "20261125.01";
+  forged.flowDefinition.schema_version = "20261125.01";
   expect(() => editSource(forged, () => {})).toThrow(/read-only/i);
 });
 
 test("A1 validateSource reports the exact schema_version issue for historical versions", () => {
   for (const version of ["20260915.01", "20261004.01", "20261125.01"]) {
-    const source = { ...llmBase(), schema_version: version };
-    const issues = validateSource(source);
+    const flowDefinition = { ...llmBase(), schema_version: version };
+    const issues = validateSource(flowDefinition);
     expect(issues).toContainEqual(expect.objectContaining({ path: ["schema_version"] }));
   }
   expect(validateSource(llmBase()).filter((i) => i.path[0] === "schema_version")).toEqual([]);
 });
 
 test("A15 missing TTS for an LLM agent is a draft missing_model_selection at the effective path", () => {
-  const source = llmBase();
-  delete source.defaults?.capabilities?.text_to_speech;
-  const issues = validateSource(source);
+  const flowDefinition = llmBase();
+  delete flowDefinition.defaults?.capabilities?.text_to_speech;
+  const issues = validateSource(flowDefinition);
   expect(issues).toContainEqual(expect.objectContaining({
     code: "missing_model_selection",
     path: ["defaults", "capabilities", "text_to_speech"],
@@ -62,10 +62,10 @@ test("A15 missing TTS for an LLM agent is a draft missing_model_selection at the
 });
 
 test("A15 missing STS for an explicitly typed STS agent is a draft at the effective path", () => {
-  const source = llmBase({ model_type: "speech_to_speech" });
-  source.defaults!.model_type = "speech_to_speech";
-  source.defaults!.capabilities = { speech_to_text: { provider: "morse", model: "morse" } };
-  const issues = validateSource(source);
+  const flowDefinition = llmBase({ model_type: "speech_to_speech" });
+  flowDefinition.defaults!.model_type = "speech_to_speech";
+  flowDefinition.defaults!.capabilities = { speech_to_text: { provider: "morse", model: "morse" } };
+  const issues = validateSource(flowDefinition);
   expect(issues).toContainEqual(expect.objectContaining({
     code: "missing_model_selection",
     path: ["defaults", "capabilities", "speech_to_speech"],
@@ -73,11 +73,11 @@ test("A15 missing STS for an explicitly typed STS agent is a draft at the effect
 });
 
 test("A15 missing Decisions uses one draft classification at the call path", () => {
-  const source = llmBase({
+  const flowDefinition = llmBase({
     guardrails: { before_turn: [{ question: "Is this relevant?", required_answer: "yes" }] },
   });
-  delete source.defaults?.capabilities?.decisions;
-  const issues = validateSource(source);
+  delete flowDefinition.defaults?.capabilities?.decisions;
+  const issues = validateSource(flowDefinition);
   expect(issues).toContainEqual(expect.objectContaining({
     code: "missing_model_selection",
     path: ["defaults", "capabilities", "decisions"],
@@ -87,16 +87,16 @@ test("A15 missing Decisions uses one draft classification at the call path", () 
 });
 
 test("same-path draft consumers stay distinct for overlapping agents and guardrails", () => {
-  const source = llmBase();
-  source.participants.second = {
+  const flowDefinition = llmBase();
+  flowDefinition.participants.second = {
     type: "agent",
     prompt: intakePrompt,
     guardrails: { before_turn: [{ question: "Is this relevant?", required_answer: "yes" }] },
   };
-  intakeAgent(source).guardrails = { before_turn: [{ question: "Is this relevant?", required_answer: "yes" }] };
-  delete source.defaults?.capabilities?.text_to_speech;
-  delete source.defaults?.capabilities?.decisions;
-  const issues = validateSource(source).filter((i) => i.code === "missing_model_selection");
+  intakeAgent(flowDefinition).guardrails = { before_turn: [{ question: "Is this relevant?", required_answer: "yes" }] };
+  delete flowDefinition.defaults?.capabilities?.text_to_speech;
+  delete flowDefinition.defaults?.capabilities?.decisions;
+  const issues = validateSource(flowDefinition).filter((i) => i.code === "missing_model_selection");
   expect(issues.filter((i) => JSON.stringify(i.path) === JSON.stringify(["defaults", "capabilities", "text_to_speech"])).map((i) => i.reason).sort()).toEqual([
     "intake requires text_to_speech for agent replies.",
     "second requires text_to_speech for agent replies.",
@@ -108,9 +108,9 @@ test("same-path draft consumers stay distinct for overlapping agents and guardra
 });
 
 test("A15 malformed selections stay fatal invalid_flow", () => {
-  const source = llmBase();
-  intakeAgent(source).capabilities = { text_to_speech: { provider: "", model: "" } };
-  const issues = validateSource(source);
+  const flowDefinition = llmBase();
+  intakeAgent(flowDefinition).capabilities = { text_to_speech: { provider: "", model: "" } };
+  const issues = validateSource(flowDefinition);
   expect(issues).toContainEqual(expect.objectContaining({ code: "invalid_flow" }));
 });
 
@@ -169,12 +169,12 @@ test("A19 idle mention validation follows the explicit effective type", () => {
 });
 
 test("A15 malformed Decisions stays fatal and is not reported as missing", () => {
-  const source = llmBase({
+  const flowDefinition = llmBase({
     guardrails: { before_turn: [{ question: "Is this relevant?", required_answer: "yes" }] },
   });
-  const capabilities = source.defaults!.capabilities!;
+  const capabilities = flowDefinition.defaults!.capabilities!;
   (capabilities as Record<string, unknown>).decisions = "oops";
-  const issues = validateSource(source);
+  const issues = validateSource(flowDefinition);
   expect(issues).toContainEqual(expect.objectContaining({
     code: "invalid_flow",
     path: ["defaults", "capabilities", "decisions"],
@@ -184,7 +184,7 @@ test("A15 malformed Decisions stays fatal and is not reported as missing", () =>
 
 test("A15 explicit voice is fatal on active and inactive selections including JSON", () => {
   const catalog = modelCatalogFixture;
-  const active = structuredClone(editorFixture.source);
+  const active = structuredClone(editorFixture.flowDefinition);
   active.defaults!.capabilities!.text_to_speech = { provider: "elevenlabs", model: "eleven_flash_v2_5" };
   const activeIssues = voiceSelectionIssues(active, catalog);
   expect(activeIssues).toContainEqual(expect.objectContaining({
@@ -192,7 +192,7 @@ test("A15 explicit voice is fatal on active and inactive selections including JS
     path: ["defaults", "capabilities", "text_to_speech", "options", "voice"],
   }));
 
-  const inactive = structuredClone(editorFixture.source);
+  const inactive = structuredClone(editorFixture.flowDefinition);
   inactive.defaults = {
     model_type: "speech_to_speech",
     capabilities: { speech_to_speech: { provider: "morse", model: "morse" } },
@@ -207,8 +207,8 @@ test("A15 explicit voice is fatal on active and inactive selections including JS
     path: ["participants", "intake", "capabilities", "text_to_speech", "options", "voice"],
   }));
 
-  const draft = parseSource(JSON.stringify(editorFixture.source));
-  const brokenFlow = structuredClone(draft.source);
+  const draft = parseSource(JSON.stringify(editorFixture.flowDefinition));
+  const brokenFlow = structuredClone(draft.flowDefinition);
   brokenFlow.defaults!.capabilities!.text_to_speech = { provider: "elevenlabs", model: "eleven_flash_v2_5" };
   expect(() => applyJson(draft, JSON.stringify(brokenFlow), undefined, catalog)).toThrow(/options\.voice/);
   try {
@@ -218,7 +218,7 @@ test("A15 explicit voice is fatal on active and inactive selections including JS
     expect(error).toBeInstanceOf(Error);
   }
 
-  const brokenParticipant = structuredClone(draft.source.participants.intake);
+  const brokenParticipant = structuredClone(draft.flowDefinition.participants.intake);
   if (brokenParticipant?.type !== "agent") throw new Error("Expected an intake agent");
   brokenParticipant.capabilities = { text_to_speech: { provider: "elevenlabs", model: "eleven_flash_v2_5" } };
   expect(() => applyJson(draft, JSON.stringify(brokenParticipant), "intake", catalog)).toThrow(/options\.voice/);
@@ -229,7 +229,7 @@ test("A15 explicit voice is fatal on active and inactive selections including JS
 });
 
 test("gates: save allows draft missing models but blocks malformed and voice; publish blocks drafts", () => {
-  const missing = structuredClone(editorFixture.source);
+  const missing = structuredClone(editorFixture.flowDefinition);
   if (!missing.defaults?.capabilities) throw new Error("Expected default capabilities");
   delete missing.defaults.capabilities.text_to_speech;
   const missingDoc = parseSource(JSON.stringify(missing));
@@ -238,16 +238,16 @@ test("gates: save allows draft missing models but blocks malformed and voice; pu
   expect(editorReducer(missingState, { type: "start", action: "save" }, modelCatalogFixture).pending).toBeDefined();
   expect(editorReducer(missingState, { type: "start", action: "publish" }, modelCatalogFixture).pending).toBeUndefined();
 
-  const malformed = structuredClone(editorFixture.source);
+  const malformed = structuredClone(editorFixture.flowDefinition);
   const malformedIntake = malformed.participants.intake;
   if (malformedIntake?.type !== "agent") throw new Error("Expected an intake agent");
   malformedIntake.capabilities = { text_to_speech: { provider: "", model: "" } };
-  const malformedState = createEditorState({ document: { ...missingDoc, source: malformed } });
+  const malformedState = createEditorState({ document: { ...missingDoc, flowDefinition: malformed } });
   expect(editorReducer(malformedState, { type: "start", action: "save" }, modelCatalogFixture).pending).toBeUndefined();
 
   const incomplete = structuredClone(missing);
   const applied = applyJson(missingDoc, JSON.stringify(incomplete));
-  expect(applied.source.defaults?.capabilities?.text_to_speech).toBeUndefined();
+  expect(applied.flowDefinition.defaults?.capabilities?.text_to_speech).toBeUndefined();
   const appliedState = createEditorState({ document: applied });
   expect(editorReducer(appliedState, { type: "start", action: "save" }, modelCatalogFixture).pending).toBeDefined();
 

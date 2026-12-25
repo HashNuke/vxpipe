@@ -1,9 +1,9 @@
 import { Fields, record, type ObjectValue } from "./validationFields";
-import type { FlowSource, SourceDocument } from "./types";
+import type { FlowDefinition, SourceDocument } from "./types";
 
 /** The label an author sees for a participant: its explicit name, else its ref. */
-export function effectiveParticipantName(source: FlowSource, key: string): string {
-  const participant = Object.hasOwn(source.participants, key) ? source.participants[key] : undefined;
+export function effectiveParticipantName(flowDefinition: FlowDefinition, key: string): string {
+  const participant = Object.hasOwn(flowDefinition.participants, key) ? flowDefinition.participants[key] : undefined;
   if (participant && typeof participant.name === "string" && participant.name) return participant.name;
   return key;
 }
@@ -27,23 +27,23 @@ export function occupiedParticipantSequence(participants: Record<string, unknown
 
 /** Carry identity history outside the portable source, including across raw JSON edits. */
 export function retainParticipantFloor(document: SourceDocument, previousFloor = 0): SourceDocument {
-  const watermark = document.source.participant_key_sequence;
-  const floor = Math.max(previousFloor, document.participantKeyFloor ?? 0, occupiedParticipantSequence(document.source.participants),
+  const watermark = document.flowDefinition.participant_key_sequence;
+  const floor = Math.max(previousFloor, document.participantKeyFloor ?? 0, occupiedParticipantSequence(document.flowDefinition.participants),
     typeof watermark === "number" && Number.isSafeInteger(watermark) ? watermark : 0);
   return floor > 0 ? { ...document, participantKeyFloor: floor } : document;
 }
 
 /** Allocate the next per-flow `pN` ref without reusing retired numbers. */
-export function nextParticipantKey(source: FlowSource, floor = 0): { key: string; sequence: number } {
-  const stored = source.participant_key_sequence ?? 0;
-  const next = Math.max(floor, stored, occupiedParticipantSequence(source.participants)) + 1;
+export function nextParticipantKey(flowDefinition: FlowDefinition, floor = 0): { key: string; sequence: number } {
+  const stored = flowDefinition.participant_key_sequence ?? 0;
+  const next = Math.max(floor, stored, occupiedParticipantSequence(flowDefinition.participants)) + 1;
   if (!Number.isSafeInteger(next) || next < 1) throw new Error("The flow has used every available agent reference.");
   return { key: `p${next}`, sequence: next };
 }
 
 /** Choose `Base`, `Base 2`, … avoiding every effective name in the flow. */
-export function uniqueParticipantName(source: FlowSource, base: string): string {
-  const taken = new Set(Object.keys(source.participants).filter(key => key !== "__entry__").map((key) => canonicalParticipantName(effectiveParticipantName(source, key))));
+export function uniqueParticipantName(flowDefinition: FlowDefinition, base: string): string {
+  const taken = new Set(Object.keys(flowDefinition.participants).filter(key => key !== "__entry__").map((key) => canonicalParticipantName(effectiveParticipantName(flowDefinition, key))));
   const root = canonicalParticipantName(base) || "Participant";
   if (!taken.has(root)) return root;
   for (let index = 2; ; index++) {

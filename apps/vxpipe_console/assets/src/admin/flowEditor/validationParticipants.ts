@@ -23,12 +23,12 @@ const variableTools = ["read_variables", "update_variables", "update_variable"];
 
 const textEncoder = new TextEncoder();
 
-export function validateParticipant(fields: Fields, source: ObjectValue, key: string, value: unknown, participants: ObjectValue): void {
+export function validateParticipant(fields: Fields, flowDefinition: ObjectValue, key: string, value: unknown, participants: ObjectValue): void {
   const path = ["participants", key];
-  if (key === "__entry__" && source.schema_version === "20261128.01") {
+  if (key === "__entry__" && flowDefinition.schema_version === "20261128.01") {
     const item = fields.object(value, path, ["type", "keypad_actions", "while_present", "wait_for_key_ms", "on_no_key", "opening", "capabilities"]);
     fields.enumeration(item.type, [...path, "type"], ["entry"]);
-    validateKeypad(fields, source, participants, key, item);
+    validateKeypad(fields, flowDefinition, participants, key, item);
     validateEntrySettings(fields, item, path);
     validateEntryOpening(fields, item, path);
     if (item.capabilities !== undefined) capabilities(fields, item.capabilities, [...path, "capabilities"], ["text_to_speech"]);
@@ -41,20 +41,20 @@ export function validateParticipant(fields: Fields, source: ObjectValue, key: st
   const item = fields.object(value, path);
   fields.enumeration(item.type, [...path, "type"], ["agent", "human"]);
   const allowed = [...common, ...participantTypeFields(item.type)];
-  if (typeof source.schema_version === "string" && (editableSchemaVersions as readonly string[]).includes(source.schema_version)) allowed.push("name");
+  if (typeof flowDefinition.schema_version === "string" && (editableSchemaVersions as readonly string[]).includes(flowDefinition.schema_version)) allowed.push("name");
   for (const field of Object.keys(item)) if (!allowed.includes(field)) fields.issue([...path, field], "is not supported for this agent type");
-  validateKeypad(fields, source, participants, key, item);
+  validateKeypad(fields, flowDefinition, participants, key, item);
   fields.text(item.description, [...path, "description"], 1024, true);
   if (item.type === "human") {
-    const flowSource = source as unknown as Parameters<typeof isTransferDestination>[0];
+    const flowSource = flowDefinition as unknown as Parameters<typeof isTransferDestination>[0];
     if (record(item.connection) && isTransferDestination(flowSource, key)) {
       fields.text(item.transfer_notice, [...path, "transfer_notice"], 4096, true);
       if (typeof item.transfer_notice === "string") {
-        const reason = briefingIssue(item.transfer_notice, source.call_variables);
+        const reason = briefingIssue(item.transfer_notice, flowDefinition.call_variables);
         if (reason) fields.issue([...path, "transfer_notice"], reason);
       }
     }
-    connection(fields, source, key, item.connection, [...path, "connection"]);
+    connection(fields, flowDefinition, key, item.connection, [...path, "connection"]);
   } else if (item.type === "agent") {
     if (typeof item.prompt !== "string" || Array.from(item.prompt.trim()).length < 100) {
       fields.issue([...path, "prompt"], "Write at least 100 characters of instructions for this agent.");
@@ -66,10 +66,10 @@ export function validateParticipant(fields: Fields, source: ObjectValue, key: st
     if (item.model_type !== undefined) fields.enumeration(item.model_type, [...path, "model_type"], ["llm", "speech_to_speech"]);
     firstMessage(fields, item, path);
     tools(fields, item, path);
-    transfers(fields, source, item, key, path, participants);
-    promptMentions(fields, source, key, item, path, participants);
+    transfers(fields, flowDefinition, item, key, path, participants);
+    promptMentions(fields, flowDefinition, key, item, path, participants);
     history(fields, item, path);
-    guardrails(fields, source, item, path);
+    guardrails(fields, flowDefinition, item, path);
   }
 }
 
@@ -148,13 +148,13 @@ function tools(fields: Fields, item: ObjectValue, path: string[]): void {
   }
 }
 
-function isSpeechAgent(source: ObjectValue, item: ObjectValue): boolean {
-  return effectiveModelType(item, source) === "speech_to_speech";
+function isSpeechAgent(flowDefinition: ObjectValue, item: ObjectValue): boolean {
+  return effectiveModelType(item, flowDefinition) === "speech_to_speech";
 }
 
 function transfers(
   fields: Fields,
-  source: ObjectValue,
+  flowDefinition: ObjectValue,
   item: ObjectValue,
   key: string,
   path: string[],
@@ -172,7 +172,7 @@ function transfers(
     if (target === key) { fields.issue(location, "must reference another agent"); return; }
     // Allowed + eligible, including rejecting the outgoing callee via entry exclusion.
     try {
-      const flowSource = source as unknown as Parameters<typeof isTransferDestination>[0];
+      const flowSource = flowDefinition as unknown as Parameters<typeof isTransferDestination>[0];
       if (!isTransferDestination(flowSource, target)) {
         fields.issue(location, "must reference an AI agent or a human agent who can receive transfers");
       }
@@ -197,12 +197,12 @@ function isValidParticipantName(value: unknown): boolean {
   return true;
 }
 
-function promptMentions(fields: Fields, source: ObjectValue, key: string, item: ObjectValue, path: string[], participants: ObjectValue): void {
+function promptMentions(fields: Fields, flowDefinition: ObjectValue, key: string, item: ObjectValue, path: string[], participants: ObjectValue): void {
   if (item.prompt_mentions === undefined) return;
   const location = [...path, "prompt_mentions"];
   if (!Array.isArray(item.prompt_mentions)) { fields.issue(location, "must be a list of prompt mentions"); return; }
   // Historical and unknown schemas reject the field entirely, even when empty.
-  if (typeof source.schema_version !== "string" || !(editableSchemaVersions as readonly string[]).includes(source.schema_version)) {
+  if (typeof flowDefinition.schema_version !== "string" || !(editableSchemaVersions as readonly string[]).includes(flowDefinition.schema_version)) {
     fields.issue(location, "is not supported in this schema version");
     return;
   }
@@ -307,7 +307,7 @@ function promptMentions(fields: Fields, source: ObjectValue, key: string, item: 
           fields.issue(refPath, "must reference another agent");
         } else {
           try {
-            const flowSource = source as unknown as Parameters<typeof isTransferDestination>[0];
+            const flowSource = flowDefinition as unknown as Parameters<typeof isTransferDestination>[0];
             if (!isTransferDestination(flowSource, refStr)) {
               fields.issue(refPath, "must reference an AI agent or a human agent who can receive transfers");
             }
@@ -356,8 +356,8 @@ function promptMentions(fields: Fields, source: ObjectValue, key: string, item: 
           fields.issue([...mentionPath, "text"], "must match its section and field");
         }
       }
-      const sections = record(source.call_variables) && record((source.call_variables as ObjectValue).sections)
-        ? ((source.call_variables as ObjectValue).sections as ObjectValue) : {};
+      const sections = record(flowDefinition.call_variables) && record((flowDefinition.call_variables as ObjectValue).sections)
+        ? ((flowDefinition.call_variables as ObjectValue).sections as ObjectValue) : {};
       if (typeof section !== "string" || !Object.hasOwn(sections, section)) {
         fields.issue([...mentionPath, "section"], "must reference a declared Call Variables section");
       } else {
@@ -397,7 +397,7 @@ function promptMentions(fields: Fields, source: ObjectValue, key: string, item: 
       }
       const target = validateToolTarget(fields, (mention as ObjectValue).target, [...mentionPath, "target"]);
       if (target && typeof toolRef === "string" && fields.identifier(toolRef, toolRefPath)) {
-        validateToolEligibility(fields, source, item, key, participants, toolRef, target, [...mentionPath, "target"]);
+        validateToolEligibility(fields, flowDefinition, item, key, participants, toolRef, target, [...mentionPath, "target"]);
       }
       if (inBounds && typeof text === "string" && typeof toolRef === "string") {
         compiledBytes += textEncoder.encode(toolRef).length - (endNum - startNum);
@@ -472,7 +472,7 @@ function validateToolTarget(fields: Fields, target: unknown, path: string[]): To
 
 function validateToolEligibility(
   fields: Fields,
-  source: ObjectValue,
+  flowDefinition: ObjectValue,
   item: ObjectValue,
   key: string,
   participants: ObjectValue,
@@ -505,7 +505,7 @@ function validateToolEligibility(
     if (!permitted) fields.issue(path, "must reference an enabled tool for this agent");
     return;
   }
-  if (target.type === "platform" && target.tool === "idle" && isSpeechAgent(source, item)) {
+  if (target.type === "platform" && target.tool === "idle" && isSpeechAgent(flowDefinition, item)) {
     fields.issue(path, "must reference an enabled tool for this agent");
     return;
   }
@@ -571,10 +571,10 @@ function history(fields: Fields, item: ObjectValue, path: string[]): void {
   else if (Object.hasOwn(history, "turns")) fields.issue([...location, "turns"], "is only supported for last_n_spoken mode");
 }
 
-function guardrails(fields: Fields, source: ObjectValue, item: ObjectValue, path: string[]): void {
+function guardrails(fields: Fields, flowDefinition: ObjectValue, item: ObjectValue, path: string[]): void {
   if (item.guardrails === undefined) return;
   const location = [...path, "guardrails"];
-  if (source.schema_version !== "20261128.01") {
+  if (flowDefinition.schema_version !== "20261128.01") {
     fields.issue(location, "is not supported in this schema version");
     return;
   }
@@ -616,14 +616,14 @@ function guardrails(fields: Fields, source: ObjectValue, item: ObjectValue, path
     });
     if (bytes > 16384) fields.issue(eventPath, "must contain at most 16384 bytes of question text");
     if ((event === "before_turn" || event === "after_turn") && questions.length > 0) {
-      if (effectiveModelType(item, source) === "speech_to_speech") fields.issue(eventPath, "is not supported for speech-to-speech agents");
+      if (effectiveModelType(item, flowDefinition) === "speech_to_speech") fields.issue(eventPath, "is not supported for speech-to-speech agents");
     }
   }
 }
 
-function connection(fields: Fields, source: ObjectValue, key: string, value: unknown, path: string[]): void {
+function connection(fields: Fields, flowDefinition: ObjectValue, key: string, value: unknown, path: string[]): void {
   const item = fields.object(value, path, ["ring_timeout_ms", "service", "mode", "admission", "number", "number_from_variable", "caller_id", "sip_credential_id", "connection_type"]);
-  const callee = record(source.outgoing_call) && source.outgoing_call.callee === key;
+  const callee = record(flowDefinition.outgoing_call) && flowDefinition.outgoing_call.callee === key;
   if (Object.hasOwn(item, "ring_timeout_ms")) {
     const ms = item.ring_timeout_ms;
     if (callee || item.mode !== "dial" || item.service === "web" || item.admission === "start_call") fields.issue([...path,"ring_timeout_ms"],"Only staff phones accept a ring time.");
@@ -665,12 +665,12 @@ function connection(fields: Fields, source: ObjectValue, key: string, value: unk
     fields.identifier(ref.variable, [...location, "variable"]);
   }
   if (number || (!callee && !variable)) fields.phone(item.number, [...path, "number"]);
-  validateCallerId(fields, source, key, item, path);
+  validateCallerId(fields, flowDefinition, key, item, path);
 }
 
-function isEligibleCallerIdTarget(source: ObjectValue, key: string, item: ObjectValue): boolean {
+function isEligibleCallerIdTarget(flowDefinition: ObjectValue, key: string, item: ObjectValue): boolean {
   try {
-    const flowSource = source as unknown as Parameters<typeof isTransferDestination>[0];
+    const flowSource = flowDefinition as unknown as Parameters<typeof isTransferDestination>[0];
     if (!isTransferDestination(flowSource, key)) return false;
   } catch {
     return false;
@@ -678,12 +678,12 @@ function isEligibleCallerIdTarget(source: ObjectValue, key: string, item: Object
   return item.service !== "web" && item.mode === "dial";
 }
 
-function incomingCallerIdAvailable(source: ObjectValue, service: unknown): boolean {
+function incomingCallerIdAvailable(flowDefinition: ObjectValue, service: unknown): boolean {
   if (typeof service !== "string" || !service) return false;
-  const incoming = record(source.incoming_call) ? (source.incoming_call as ObjectValue) : undefined;
+  const incoming = record(flowDefinition.incoming_call) ? (flowDefinition.incoming_call as ObjectValue) : undefined;
   const callerKey = incoming?.caller;
   if (typeof callerKey !== "string" || !callerKey) return false;
-  const participants = record(source.participants) ? (source.participants as ObjectValue) : {};
+  const participants = record(flowDefinition.participants) ? (flowDefinition.participants as ObjectValue) : {};
   const caller = record(participants[callerKey]) ? (participants[callerKey] as ObjectValue) : undefined;
   if (!caller || caller.type !== "human" || !record(caller.connection)) return false;
   const connection = caller.connection as ObjectValue;
@@ -695,14 +695,14 @@ function incomingCallerIdAvailable(source: ObjectValue, service: unknown): boole
 
 function validateCallerId(
   fields: Fields,
-  source: ObjectValue,
+  flowDefinition: ObjectValue,
   key: string,
   item: ObjectValue,
   path: string[],
 ): void {
   const location = [...path, "caller_id"];
   const hasCallerId = Object.hasOwn(item, "caller_id");
-  const eligible = isEligibleCallerIdTarget(source, key, item);
+  const eligible = isEligibleCallerIdTarget(flowDefinition, key, item);
   if (!eligible) {
     if (hasCallerId) fields.issue(location, "is only supported for transfer staff phone connections");
     return;
@@ -727,7 +727,7 @@ function validateCallerId(
       fields.issue(location, "must have type incoming_number or type number with a number string");
       return;
     }
-    if (!incomingCallerIdAvailable(source, item.service)) {
+    if (!incomingCallerIdAvailable(flowDefinition, item.service)) {
       fields.issues.push({
         code: "caller_id_incoming_unavailable",
         path: location,

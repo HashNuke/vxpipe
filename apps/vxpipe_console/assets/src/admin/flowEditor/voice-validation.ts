@@ -1,7 +1,7 @@
 import type { ModelCatalog } from "../modelCatalog";
-import type { FlowSource, CapabilitySelection, SourceIssue } from "./types";
+import type { FlowDefinition, CapabilitySelection, SourceIssue } from "./types";
 
-export function voiceSelectionIssues(source: FlowSource, catalog: ModelCatalog): SourceIssue[] {
+export function voiceSelectionIssues(flowDefinition: FlowDefinition, catalog: ModelCatalog): SourceIssue[] {
   const issues: SourceIssue[] = [];
   function check(selection: CapabilitySelection | undefined, path: string[]) {
     const providers = catalog.text_to_speech;
@@ -15,8 +15,8 @@ export function voiceSelectionIssues(source: FlowSource, catalog: ModelCatalog):
         reason: "Choose a voice before saving or publishing." });
     }
   }
-  check(source.defaults?.capabilities?.text_to_speech, ["defaults", "capabilities", "text_to_speech"]);
-  for (const [key, participant] of Object.entries(source.participants ?? {})) {
+  check(flowDefinition.defaults?.capabilities?.text_to_speech, ["defaults", "capabilities", "text_to_speech"]);
+  for (const [key, participant] of Object.entries(flowDefinition.participants ?? {})) {
     check(participant?.capabilities?.text_to_speech, ["participants", key, "capabilities", "text_to_speech"]);
   }
   return issues;

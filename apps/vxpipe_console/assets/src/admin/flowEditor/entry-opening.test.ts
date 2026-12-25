@@ -7,9 +7,9 @@ import {
   parseInlineVoiceSummaries,
   participantVoiceFieldKey,
 } from "./voice-summaries";
-import type { FlowSource } from "./types";
+import type { FlowDefinition } from "./types";
 
-function base(): FlowSource {
+function base(): FlowDefinition {
   return {
     schema_version: "20261128.01",
     incoming_call: { caller: "caller", handled_by: "intake" },
@@ -32,29 +32,29 @@ function base(): FlowSource {
   };
 }
 
-function withEntry(source: FlowSource, entry: Record<string, unknown>): FlowSource {
-  const next = structuredClone(source);
+function withEntry(flowDefinition: FlowDefinition, entry: Record<string, unknown>): FlowDefinition {
+  const next = structuredClone(flowDefinition);
   (next.participants as Record<string, unknown>).__entry__ = { type: "entry", ...entry };
   return next;
 }
 
 test("Entry text opening validates without an STS veto", () => {
-  const source = withEntry(base(), { opening: { type: "text", text: "Welcome." } });
-  source.defaults!.model_type = "speech_to_speech";
-  source.defaults!.capabilities = {
+  const flowDefinition = withEntry(base(), { opening: { type: "text", text: "Welcome." } });
+  flowDefinition.defaults!.model_type = "speech_to_speech";
+  flowDefinition.defaults!.capabilities = {
     speech_to_speech: { provider: "morse", model: "morse" },
     text_to_speech: { provider: "morse", model: "morse" },
     speech_to_text: { provider: "morse", model: "morse" },
   };
-  const issues = validateSource(source);
+  const issues = validateSource(flowDefinition);
   expect(issues.filter((i) => i.code === "opening_model_conflict")).toEqual([]);
   expect(issues).toEqual([]);
 });
 
 test("Entry text opening without an effective voice is a draft at the Entry opening", () => {
-  const source = withEntry(base(), { opening: { type: "text", text: "Welcome." } });
-  delete source.defaults!.capabilities!.text_to_speech;
-  const issues = validateSource(source);
+  const flowDefinition = withEntry(base(), { opening: { type: "text", text: "Welcome." } });
+  delete flowDefinition.defaults!.capabilities!.text_to_speech;
+  const issues = validateSource(flowDefinition);
   expect(issues).toContainEqual(
     expect.objectContaining({ code: "missing_model_selection", path: ["participants", "__entry__", "opening"] }),
   );
@@ -62,7 +62,7 @@ test("Entry text opening without an effective voice is a draft at the Entry open
     (i) => i.code === "missing_model_selection" && JSON.stringify(i.path) === JSON.stringify(["participants", "__entry__", "opening"]),
   )!;
   expect(issue.reason).toBe("Choose an Entry voice or set Call settings → Models → Text-to-Speech for the spoken opening.");
-  expect(locateIssue(source, ["participants", "__entry__", "opening"])).toMatchObject({
+  expect(locateIssue(flowDefinition, ["participants", "__entry__", "opening"])).toMatchObject({
     nodeId: "$settings",
     tab: "connection",
   });
@@ -109,7 +109,7 @@ test("Entry allows only a text_to_speech capability and no inline opening voice"
 });
 
 test("top-level opening_audio is rejected and Entry opening shapes are enforced", () => {
-  const legacy = { ...base(), opening_audio: { type: "text", text: "Hi." } } as unknown as FlowSource;
+  const legacy = { ...base(), opening_audio: { type: "text", text: "Hi." } } as unknown as FlowDefinition;
   expect(validateSource(legacy)).toContainEqual(expect.objectContaining({ path: ["opening_audio"] }));
 
   const missingText = withEntry(base(), { opening: { type: "text", text: "" } });
@@ -133,12 +133,12 @@ test("Entry voice uses the ordinary participant summary key", () => {
   );
   expect(fieldKeyForVoicePath(["opening_audio", "type"], "text_to_speech")).toBeUndefined();
 
-  const source = withEntry(base(), {
+  const flowDefinition = withEntry(base(), {
     opening: { type: "text", text: "Hi." },
     capabilities: { text_to_speech: { provider: "morse", model: "morse" } },
   });
   expect(
-    openedVoiceSelection(source, ["participants", "__entry__", "opening"], "text_to_speech"),
+    openedVoiceSelection(flowDefinition, ["participants", "__entry__", "opening"], "text_to_speech"),
   ).toEqual({ provider: "morse", model: "morse" });
 
   const summaries = parseInlineVoiceSummaries({

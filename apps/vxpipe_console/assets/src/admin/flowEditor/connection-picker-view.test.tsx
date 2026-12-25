@@ -25,7 +25,7 @@ test("the keyboard opens the projected connections and delegates selection", () 
 
 test("the saved Asterisk account stays selected when a phone service is named sip-0", () => {
   const document = structuredClone(editorFixture);
-  const caller = document.source.participants.caller;
+  const caller = document.flowDefinition.participants.caller;
   if (caller?.type !== "human") throw new Error("Missing human caller");
   const id = "d0c10000-1234-4321-8000-098765432100";
   const service = "asterisk_" + id;

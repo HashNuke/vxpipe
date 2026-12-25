@@ -14,11 +14,11 @@ import type { SourceDocument } from "./types";
 afterEach(cleanup);
 function Harness({ panel, initial = editorFixture, participantKey = null }: { panel: "direction" | "media" | "wait" | "advanced"; initial?: SourceDocument; participantKey?: string | null }) {
   const [document, onChange] = useState(initial);
-  const props = { document, onChange, issues: validateSource(document.source) };
+  const props = { document, onChange, issues: validateSource(document.flowDefinition) };
   return <>{panel === "direction" ? <EntryHandlerField {...props} />
     : panel === "media" ? <MediaPolicyFields {...props} participantKey={participantKey} />
     : panel === "wait" ? <WaitSoundsPanel {...props} /> : <AdvancedPanel {...props} />}
-    <output data-testid="source">{JSON.stringify(document.source)}</output></>;
+    <output data-testid="source">{JSON.stringify(document.flowDefinition)}</output></>;
 }
 const saved = () => JSON.parse(screen.getByTestId("source").textContent!);
 
@@ -33,11 +33,11 @@ test.each(["default", "outgoing"] as const)("entry handler field leaves particip
   expect(screen.queryByRole("combobox", { name: /^(Caller|Callee)$/ })).not.toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "Handled by" })).toHaveTextContent("intake");
   expect(screen.queryByRole("button", { name: /Switch to/ })).not.toBeInTheDocument();
-  expect(saved()).toEqual(initial.source);
+  expect(saved()).toEqual(initial.flowDefinition);
 });
 
 test("media controls preserve omitted defaults, explicit denials and other routes", async () => {
-  render(<Harness panel="media" initial={{ ...editorFixture, source: { ...editorFixture.source, media_policy: { audio_routes: { intake: ["caller"] }, save_transcripts: false } } }} />);
+  render(<Harness panel="media" initial={{ ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, media_policy: { audio_routes: { intake: ["caller"] }, save_transcripts: false } } }} />);
   await choose("Record audio", "Off");
   expect(saved().media_policy).not.toHaveProperty("record_audio");
   await choose("Record audio", "On");
@@ -71,14 +71,14 @@ test("advanced settings retain invalid numeric edits for validation and can clea
 
 test("stored millisecond limits display fractional seconds without changing the source", () => {
   const initial = structuredClone(editorFixture);
-  initial.source.limits = { max_duration_ms: 25600 };
-  initial.source.transfer_policy = { attempt_timeout_ms: 1001 };
+  initial.flowDefinition.limits = { max_duration_ms: 25600 };
+  initial.flowDefinition.transfer_policy = { attempt_timeout_ms: 1001 };
   render(<Harness panel="advanced" initial={initial} />);
   expect(screen.getByRole("spinbutton", { name: "Max call duration (seconds)" })).toHaveValue(25.6);
   const timeout = screen.getByRole("spinbutton", { name: "Transfer attempt timeout (seconds)" });
   expect(timeout).toHaveValue(1.001);
   expect(timeout).toHaveAttribute("step", "0.001");
-  expect(saved()).toEqual(initial.source);
+  expect(saved()).toEqual(initial.flowDefinition);
   fireEvent.change(timeout, { target: { value: "1.001" } });
   expect(saved().transfer_policy.attempt_timeout_ms).toBe(1001);
 });
@@ -93,8 +93,8 @@ test("read-only policy fields cannot mutate a historical source", () => {
 test.each([null, "intake"])("media edits preserve explicit empty route maps for %s", async (participantKey) => {
   const initial = structuredClone(editorFixture);
   const policy = { audio_routes: {}, transcript_routes: {} };
-  if (participantKey === null) initial.source.media_policy = policy;
-  else initial.source.participants[participantKey]!.while_present = policy;
+  if (participantKey === null) initial.flowDefinition.media_policy = policy;
+  else initial.flowDefinition.participants[participantKey]!.while_present = policy;
   render(<Harness panel="media" participantKey={participantKey} initial={initial} />);
   expect(screen.queryByRole("combobox", { name: /routing/ })).not.toBeInTheDocument();
   await choose("Record audio", participantKey === null ? "On" : "Don't record");
@@ -104,34 +104,34 @@ test.each([null, "intake"])("media edits preserve explicit empty route maps for 
 });
 
 test("whole-policy silence is displayed and preserved for unedited wait slots", async () => {
-  render(<Harness panel="wait" initial={{ ...editorFixture, source: { ...editorFixture.source, wait_sounds: null } }} />);
+  render(<Harness panel="wait" initial={{ ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, wait_sounds: null } }} />);
   expect(screen.getByRole("combobox", { name: "Call setup" })).toHaveTextContent("Silence");
   await choose("Call setup", "Phone ring");
   expect(saved().wait_sounds).toEqual({ transfer_to_agent: null, transfer_to_human: null, transfer_joining: null });
 });
 
 test("prototype-shaped participant identifiers remain ordinary route keys", async () => {
-  const source = structuredClone(editorFixture.source);
-  source.participants = { ...source.participants, ["constructor"]: { type: "human" as const, connection: { service: "web", mode: "receive" as const, admission: "transfer" as const } } };
-  source.participants.intake!.while_present = { audio_routes: { ["constructor"]: ["caller"] } };
-  render(<Harness panel="media" participantKey="intake" initial={{ ...editorFixture, source }} />);
+  const flowDefinition = structuredClone(editorFixture.flowDefinition);
+  flowDefinition.participants = { ...flowDefinition.participants, ["constructor"]: { type: "human" as const, connection: { service: "web", mode: "receive" as const, admission: "transfer" as const } } };
+  flowDefinition.participants.intake!.while_present = { audio_routes: { ["constructor"]: ["caller"] } };
+  render(<Harness panel="media" participantKey="intake" initial={{ ...editorFixture, flowDefinition }} />);
   await choose("Record audio", "Don't record");
   expect(saved().participants.intake.while_present.audio_routes.constructor).toEqual(["caller"]);
 });
 
 test("Advanced exposes only call-wide visibility and preserves saved tool overrides", async () => {
-  const source = structuredClone(editorFixture.source);
-  const intake = source.participants.intake;
+  const flowDefinition = structuredClone(editorFixture.flowDefinition);
+  const intake = flowDefinition.participants.intake;
   if (intake?.type !== "agent") throw new Error("Expected fixture agent");
   intake.tools = JSON.parse('{"__proto__":{"type":"host","tool":"lookup"}}');
-  source.tool_visibility_overrides = { intake: JSON.parse('{"__proto__":"metadata","transfer":"full"}') };
-  render(<Harness panel="advanced" initial={{ ...editorFixture, source }} />);
+  flowDefinition.tool_visibility_overrides = { intake: JSON.parse('{"__proto__":"metadata","transfer":"full"}') };
+  render(<Harness panel="advanced" initial={{ ...editorFixture, flowDefinition }} />);
   expect(screen.getAllByRole("combobox").map((control) => control.textContent)).toEqual(["Hidden"]);
   expect(screen.queryByRole("heading", { name: "intake tools" })).not.toBeInTheDocument();
-  expect(saved()).toEqual(source);
+  expect(saved()).toEqual(flowDefinition);
   await choose("Default tool visibility", "Full");
   expect(saved().tool_visibility).toBe("full");
-  expect(saved().tool_visibility_overrides).toEqual(source.tool_visibility_overrides);
+  expect(saved().tool_visibility_overrides).toEqual(flowDefinition.tool_visibility_overrides);
 });
 
 test("omitted settings display the concrete runtime choices without changing source", async () => {
@@ -142,7 +142,7 @@ test("omitted settings display the concrete runtime choices without changing sou
   expect(screen.queryByRole("combobox", { name: "Transcript routing" })).not.toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Record audio" }), { key: "ArrowDown" });
   expect((await screen.findAllByRole("option")).map(item => item.textContent)).toEqual(["On", "Off"]);
-  expect(saved()).toEqual(editorFixture.source);
+  expect(saved()).toEqual(editorFixture.flowDefinition);
 });
 test("record audio defaults off with on/off choices and opt-in help", async () => {
   render(<Harness panel="media" />);
@@ -172,7 +172,7 @@ test("omitted wait sounds show their slot-specific audio choices", () => {
   expect(screen.getByRole("combobox", { name: "Transfer to human" })).toHaveTextContent("Phone ring");
   expect(screen.getByRole("combobox", { name: "Transfer to agent" })).toHaveTextContent("Cafe bossa");
   expect(screen.getByRole("combobox", { name: "Transfer joining" })).toHaveTextContent("Cafe bossa");
-  expect(saved()).toEqual(editorFixture.source);
+  expect(saved()).toEqual(editorFixture.flowDefinition);
 });
 test("omitted tool visibility displays Hidden and can restore the call-wide level", async () => {
   render(<Harness panel="advanced" />);
@@ -184,8 +184,8 @@ test("omitted tool visibility displays Hidden and can restore the call-wide leve
 
 test.each([null, "caller", "intake", "specialist"])("Media exposes storage permissions and preserves saved routes for %s", async (participantKey) => {
   const initial = structuredClone(editorFixture);
-  initial.source.media_policy = { audio_routes: { intake: ["caller"] }, transcript_routes: { caller: ["intake"] } };
-  if (participantKey !== null) initial.source.participants[participantKey]!.while_present = {
+  initial.flowDefinition.media_policy = { audio_routes: { intake: ["caller"] }, transcript_routes: { caller: ["intake"] } };
+  if (participantKey !== null) initial.flowDefinition.participants[participantKey]!.while_present = {
     audio_routes: { caller: ["specialist"] }, transcript_routes: { specialist: ["caller"] },
   };
   render(<Harness panel="media" participantKey={participantKey} initial={initial} />);
@@ -193,11 +193,11 @@ test.each([null, "caller", "intake", "specialist"])("Media exposes storage permi
   expect(screen.getByRole("combobox", { name: "Record audio" })).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "Save transcripts" })).toBeInTheDocument();
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-  expect(saved()).toEqual(initial.source);
+  expect(saved()).toEqual(initial.flowDefinition);
 
   await choose("Record audio", participantKey === null ? "On" : "Don't record");
   await choose("Save transcripts", "Deny");
-  const expected = structuredClone(initial.source);
+  const expected = structuredClone(initial.flowDefinition);
   const policy = participantKey === null ? expected.media_policy! : expected.participants[participantKey]!.while_present!;
   policy.record_audio = participantKey === null ? true : false;
   policy.save_transcripts = false;
@@ -220,11 +220,11 @@ test.each([null, "caller", "intake", "specialist"])("Media exposes storage permi
 test("wait sound URL edits are validated and only applied on confirmation", async () => {
   render(<Harness panel="wait" />);
   await choose("Transfer to agent", "Audio URL");
-  expect(saved()).toEqual(editorFixture.source);
+  expect(saved()).toEqual(editorFixture.flowDefinition);
   fireEvent.change(screen.getByRole("textbox", { name: "Audio URL" }), { target: { value: "file:///wait.wav" } });
   fireEvent.click(screen.getByRole("button", { name: "Use audio" }));
   expect(screen.getByRole("alert")).toHaveTextContent("HTTP(S)");
-  expect(saved()).toEqual(editorFixture.source);
+  expect(saved()).toEqual(editorFixture.flowDefinition);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await choose("Transfer to agent", "Audio URL");
   fireEvent.change(screen.getByRole("textbox", { name: "Audio URL" }), { target: { value: "  https://example.test/music.wav  " } });
@@ -246,26 +246,26 @@ test("historical wait sound choices cannot be edited", () => {
 
 test.each([["", "Choose a handler"], ["specialist", "Transfers only"]] as const)("repair handler %s without rewriting other routes", async (handler, label) => {
   const initial = structuredClone(editorFixture);
-  initial.source.incoming_call!.handled_by = handler;
+  initial.flowDefinition.incoming_call!.handled_by = handler;
   render(<Harness panel="direction" initial={initial} />);
   expect(screen.getByRole("combobox", { name: "Handled by" })).toHaveTextContent(label);
   expect(screen.queryByText(/URL-safe identifier/)).not.toBeInTheDocument();
   await choose("Handled by", "intake");
   expect(saved().incoming_call.handled_by).toBe("intake");
-  expect(saved().participants).toEqual(initial.source.participants);
+  expect(saved().participants).toEqual(initial.flowDefinition.participants);
 });
 
 test("Asterisk recovery guidance distinguishes ordinary transfers", () => {
   const initial = structuredClone(editorFixture);
-  initial.source.participants.caller = { type: "human", connection: { service: "asterisk_demo", connection_type: "sip", mode: "receive" } };
-  initial.source.transfer_policy = { recovery_destination: "specialist" };
+  initial.flowDefinition.participants.caller = { type: "human", connection: { service: "asterisk_demo", connection_type: "sip", mode: "receive" } };
+  initial.flowDefinition.transfer_policy = { recovery_destination: "specialist" };
   render(<Harness panel="advanced" initial={initial} />);
   expect(screen.getByText(/SIP connection.*speech recognition.*Ordinary transfers/)).toBeVisible();
 });
 
 test.each(["deleted", "caller"])("an invalid handler %s cannot be reselected and preserves diagnostics", async handler => {
   const document = structuredClone(editorFixture);
-  document.source.incoming_call!.handled_by = handler;
+  document.flowDefinition.incoming_call!.handled_by = handler;
   const issues = [{ code: "invalid_flow", path: ["incoming_call", "handled_by"], reason: "A separate validation problem." }];
   render(<EntryHandlerField document={document} onChange={() => {}} issues={issues} />);
   expect(screen.getByText("A separate validation problem.")).toBeVisible();

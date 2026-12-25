@@ -10,7 +10,7 @@ import type { InspectorProps } from "./inspectorTypes";
 import type { VariableSchema } from "./types";
 
 export function VariableModal({ document, onChange, issues, sectionKey, previousName, onClose, returnFocus }: InspectorProps & { sectionKey: string; previousName?: string; onClose: () => void; returnFocus: () => void }) {
-  const section = document.source.call_variables!.sections![sectionKey]!;
+  const section = document.flowDefinition.call_variables!.sections![sectionKey]!;
   const [name, setName] = useState(previousName ?? "");
   const [schema, setSchema] = useState<VariableSchema>(() => previousName === undefined ? { type: "string" } : structuredClone(section.schema.properties![previousName]!));
   const [required, setRequired] = useState(previousName !== undefined && (section.schema.required?.includes(previousName) ?? false));

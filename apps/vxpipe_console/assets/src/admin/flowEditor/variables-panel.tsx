@@ -12,7 +12,7 @@ type Editing = { kind: "section"; name?: string } | { kind: "variable"; section:
 
 export function VariablesPanel(props: InspectorProps) {
   const { document, onChange, issues } = props;
-  const sections = document.source.call_variables?.sections ?? {};
+  const sections = document.flowDefinition.call_variables?.sections ?? {};
   const [editing, setEditing] = useState<Editing | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const addTrigger = useRef<HTMLButtonElement | null>(null);

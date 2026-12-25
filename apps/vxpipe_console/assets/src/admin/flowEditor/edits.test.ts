@@ -22,12 +22,12 @@ test("capability overrides can be set and cleared without changing inherited sel
   const selection = { provider: "deepgram", model: "flux", options: { voice: "hannah" } };
   const edited = setCapability(original, "assistant", "text_to_speech", selection);
   selection.options.voice = "changed outside editor";
-  expect(edited.source.participants.assistant?.capabilities?.text_to_speech?.options?.voice).toBe("hannah");
-  expect(edited.source.defaults).toEqual(original.source.defaults);
+  expect(edited.flowDefinition.participants.assistant?.capabilities?.text_to_speech?.options?.voice).toBe("hannah");
+  expect(edited.flowDefinition.defaults).toEqual(original.flowDefinition.defaults);
   expect(setCapability(edited, "assistant", "text_to_speech", undefined)).toEqual(original);
   const clearedInference = setCapability(original, null, "model_inference", undefined);
-  expect(clearedInference.source.defaults?.capabilities).not.toHaveProperty("model_inference");
-  expect(clearedInference.source.defaults?.capabilities).toMatchObject({
+  expect(clearedInference.flowDefinition.defaults?.capabilities).not.toHaveProperty("model_inference");
+  expect(clearedInference.flowDefinition.defaults?.capabilities).toMatchObject({
     text_to_speech: { provider: "morse", model: "morse" },
     speech_to_text: { provider: "morse", model: "morse" },
   });
@@ -35,25 +35,25 @@ test("capability overrides can be set and cleared without changing inherited sel
     setCapability(clearedInference, null, "text_to_speech", undefined),
     null, "speech_to_text", undefined,
   );
-  expect(clearedAll.source.defaults).toEqual({ model_type: "llm" });
+  expect(clearedAll.flowDefinition.defaults).toEqual({ model_type: "llm" });
 });
 
 test("field operations distinguish omission from explicit silence and clean removed tool visibility", () => {
   let edited = document();
-  edited.source.tool_visibility_overrides = { assistant: { lookup: "full", other: "hidden" } };
+  edited.flowDefinition.tool_visibility_overrides = { assistant: { lookup: "full", other: "hidden" } };
   edited = setTools(edited, "assistant", { lookup: { type: "host", tool: "lookup" } });
   edited = setTools(edited, "assistant", {});
-  expect(edited.source.tool_visibility_overrides?.assistant).toEqual({ other: "hidden" });
+  expect(edited.flowDefinition.tool_visibility_overrides?.assistant).toEqual({ other: "hidden" });
   edited = setFirstMessage(edited, "assistant", undefined);
-  expect(edited.source.participants.assistant).not.toHaveProperty("first_message");
+  expect(edited.flowDefinition.participants.assistant).not.toHaveProperty("first_message");
   expect(() => setFirstMessage(edited, "caller", { mode: "agent_speaks_first" })).toThrow("agent");
   edited = setWaitSounds(edited, null);
-  expect(edited.source.wait_sounds).toBeNull();
+  expect(edited.flowDefinition.wait_sounds).toBeNull();
   edited = setWaitSounds(edited, { call_setup: null });
-  expect(edited.source.wait_sounds).toEqual({ call_setup: null });
+  expect(edited.flowDefinition.wait_sounds).toEqual({ call_setup: null });
   edited = setWaitSounds(edited, undefined);
-  expect(edited.source).not.toHaveProperty("wait_sounds");
+  expect(edited.flowDefinition).not.toHaveProperty("wait_sounds");
   edited = setMediaPolicy(edited, "caller", { record_audio: false });
-  expect(edited.source.participants.caller?.while_present).toEqual({ record_audio: false });
-  expect(edited.source.media_policy).toBeUndefined();
+  expect(edited.flowDefinition.participants.caller?.while_present).toEqual({ record_audio: false });
+  expect(edited.flowDefinition.media_policy).toBeUndefined();
 });

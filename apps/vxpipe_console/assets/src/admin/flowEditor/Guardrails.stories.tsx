@@ -67,7 +67,7 @@ export const SpeechToSpeech: Story = { args: { guardrailMode: "speech_to_speech"
 } };
 
 const missingCapability = pageSnapshot("default").document;
-delete missingCapability.source.defaults!.capabilities!.text_to_speech;
+delete missingCapability.flowDefinition.defaults!.capabilities!.text_to_speech;
 export const MissingCapability: Story = { args: { initialDocument: missingCapability, guardrailsExample: false, transferExample: false }, play: async ({ canvasElement }) => {
   const page = within(canvasElement.ownerDocument.body);
   await userEvent.click(await page.findByText("intake", { exact: true, selector: "[data-flow-node-title-row] div" }));

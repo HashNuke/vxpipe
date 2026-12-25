@@ -56,7 +56,7 @@ test("participant normalization still treats trim/NFC-only edits as unchanged", 
 
 test("ParticipantNameField suppresses whitespace-only edits but commits Escape-retype", () => {
   const initial = structuredClone(editorFixture);
-  if (initial.source.participants.intake?.type === "agent") initial.source.participants.intake.name = "Support";
+  if (initial.flowDefinition.participants.intake?.type === "agent") initial.flowDefinition.participants.intake.name = "Support";
   const onChange = vi.fn();
   const { unmount } = render(<ParticipantNameField document={initial} onChange={onChange} participantKey="intake" />);
   const input = screen.getByRole("textbox", { name: "Agent name" });
@@ -74,5 +74,5 @@ test("ParticipantNameField suppresses whitespace-only edits but commits Escape-r
   fireEvent.change(retry, { target: { value: "Support desk" } });
   fireEvent.blur(retry);
   expect(onRetype).toHaveBeenCalledTimes(1);
-  expect(onRetype.mock.calls[0]![0].source.participants.intake).toMatchObject({ name: "Support desk" });
+  expect(onRetype.mock.calls[0]![0].flowDefinition.participants.intake).toMatchObject({ name: "Support desk" });
 });

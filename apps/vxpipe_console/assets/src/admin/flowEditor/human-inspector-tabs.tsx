@@ -8,8 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 export type HumanInspectorTab = "connection" | "voice" | "data" | "presence";
 export function HumanInspectorTabs({ connection, voice, data, presence, tab, onTabChange, document, issues, focusRequest, nodeId }: Pick<InspectorProps, "document" | "issues" | "focusRequest"> & { nodeId: string; connection: ReactNode; voice: ReactNode; data: ReactNode; presence: ReactNode; tab?: HumanInspectorTab; onTabChange?: (tab: HumanInspectorTab) => void }) {
   const [active, setActive] = useState<HumanInspectorTab>("connection");
-  const counts = issueCounts(document.source, issues ?? []).tabs[nodeId] ?? {};
-  return <InspectorIssues source={document.source} issues={issues} request={focusRequest} nodeId={nodeId} tab={tab ?? active}>
+  const counts = issueCounts(document.flowDefinition, issues ?? []).tabs[nodeId] ?? {};
+  return <InspectorIssues flowDefinition={document.flowDefinition} issues={issues} request={focusRequest} nodeId={nodeId} tab={tab ?? active}>
     <HumanInspectorTabsView {...{ connection, voice, data, presence, counts }} active={tab ?? active}
       onTabChange={next => { setActive(next); onTabChange?.(next); }} />
   </InspectorIssues>;

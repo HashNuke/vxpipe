@@ -10,8 +10,8 @@ import type { InspectorProps } from "./inspectorTypes";
 type Props = InspectorProps & { catalog: ModelCatalog };
 
 export function EntryOpening({ document, onChange, issues, catalog }: Props) {
-  const { source, readOnly } = document;
-  const entry = source.participants.__entry__;
+  const { flowDefinition, readOnly } = document;
+  const entry = flowDefinition.participants.__entry__;
   const opening = entry?.opening;
 
 
@@ -59,11 +59,11 @@ export function EntryOpening({ document, onChange, issues, catalog }: Props) {
     }));
   }
 
-  const callTts = source.defaults?.capabilities?.text_to_speech;
+  const callTts = flowDefinition.defaults?.capabilities?.text_to_speech;
   const override = entry?.capabilities?.text_to_speech;
 
   return <EntryOpeningView {...{ opening, readOnly, issues, catalog, override, callTts,
-    changeOpening, changeText, changeUrl, changeVoice }} languages={source.conversation_languages} />;
+    changeOpening, changeText, changeUrl, changeVoice }} languages={flowDefinition.conversation_languages} />;
 }
 
 export function EntryOpeningView({ opening, readOnly, issues, catalog, override, callTts, languages,

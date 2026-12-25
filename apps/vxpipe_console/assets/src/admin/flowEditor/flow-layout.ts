@@ -22,10 +22,10 @@ export type CanvasNode = Node<FlowNodeData, "flowNode">;
 
 export function canvasGraph(document: SourceDocument, selectedNodeId: string | null = null, issues: Record<string, number> = {}): { nodes: CanvasNode[]; edges: Edge[] } {
   const graph = projectGraph(document);
-  const incoming = document.source.incoming_call;
+  const incoming = document.flowDefinition.incoming_call;
   function summary(key: string) {
-    const person = document.source.participants[key];
-    const label = effectiveParticipantName(document.source, key);
+    const person = document.flowDefinition.participants[key];
+    const label = effectiveParticipantName(document.flowDefinition, key);
     return person?.type === "human" && person.connection ? `${label} · ${Number.isFinite(person.connection.ring_timeout_ms) ? person.connection.ring_timeout_ms! / 1000 : 30}s` : label;
   }
   const route = incoming?.phone_handler ? {
@@ -35,10 +35,10 @@ export function canvasGraph(document: SourceDocument, selectedNodeId: string | n
         ? summary(incoming.phone_handler.fallback) : "Choose a backup",
   } : undefined;
   const entryKey = graph.nodes[0]?.participantKey ?? "";
-  const entryName = entryKey ? effectiveParticipantName(document.source, entryKey) : "Entry";
+  const entryName = entryKey ? effectiveParticipantName(document.flowDefinition, entryKey) : "Entry";
   return {
     nodes: graph.nodes.map((node) => {
-      const participant = document.source.participants[node.participantKey];
+      const participant = document.flowDefinition.participants[node.participantKey];
       const agent = participant?.type === "agent" ? participant : undefined;
       return {
         id: node.id,
@@ -52,11 +52,11 @@ export function canvasGraph(document: SourceDocument, selectedNodeId: string | n
         data: {
           kind: node.kind,
           route: node.kind === "entry" ? route : undefined,
-          label: node.kind === "entry" ? "Entry" : effectiveParticipantName(document.source, node.participantKey),
-          subtitle: node.kind === "entry" ? `${document.source.outgoing_call ? "Outgoing" : "Incoming"} · ${effectiveParticipantName(document.source, node.participantKey)}` : "",
+          label: node.kind === "entry" ? "Entry" : effectiveParticipantName(document.flowDefinition, node.participantKey),
+          subtitle: node.kind === "entry" ? `${document.flowDefinition.outgoing_call ? "Outgoing" : "Incoming"} · ${effectiveParticipantName(document.flowDefinition, node.participantKey)}` : "",
           toolCount: Object.keys(agent?.tools ?? {}).length + (agent?.transfers?.length ? 1 : 0),
           variableCount: Object.entries(agent?.variable_permissions ?? {}).reduce((count, [key, permissions]) => {
-            const sections = document.source.call_variables?.sections;
+            const sections = document.flowDefinition.call_variables?.sections;
             const section = sections && Object.hasOwn(sections, key) ? sections[key] : undefined;
             return count + (permissions.some((permission) => permission === "write") ? Object.keys(section?.schema.properties ?? {}).length : 0);
           }, 0),
@@ -66,8 +66,8 @@ export function canvasGraph(document: SourceDocument, selectedNodeId: string | n
       };
     }),
     edges: graph.edges.map((edge) => {
-      const sourceName = edge.source === "$entry" ? "Entry" : effectiveParticipantName(document.source, edge.source);
-      const targetName = edge.target === "$entry" ? entryName : effectiveParticipantName(document.source, edge.target);
+      const sourceName = edge.source === "$entry" ? "Entry" : effectiveParticipantName(document.flowDefinition, edge.source);
+      const targetName = edge.target === "$entry" ? entryName : effectiveParticipantName(document.flowDefinition, edge.target);
       const backup = edge.id === "$entry-backup";
       const accessible = backup ? `If unanswered, call ${targetName}` : edge.locked ? `Entry to ${targetName}` : `Transfer from ${sourceName} to ${targetName}`;
       const direction = edge.source === selectedNodeId ? "outgoing" : edge.target === selectedNodeId ? "incoming" : null;
@@ -85,7 +85,7 @@ export function canvasGraph(document: SourceDocument, selectedNodeId: string | n
 
 export function canConnectParticipants(document: SourceDocument, source: string, target: string): boolean {
   const targetKey = target === "$entry" ? projectGraph(document).nodes[0]!.participantKey : target;
-  return !document.readOnly && target !== "$entry" && source !== targetKey && document.source.participants[source]?.type === "agent" && isTransferDestination(document.source, targetKey);
+  return !document.readOnly && target !== "$entry" && source !== targetKey && document.flowDefinition.participants[source]?.type === "agent" && isTransferDestination(document.flowDefinition, targetKey);
 }
 
 export const flowFitViewOptions = { padding: 0.3, maxZoom: 0.85 };

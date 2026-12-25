@@ -21,7 +21,7 @@ type Props = { backup?: string; panel: "direction" | "media" | "wait" | "advance
 const titles = { direction: "Handled by", media: "Media", wait: "Wait sounds", advanced: "Advanced", defaults: "Default capabilities" };
 function SettingsPanelStory({ backup, panel, theme, initial = editorFixture, catalog = modelCatalogFixture }: Props) {
   const [document, onChange] = useState(() => backup === undefined ? initial : { ...libraryPhones(backup), readOnly: initial.readOnly });
-  const props = { document, onChange, issues: validateSource(document.source) };
+  const props = { document, onChange, issues: validateSource(document.flowDefinition) };
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full sm:h-[calc(100dvh-3rem)] max-w-[34rem] overflow-hidden border border-border bg-background sm:rounded-md">
     <InspectorShell title="Call settings" subtitle={titles[panel]}>
       {panel === "direction" ? <EntryHandlerField {...props} />
@@ -49,29 +49,29 @@ export const EntryHandler: Story = {
     canvasElement.dataset.editorStoryReady = "true";
   },
 };
-export const MediaAndRecording: Story = { args: { panel: "media", initial: { ...editorFixture, source: { ...editorFixture.source, media_policy: { audio_routes: { intake: ["caller"], caller: ["intake"] }, record_audio: false } } } } };
-export const MediaRecordingOn: Story = { args: { panel: "media", initial: { ...editorFixture, source: { ...editorFixture.source, media_policy: { audio_routes: { intake: ["caller"], caller: ["intake"] }, record_audio: true } } } } };
-export const WaitSounds: Story = { args: { panel: "wait", initial: { ...libraryPhones("second"), source: { ...libraryPhones("second").source, wait_sounds: { transfer_to_agent: "https://example.test/wait.wav", transfer_joining: null } } } } };
-export const AllSilent: Story = { args: { panel: "wait", initial: { ...libraryPhones("second"), source: { ...libraryPhones("second").source, wait_sounds: null } } } };
-export const Advanced: Story = { args: { panel: "advanced", initial: { ...editorFixture, source: { ...editorFixture.source, transfer_policy: { attempt_timeout_ms: 900 } } } } };
+export const MediaAndRecording: Story = { args: { panel: "media", initial: { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, media_policy: { audio_routes: { intake: ["caller"], caller: ["intake"] }, record_audio: false } } } } };
+export const MediaRecordingOn: Story = { args: { panel: "media", initial: { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, media_policy: { audio_routes: { intake: ["caller"], caller: ["intake"] }, record_audio: true } } } } };
+export const WaitSounds: Story = { args: { panel: "wait", initial: { ...libraryPhones("second"), flowDefinition: { ...libraryPhones("second").flowDefinition, wait_sounds: { transfer_to_agent: "https://example.test/wait.wav", transfer_joining: null } } } } };
+export const AllSilent: Story = { args: { panel: "wait", initial: { ...libraryPhones("second"), flowDefinition: { ...libraryPhones("second").flowDefinition, wait_sounds: null } } } };
+export const Advanced: Story = { args: { panel: "advanced", initial: { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, transfer_policy: { attempt_timeout_ms: 900 } } } } };
 export const HistoricalReadOnly: Story = { args: { panel: "advanced", initial: { ...editorFixture, readOnly: true } } };
-export const DefaultModels: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm", capabilities: {
+export const DefaultModels: Story = { args: { panel: "defaults", initial: { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, defaults: { model_type: "llm", capabilities: {
   model_inference: { provider: "google", model: "gemini-2.5-flash" },
   text_to_speech: { provider: "morse", model: "morse" },
   speech_to_text: { provider: "morse", model: "morse" },
 } } } } } };
-export const BothFamiliesPreserved: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "speech_to_speech", capabilities: {
+export const BothFamiliesPreserved: Story = { args: { panel: "defaults", initial: { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, defaults: { model_type: "speech_to_speech", capabilities: {
   model_inference: { provider: "google", model: "gemini-2.5-flash" },
   text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "haley" } },
   speech_to_speech: { provider: "google", model: "gemini-3.8-live" },
   speech_to_text: { provider: "morse", model: "morse" },
 } } } } } };
-export const SavedVoice: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm", capabilities: {
+export const SavedVoice: Story = { args: { panel: "defaults", initial: { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, defaults: { model_type: "llm", capabilities: {
   model_inference: { provider: "google", model: "gemini-2.5-flash" },
   text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "haley" } },
   speech_to_text: { provider: "morse", model: "morse" },
 } } } } } };
-export const LegacyModel: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm", capabilities: {
+export const LegacyModel: Story = { args: { panel: "defaults", initial: { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, defaults: { model_type: "llm", capabilities: {
   model_inference: { provider: "google", model: "gemini-2.5-flash" },
   text_to_speech: { provider: "deepgram", model: "flux-haley-en", options: { encoding: "linear16", sample_rate: 48000 } },
   speech_to_text: { provider: "morse", model: "morse" },
@@ -80,13 +80,13 @@ export const LegacyModel: Story = { args: { panel: "defaults", initial: { ...edi
 export const KnownVoicesFixture: Story = { args: {
   panel: "defaults",
   catalog: { text_to_speech: { fixture: [{ id: "listed-voices", name: "Story fixture", default: true, voices: { type: "list", parameter: "speaker", values: [{ id: "a", name: "Alpha", default: true }, { id: "b", name: "Beta", default: false }] } }] } },
-  initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm", capabilities: {
+  initial: { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, defaults: { model_type: "llm", capabilities: {
     model_inference: { provider: "fixture", model: "test" },
     text_to_speech: { provider: "fixture", model: "listed-voices", options: { speaker: "a" } },
     speech_to_text: { provider: "morse", model: "morse" },
   } } } },
 } };
-export const StructuredOptionsFixture: Story = { args: { panel: "defaults", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm", capabilities: {
+export const StructuredOptionsFixture: Story = { args: { panel: "defaults", initial: { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, defaults: { model_type: "llm", capabilities: {
   model_inference: { provider: "google", model: "gemini-2.5-flash" },
   speech_to_text: { provider: "morse", model: "morse" },
   text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah", encoding: "linear16", sample_rate: 48000 }, provider_options: { example: { enabled: true, values: [null, "sample"] } } },
@@ -96,7 +96,7 @@ export const StructuredOptionsFixture: Story = { args: { panel: "defaults", init
 export const ZenMux: Story = {
   args: {
     panel: "defaults",
-    initial: { ...editorFixture, source: { ...editorFixture.source, conversation_languages: ["es-MX", "en-US"],
+    initial: { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, conversation_languages: ["es-MX", "en-US"],
       defaults: { model_type: "llm", capabilities: {
         model_inference: { provider: "google", model: "gemini-2.5-flash" },
         speech_to_text: { provider: "morse", model: "morse" },
@@ -106,7 +106,7 @@ export const ZenMux: Story = {
 };
 
 const missingHandler = structuredClone(editorFixture);
-missingHandler.source.incoming_call!.handled_by = "";
+missingHandler.flowDefinition.incoming_call!.handled_by = "";
 export const MissingHandler: Story = {
   args: { initial: missingHandler, theme: "light" },
   play: async ({ canvasElement }) => {
@@ -115,7 +115,7 @@ export const MissingHandler: Story = {
 };
 
 const transferHandler = structuredClone(editorFixture);
-transferHandler.source.incoming_call!.handled_by = "specialist";
+transferHandler.flowDefinition.incoming_call!.handled_by = "specialist";
 export const TransferOnlyHandler: Story = {
   args: { initial: transferHandler, theme: "light" },
   play: async ({ canvasElement }) => {
@@ -124,9 +124,9 @@ export const TransferOnlyHandler: Story = {
 };
 
 const recovery = structuredClone(editorFixture);
-recovery.source.participants.caller = { type: "human", connection: { service: "asterisk_demo", connection_type: "sip", mode: "receive", admission: "start_call", number: "1001" } };
-recovery.source.participants.specialist = { type: "human", connection: { service: "asterisk_demo", connection_type: "sip", mode: "dial", number: "1002" } };
-recovery.source.transfer_policy = { recovery_destination: "specialist" };
+recovery.flowDefinition.participants.caller = { type: "human", connection: { service: "asterisk_demo", connection_type: "sip", mode: "receive", admission: "start_call", number: "1001" } };
+recovery.flowDefinition.participants.specialist = { type: "human", connection: { service: "asterisk_demo", connection_type: "sip", mode: "dial", number: "1002" } };
+recovery.flowDefinition.transfer_policy = { recovery_destination: "specialist" };
 export const SpeechRecovery: Story = {
   args: { initial: recovery, panel: "advanced", theme: "light" },
   play: async ({ canvasElement }) => {

@@ -9,7 +9,7 @@ import { setTool } from "./tool-edits";
 import { integrationLabel, type InspectorProps, type ToolCatalog } from "./inspectorTypes";
 
 export function EditToolModal({ document, onChange, issues, participantKey, name, catalog, onClose }: InspectorProps & { participantKey: string; name: string; catalog?: ToolCatalog; onClose: () => void }) {
-  const saved = agent(document.source, participantKey).tools?.[name];
+  const saved = agent(document.flowDefinition, participantKey).tools?.[name];
   const [mode, setMode] = useState(saved?.conversation_mode ?? "blocking");
   const [error, setError] = useState("");
   const reportFailure = useActionFailure();

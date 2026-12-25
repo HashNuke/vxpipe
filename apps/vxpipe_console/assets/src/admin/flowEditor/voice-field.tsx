@@ -27,14 +27,14 @@ export function VoiceField({ languages = [], filterLanguages, client, provider, 
   const fieldKey = fieldKeyForVoicePath(path, capability, openedKeys);
   const { state: summaryState, summary, retry: batchRetry, opened } = useVoiceSummary(fieldKey);
   const cacheOwner = opened ?? client;
-  const original = opened?.source && openedVoiceSelection(opened.source, path, capability, openedKeys);
+  const original = opened?.flowDefinition && openedVoiceSelection(opened.flowDefinition, path, capability, openedKeys);
   const parameter = path.at(-1);
   const originalVoice = parameter && original?.options?.[parameter];
   const originalScope = original?.provider === provider && original.model === model &&
     normalizeCredentialName(original.credential_name) === credential_name;
   const originalId = typeof originalVoice === "string" && originalVoice ? originalVoice : defaultVoice;
   const identity = JSON.stringify([fieldKey ?? path, scope, value]);
-  const edited = !!opened?.source && (!originalScope || originalId !== value);
+  const edited = !!opened?.flowDefinition && (!originalScope || originalId !== value);
   const summaryUsable = !edited && !!summary && !!value && summaryMatchesSelection(summary, { provider, credential_name, voiceId: value });
   const [resolved, setResolved] = useState<{ client: VoiceCatalogClient; owner: object; identity: string; voice: Voice | null; failed?: boolean }>();
   const result = resolved?.client === client && resolved.owner === cacheOwner && resolved.identity === identity ? resolved : undefined;

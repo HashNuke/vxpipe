@@ -25,7 +25,7 @@ export function AgentToolsPanel({ participantKey, integrations, catalog, ...prop
   ] } : catalog;
   const request = useIssueRequest();
   const [dismissedRequest, setDismissedRequest] = useState<number>();
-  const participant = agent(props.document.source, participantKey);
+  const participant = agent(props.document.flowDefinition, participantKey);
   const configured = participant.tools ?? {};
   const destinations = participant.transfers ?? [];
   const hasTransfer = destinations.length > 0;
@@ -55,7 +55,7 @@ export function AgentToolsPanel({ participantKey, integrations, catalog, ...prop
       blocking: tool.conversation_mode !== "non_blocking",
       description: custom && tool.type === "platform" && tool.tool === "data_request" ? fieldLabel(tool.settings) : undefined,
       destinations: hasTransfer && name === "transfer"
-        ? destinations.map(key => ({ key, name: effectiveParticipantName(props.document.source, key) })) : undefined,
+        ? destinations.map(key => ({ key, name: effectiveParticipantName(props.document.flowDefinition, key) })) : undefined,
     }))}
     dialog={selected && (selected.name === "data_request" && (configured.data_request ? configured.data_request.type === "platform" && configured.data_request.tool === "data_request" : custom) ?
       <DataRequestEditor webhooks={catalog?.webhooks} {...props} participantKey={participantKey} onClose={close} /> :

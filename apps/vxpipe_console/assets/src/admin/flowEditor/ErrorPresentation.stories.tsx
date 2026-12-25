@@ -8,10 +8,10 @@ import { agent } from "./edits";
 import "../admin.css";
 
 const initial = pageSnapshot("default").document;
-agent(initial.source, "intake").tools = { slots: { type: "mcp", integration: "calendar", tool: "find_slots" } };
+agent(initial.flowDefinition, "intake").tools = { slots: { type: "mcp", integration: "calendar", tool: "find_slots" } };
 const invalid = structuredClone(initial);
-if (invalid.source.participants.intake?.type === "agent") invalid.source.participants.intake.prompt = "";
-invalid.source.limits = { max_duration_ms: -1 };
+if (invalid.flowDefinition.participants.intake?.type === "agent") invalid.flowDefinition.participants.intake.prompt = "";
+invalid.flowDefinition.limits = { max_duration_ms: -1 };
 const promptResult: ActionResult = { status: 422, error: { code: "invalid_flow", path: ["participants", "intake", "prompt"], reason: "is required" } };
 const toolResult: ActionResult = { status: 422, error: { code: "invalid_flow", path: ["participants", "intake", "tools", "slots", "tool"], reason: "This tool is not available from the integration." } };
 type Props = { theme: "light" | "dark"; initial: SourceDocument; result?: ActionResult; drawer?: boolean; sourceOpen?: boolean; reveal?: boolean };

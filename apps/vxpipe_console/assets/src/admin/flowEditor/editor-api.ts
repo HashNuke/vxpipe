@@ -72,7 +72,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
       ? `${target}/revisions/${request.revision}/publish`
       : target;
     const payload = request.action === "publish" ? {} : {
-      source: request.source,
+      source: request.flowDefinition,
       // Modern editor marker: this browser understands typed prompt mentions
       // (qualified participant/tool bindings). Older browsers omit it, so the
       // server can fail their saves closed over typed predecessors.
@@ -110,11 +110,11 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     const validationErrors = decodeValidationErrors(saved.validation_errors);
     let savedSource;
     let questionIdsUnavailable = false;
-    if (request.action === "save" && hasUnsavedQuestions(request.source)) {
+    if (request.action === "save" && hasUnsavedQuestions(request.flowDefinition)) {
       try {
-        const source = record(saved.source) ? parseSource(stringifySourceJson(saved.source)!).source
-          : (await read(saved.flow_id, signal, saved.revision)).document.source;
-        if (savedIdsMatch(request.source, source)) savedSource = source;
+        const flowDefinition = record(saved.source) ? parseSource(stringifySourceJson(saved.source)!).flowDefinition
+          : (await read(saved.flow_id, signal, saved.revision)).document.flowDefinition;
+        if (savedIdsMatch(request.flowDefinition, flowDefinition)) savedSource = flowDefinition;
         else questionIdsUnavailable = true;
       } catch {
         // The write committed even if its revision cannot be read back.

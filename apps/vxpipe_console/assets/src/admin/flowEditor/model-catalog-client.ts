@@ -1,5 +1,5 @@
 import { catalogCapabilities, parseModelCatalog, type CatalogCapability, type ModelCatalog, type ModelDescriptor } from "../modelCatalog";
-import type { FlowSource } from "./types";
+import type { FlowDefinition } from "./types";
 import type { EditorFetch } from "./editor-api";
 import { record } from "./validationFields";
 
@@ -68,8 +68,8 @@ export function createModelCatalogClient(tenant: string, fetch: EditorFetch) {
     return request;
   }
 
-  async function loadSelections(source?: FlowSource, signal?: AbortSignal) {
-    const groups = [source?.defaults?.capabilities, ...Object.values(source?.participants ?? {}).map(item => item.capabilities)];
+  async function loadSelections(flowDefinition?: FlowDefinition, signal?: AbortSignal) {
+    const groups = [flowDefinition?.defaults?.capabilities, ...Object.values(flowDefinition?.participants ?? {}).map(item => item.capabilities)];
     await Promise.allSettled(catalogCapabilities.map(async capability => {
       const available = await providers(capability, signal);
       const selected = new Set(groups.map(group => group?.[capability]?.provider));

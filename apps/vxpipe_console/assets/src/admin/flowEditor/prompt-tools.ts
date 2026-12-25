@@ -1,6 +1,6 @@
 import { integrationLabel, type ToolCatalog } from "./inspectorTypes";
 import { agentModelMode } from "./agent-models";
-import type { FlowSource, ToolMentionTarget } from "./types";
+import type { FlowDefinition, ToolMentionTarget } from "./types";
 
 export type PromptToolOption = { ref: string; label: string; target: ToolMentionTarget };
 
@@ -31,11 +31,11 @@ export function promptToolLabel(ref: string, target: ToolMentionTarget, catalog?
  * AgentProtocol idle profile validation.
  */
 export function promptToolOptions(
-  source: FlowSource,
+  flowDefinition: FlowDefinition,
   participantKey: string,
   catalog?: ToolCatalog,
 ): PromptToolOption[] {
-  const participant = source.participants[participantKey];
+  const participant = flowDefinition.participants[participantKey];
   if (!participant || participant.type !== "agent") return [];
   const options: PromptToolOption[] = [];
 
@@ -60,7 +60,7 @@ export function promptToolOptions(
   }
 
   const configured = participant.tools ?? {};
-  const speech = agentModelMode(source, participantKey) === "speech_to_speech";
+  const speech = agentModelMode(flowDefinition, participantKey) === "speech_to_speech";
   for (const [ref, selection] of Object.entries(configured).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     if (!selection || typeof selection !== "object") continue;
     if (selection.type === "host" || selection.type === "platform") {

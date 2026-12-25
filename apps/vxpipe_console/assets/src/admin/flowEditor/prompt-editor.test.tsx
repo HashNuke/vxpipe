@@ -104,7 +104,7 @@ test("a participant rename updates the highlight while the saved prompt stays in
 });
 
 test("the participant picker excludes the outgoing call recipient even in a stale transfer list", () => {
-  render(<AgentPromptPanel participantKey="p1" document={{ readOnly: false, source: {
+  render(<AgentPromptPanel participantKey="p1" document={{ readOnly: false, flowDefinition: {
     schema_version: "20261128.01",
     defaults: { model_type: "llm", capabilities: {
       model_inference: { provider: "fixture", model: "test" },
@@ -125,7 +125,7 @@ test("the participant picker excludes the outgoing call recipient even in a stal
 });
 
 test("a removed prototype-named reference preserves its authored mention label", () => {
-  render(<AgentPromptPanel participantKey="p1" document={{ readOnly: false, source: {
+  render(<AgentPromptPanel participantKey="p1" document={{ readOnly: false, flowDefinition: {
     schema_version: "20261128.01",
     defaults: { model_type: "llm", capabilities: {
       model_inference: { provider: "fixture", model: "test" },

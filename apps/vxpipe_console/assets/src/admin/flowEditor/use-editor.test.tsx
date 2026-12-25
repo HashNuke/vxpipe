@@ -5,7 +5,7 @@ import type { EditorResult, EditorSnapshot } from "./editor-state";
 import { useEditor, type ExecuteEditorRequest } from "./use-editor";
 
 const snapshot: EditorSnapshot = { document: structuredClone(editorFixture), saved: { flowId: "appointments", revision: 3, publishedRevision: null } };
-snapshot.document.source.defaults = {
+snapshot.document.flowDefinition.defaults = {
   model_type: "llm",
   capabilities: {
     model_inference: { provider: "google", model: "gemini-2.5-flash" },
@@ -25,10 +25,10 @@ test("duplicate clicks send one exact snapshot and completion preserves newer ed
   const { result } = renderHook(() => useEditor(snapshot, execute));
   act(() => { result.current.save(); result.current.save(); });
   expect(execute).toHaveBeenCalledTimes(1);
-  expect(execute.mock.calls[0]).toEqual([{ id: 1, action: "save", source: snapshot.document.source, flowId: "appointments", revision: 3 }, expect.any(AbortSignal)]);
-  act(() => result.current.edit({ ...snapshot.document, source: { ...snapshot.document.source, name: "New edit" } }));
+  expect(execute.mock.calls[0]).toEqual([{ id: 1, action: "save", flowDefinition: snapshot.document.flowDefinition, flowId: "appointments", revision: 3 }, expect.any(AbortSignal)]);
+  act(() => result.current.edit({ ...snapshot.document, flowDefinition: { ...snapshot.document.flowDefinition, name: "New edit" } }));
   await act(async () => request.resolve({ status: 201, revision: 4 }));
-  expect(result.current.state.document.source.name).toBe("New edit");
+  expect(result.current.state.document.flowDefinition.name).toBe("New edit");
   expect(result.current.state.saved?.revision).toBe(4);
   expect(result.current.dirty).toBe(true);
 });
@@ -36,7 +36,7 @@ test("duplicate clicks send one exact snapshot and completion preserves newer ed
 test("client-blocked actions never reach the transport", () => {
   const execute = vi.fn();
   const { result } = renderHook(() => useEditor(snapshot, execute));
-  act(() => result.current.edit({ ...snapshot.document, source: { ...snapshot.document.source, name: "x".repeat(257) } }));
+  act(() => result.current.edit({ ...snapshot.document, flowDefinition: { ...snapshot.document.flowDefinition, name: "x".repeat(257) } }));
   act(() => result.current.save());
   expect(execute).not.toHaveBeenCalled();
   expect(result.current.state.feedback.toast?.message).toBe("Fix 1 issue before saving");
@@ -51,10 +51,10 @@ test.each(["throw", "reject"])("a transport %s keeps edits and retry uses the la
   act(() => result.current.save());
   await waitFor(() => expect(result.current.state.feedback.toast?.action).toBe("retry"));
   execute.mockResolvedValue({ status: 201, revision: 4 });
-  act(() => result.current.edit({ ...snapshot.document, source: { ...snapshot.document.source, name: "Retry this" } }));
+  act(() => result.current.edit({ ...snapshot.document, flowDefinition: { ...snapshot.document.flowDefinition, name: "Retry this" } }));
   await act(async () => result.current.retry());
   expect(execute).toHaveBeenCalledTimes(2);
-  expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ source: expect.objectContaining({ name: "Retry this" }) }), expect.any(AbortSignal));
+  expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ flowDefinition: expect.objectContaining({ name: "Retry this" }) }), expect.any(AbortSignal));
   expect(result.current.dirty).toBe(false);
 });
 
@@ -88,12 +88,12 @@ test("session expiry notifies the host once and keeps the draft available", asyn
   const execute = vi.fn(async () => ({ status: 401 }));
   const expired = vi.fn();
   const { result } = renderHook(() => useEditor(snapshot, execute, expired));
-  act(() => result.current.edit({ ...snapshot.document, source: { ...snapshot.document.source, name: "Retain me" } }));
+  act(() => result.current.edit({ ...snapshot.document, flowDefinition: { ...snapshot.document.flowDefinition, name: "Retain me" } }));
   await act(async () => result.current.save());
   act(() => result.current.save());
   expect(expired).toHaveBeenCalledTimes(1);
   expect(execute).toHaveBeenCalledTimes(1);
-  expect(result.current.state.document.source.name).toBe("Retain me");
+  expect(result.current.state.document.flowDefinition.name).toBe("Retain me");
 });
 
 test("invalid-request defects are logged without source or backend reason text", async () => {
@@ -110,15 +110,15 @@ test("Publish saves the clicked draft then publishes its returned revision, pres
   const save = deferred();
   const execute = vi.fn<ExecuteEditorRequest>().mockImplementationOnce(() => save.promise).mockResolvedValueOnce({ status: 200, revision: 4 });
   const { result } = renderHook(() => useEditor(snapshot, execute));
-  act(() => result.current.edit({ ...snapshot.document, source: { ...snapshot.document.source, defaults: { model_type: "llm", capabilities: { ...snapshot.document.source.defaults?.capabilities, text_to_speech: { provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "elevenlabs", options: { voice: "JBFqnCBsd6RMkjVDRZzb" } } } }, participants: { ...snapshot.document.source.participants, __entry__: { type: "entry", opening: { type: "text", text: "Welcome." } } } } }));
+  act(() => result.current.edit({ ...snapshot.document, flowDefinition: { ...snapshot.document.flowDefinition, defaults: { model_type: "llm", capabilities: { ...snapshot.document.flowDefinition.defaults?.capabilities, text_to_speech: { provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "elevenlabs", options: { voice: "JBFqnCBsd6RMkjVDRZzb" } } } }, participants: { ...snapshot.document.flowDefinition.participants, __entry__: { type: "entry", opening: { type: "text", text: "Welcome." } } } } }));
   act(() => { result.current.publish(); result.current.publish(); });
   expect(execute).toHaveBeenCalledTimes(1);
-  expect(execute.mock.calls[0]![0]).toMatchObject({ action: "save", source: { participants: { __entry__: { opening: { text: "Welcome." } } } } });
-  act(() => result.current.edit({ ...result.current.state.document, source: { ...result.current.state.document.source, name: "Next draft" } }));
+  expect(execute.mock.calls[0]![0]).toMatchObject({ action: "save", flowDefinition: { participants: { __entry__: { opening: { text: "Welcome." } } } } });
+  act(() => result.current.edit({ ...result.current.state.document, flowDefinition: { ...result.current.state.document.flowDefinition, name: "Next draft" } }));
   await act(async () => save.resolve({ status: 201, revision: 4 }));
   await waitFor(() => expect(result.current.state.saved?.publishedRevision).toBe(4));
-  expect(execute.mock.calls[1]![0]).toMatchObject({ action: "publish", flowId: "appointments", revision: 4, source: { name: snapshot.document.source.name } });
-  expect(result.current.state.document.source.name).toBe("Next draft");
+  expect(execute.mock.calls[1]![0]).toMatchObject({ action: "publish", flowId: "appointments", revision: 4, flowDefinition: { name: snapshot.document.flowDefinition.name } });
+  expect(result.current.state.document.flowDefinition.name).toBe("Next draft");
   expect(result.current.dirty).toBe(true);
 });
 
@@ -141,7 +141,7 @@ test("Publish on a new flow uses its assigned server identity", async () => {
 
 test("a spoken Entry opening with speech-to-speech defaults and a call voice saves and publishes", async () => {
   const conflict = structuredClone(snapshot);
-  conflict.document.source.defaults = {
+  conflict.document.flowDefinition.defaults = {
     model_type: "speech_to_speech",
     capabilities: {
       speech_to_speech: { provider: "google", model: "voice" },
@@ -149,11 +149,11 @@ test("a spoken Entry opening with speech-to-speech defaults and a call voice sav
       speech_to_text: { provider: "morse", model: "morse" },
     },
   };
-  conflict.document.source.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome" } };
+  conflict.document.flowDefinition.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome" } };
   const execute = vi.fn<ExecuteEditorRequest>().mockResolvedValue({status: 201, revision: 4});
   const {result} = renderHook(() => useEditor(conflict, execute));
   await act(async () => result.current.save());
   expect(execute).toHaveBeenCalledTimes(1);
-  expect(execute.mock.calls[0]![0].source.participants.__entry__?.opening).toEqual({ type: "text", text: "Welcome" });
+  expect(execute.mock.calls[0]![0].flowDefinition.participants.__entry__?.opening).toEqual({ type: "text", text: "Welcome" });
   expect(result.current.state.clientIssues.filter((i) => JSON.stringify(i.path) === JSON.stringify(["participants", "__entry__", "opening"]))).toEqual([]);
 });

@@ -11,7 +11,7 @@ export function VariableSectionModal({ document, onChange, issues, previousName,
   const [name, setName] = useState(previousName ?? "");
   const [schema, setSchema] = useState<VariableSchema>(() => previousName === undefined
     ? { type: "object", properties: {}, additionalProperties: false }
-    : structuredClone(document.source.call_variables!.sections![previousName]!.schema));
+    : structuredClone(document.flowDefinition.call_variables!.sections![previousName]!.schema));
   const [error, setError] = useState<string>();
   const path = ["call_variables", "sections", previousName ?? name];
   function save() {
