@@ -114,19 +114,41 @@ if config_env() == :test do
   config :vxpipe_persistence, Vxpipe.Persistence.Repo, test_repo
 end
 
-credential_keyring =
+installation_key =
   if config_env() != :test do
-    case Vxpipe.Persistence.CredentialKeyring.from_config(
-           nonempty_env.("VXPIPE_CREDENTIAL_KEY_ID"),
-           nonempty_env.("VXPIPE_CREDENTIAL_KEYS")
-         ) do
-      {:ok, keyring} ->
-        keyring
+    if System.get_env("VXPIPE_CREDENTIAL_KEY_ID") || System.get_env("VXPIPE_CREDENTIAL_KEYS") do
+      raise "obsolete VXPIPE_CREDENTIAL_KEY_ID / VXPIPE_CREDENTIAL_KEYS settings"
+    end
 
-      {:error, _reason} ->
-        raise "invalid VXPIPE_CREDENTIAL_KEY_ID / VXPIPE_CREDENTIAL_KEYS configuration"
+    secrets =
+      ~w(VXPIPE_ENCRYPTION_KEY SECRET_KEY_BASE VXPIPE_SETUP_TOKEN)
+      |> Enum.map(&System.get_env/1)
+      |> Enum.reject(&is_nil/1)
+      |> Enum.map(fn value ->
+        case Base.decode16(value, case: :mixed) do
+          {:ok, bytes} -> {:hex, bytes}
+          :error -> {:raw, value}
+        end
+      end)
+
+    if Enum.uniq(secrets) != secrets, do: raise("installation secrets must be distinct")
+
+    case System.get_env("VXPIPE_ENCRYPTION_KEY") do
+      nil ->
+        nil
+
+      input ->
+        case Vxpipe.Persistence.InstallationKey.parse(input) do
+          {:ok, key} -> key
+          {:error, _} -> raise "invalid VXPIPE_ENCRYPTION_KEY"
+        end
     end
   end
+
+config :vxpipe_persistence, :installation_key, installation_key
+config :vxpipe_persistence, :require_installation_key, config_env() != :test
+
+credential_keyring = if installation_key, do: :managed
 
 webhook_keyring =
   if config_env() == :test and Code.ensure_loaded?(Vxpipe.Persistence.CredentialKeyring) do

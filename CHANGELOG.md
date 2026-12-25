@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Use one `VXPIPE_ENCRYPTION_KEY` to protect the data keys stored in PostgreSQL.
+  Back it up separately. Fresh development checkouts generate it once during
+  `bin/setup`. The previous credential key variables are no longer accepted.
+
 ## 0.8.0 - 2026-12-25
 
 ### Added

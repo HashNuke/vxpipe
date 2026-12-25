@@ -34,7 +34,7 @@ def main():
         metadata = identity(root)
         print(f"Checkout identity: {metadata['id']}", flush=True)
         ports = assign_ports(root, metadata, arguments.reassign_ports)
-        initialize_environment(root, metadata["id"])
+        initialize_environment(root)
         prepare_databases(metadata)
         run_step(root, "dev", ["mix", "deps.get"], "Mix dependencies")
         run_step(root, "dev", ["bin/patch-hex-diagnostics"], "locked Hex compatibility fixes")

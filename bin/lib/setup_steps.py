@@ -1,5 +1,4 @@
 """Run local build/setup steps with private, redacted logs and failure propagation."""
-import json
 import os
 import re
 import signal
@@ -12,12 +11,6 @@ def redact(output, environment):
     for name, value in environment.items():
         if any(word in name for word in ("PASSWORD", "SECRET", "TOKEN", "KEY", "URL")) and len(value) > 3:
             output = output.replace(value, "[redacted]")
-            if name == "VXPIPE_CREDENTIAL_KEYS":
-                try:
-                    for secret in json.loads(value).values():
-                        output = output.replace(secret, "[redacted]")
-                except (ValueError, AttributeError, TypeError):
-                    pass
     return re.sub(r"postgres(?:ql)?://[^\s'\"<>]+", "[redacted database URL]", output)
 
 

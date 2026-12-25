@@ -37,7 +37,6 @@ display name. Leave the bucket name out of the endpoint URL.
 | `AWS_ACCESS_KEY_ID` | `${{Bucket.ACCESS_KEY_ID}}` |
 | `AWS_SECRET_ACCESS_KEY` | `${{Bucket.SECRET_ACCESS_KEY}}` |
 | `VXPIPE_S3_URL_STYLE` | `virtual` |
-| `VXPIPE_CREDENTIAL_KEY_ID` | `primary` |
 
 ### First deployment secrets
 
@@ -50,10 +49,11 @@ credentials. For manual installation, generate the following values once.
 | --- | --- |
 | `SECRET_KEY_BASE` | Run `openssl rand -hex 32`. |
 | `VXPIPE_SETUP_TOKEN` | Run `openssl rand -hex 32` again for a different value. |
-| `VXPIPE_CREDENTIAL_KEYS` | Run `openssl rand -base64 32` and substitute the result in `{"primary":"BASE64_KEY"}`. |
+| `VXPIPE_ENCRYPTION_KEY` | Generate a third independent value with `openssl rand -hex 32`. |
 
-Keep these values across deployments. Back up the keyring separately from
-PostgreSQL. Losing the keyring makes stored credentials unreadable.
+Keep the signing and encryption keys stable. Copy the encryption key into a
+password manager separately from your database backup and verify that copy
+before sealing the variable. Losing it makes stored credentials unreadable.
 
 ## Configure the public URL
 
@@ -91,7 +91,7 @@ PostgreSQL, provider authorization or call readiness.
 Open `/auth/setup` and confirm the HTTPS Installation URL. Copy
 `VXPIPE_SETUP_TOKEN` from the VxPipe service variables into **Local setup proof**
 to [create the first Superadmin](../roles-and-tenants.md#first-account).
-The token only applies to an empty installation. It cannot reset an account
+Remove the token and redeploy after setup. The token only applies to an empty installation. It cannot reset an account
 or replace the proof required when upgrading a populated database.
 
 Verify that a test call publishes its details to the private bucket. If

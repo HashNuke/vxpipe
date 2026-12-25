@@ -1,6 +1,5 @@
 """Exercise the Railway blueprint against the disposable Docker smoke database."""
 
-import base64
 import http.client
 import json
 import os
@@ -54,8 +53,8 @@ def install(config):
         "Bucket.ACCESS_KEY_ID": secrets.token_hex(16),
         "Bucket.SECRET_ACCESS_KEY": secrets.token_hex(32),
     })
-    key = json.loads(env["VXPIPE_CREDENTIAL_KEYS"])[env["VXPIPE_CREDENTIAL_KEY_ID"]]
-    assert len(base64.b64decode(key, validate=True)) == 32
+    assert "VXPIPE_CREDENTIAL_KEYS" not in env and "VXPIPE_CREDENTIAL_KEY_ID" not in env
+    assert re.fullmatch("[0-9a-f]{64}", env["VXPIPE_ENCRYPTION_KEY"])
     assert len(env["SECRET_KEY_BASE"]) >= 64 and len(env["VXPIPE_SETUP_TOKEN"]) >= 32
     assert env["STORAGE_BUCKET"] == "calls" and env["AWS_REGION"] == "auto"
     assert env["AWS_ENDPOINT_URL_S3"] == "https://objects.example.test"
@@ -108,39 +107,47 @@ def main(image, *options):
     env, password = install(config)
     other, other_password = install(config)
     assert password != other_password
-    for name in ("SECRET_KEY_BASE", "VXPIPE_SETUP_TOKEN", "VXPIPE_CREDENTIAL_KEYS"):
+    for name in ("SECRET_KEY_BASE", "VXPIPE_SETUP_TOKEN", "VXPIPE_ENCRYPTION_KEY"):
         assert env[name] != other[name], name
 
     args = ["run", *options]
     for name in env:
         args.extend(["-e", name])
     process_env = {**os.environ, **env}
+    docker(*args, "--rm", "--entrypoint", "/app/bin/migrate", image, env=process_env)
     container = docker(*args, "-d", "-p", "127.0.0.1::4000", image, env=process_env)
     common = """
-      ring = Application.fetch_env!(:vxpipe_persistence, :webhook_keyring)
-      alias Vxpipe.Persistence.CredentialCipher
-      identity = %Vxpipe.Calls.ProviderCredential{id: "test", tenant_key: "tenant",
-        provider: "example", name: "test", auth_kind: "api_key"}
+      alias Vxpipe.Persistence.{InstallationKeyStore, Repo, TenantWebhookKeys}
+      alias Vxpipe.Persistence.Schema.Tenant
+      root = Application.fetch_env!(:vxpipe_persistence, :installation_key)
+      {:ok, :ok, _} = Ecto.Migrator.with_repo(Repo, fn repo ->
+        {:ok, ring} = InstallationKeyStore.load(repo, root)
     """
     try:
         check_setup(docker("port", container, "4000/tcp"), env)
-        ciphertext = docker("exec", container, "/app/bin/vxpipe", "eval", common + """
+        docker("exec", container, "/app/bin/vxpipe", "eval", common + """
           settings = Application.fetch_env!(:vxpipe_console, :recording)
           {:ok, docs} = Vxpipe.Artifacts.S3DocumentConfiguration.build(settings)
           {:ok, ^docs} = Vxpipe.Console.RecordingConfiguration.playback(settings)
           "calls" = docs[:bucket]
           true = docs[:client_options][:request_options][:virtual_host]
           "objects.example.test" = docs[:client_options][:request_options][:host]
-          {:ok, "primary", encrypted} = CredentialCipher.encrypt(ring, identity, %{"key" => "fixture"})
-          IO.write(Base.encode64(encrypted))
+          tenant = repo.insert!(%Tenant{key: "smoketest-tenant", name: "test"})
+          :ok = TenantWebhookKeys.provision([repo: repo, keyring: ring], tenant)
+        end)
         """)
     finally:
         docker("rm", "-fv", container)
-    docker(*args, "--rm", "-e", "CIPHERTEXT", "--entrypoint", "/app/bin/vxpipe", image,
+    process_env.pop("VXPIPE_SETUP_TOKEN")
+    docker(*args, "--rm", "--entrypoint", "/app/bin/vxpipe", image,
            "eval", common + """
-             encrypted = System.fetch_env!("CIPHERTEXT") |> Base.decode64!()
-             {:ok, %{"key" => "fixture"}} = CredentialCipher.decrypt(ring, identity, "primary", encrypted)
-           """, env={**process_env, "CIPHERTEXT": ciphertext})
+             true = repo.exists?(Vxpipe.Persistence.Schema.TenantWebhookKey)
+             {:ok, :ok} = repo.transaction(fn ->
+               Vxpipe.Persistence.LegacyKeyImport.verify(repo, ring)
+             end)
+             :ok
+           end)
+           """, env=process_env)
     print("Managed HTTPS, setup protection and persistent credential key passed")
 
 
