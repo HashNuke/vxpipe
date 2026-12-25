@@ -22,7 +22,7 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
     assert {:ok, second} = Flows.save(tenant.key, new_flow_source(1), options)
 
     assert first.flow_id != second.flow_id
-    assert first.source["participant_key_sequence"] == 1
+    assert first.flow_definition["participant_key_sequence"] == 1
   end
 
   test "only a positive integer matching an existing revision can identify the save base", ctx do
@@ -48,21 +48,21 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
     update = options |> Keyword.put(:flow_id, first.flow_id) |> Keyword.put(:base_revision, 1)
 
     renamed =
-      put_in(first.source, ["participants", "assistant", "prompt"], "Help the caller twice.")
+      put_in(first.flow_definition, ["participants", "assistant", "prompt"], "Help the caller twice.")
 
     # Omit the watermark like an old writer; server preserves it.
     renamed = Map.delete(renamed, "participant_key_sequence")
 
     assert {:ok, second} = Flows.save(tenant.key, renamed, update)
     assert second.revision == 2
-    assert second.source["participant_key_sequence"] == 2
+    assert second.flow_definition["participant_key_sequence"] == 2
   end
 
   test "rejects decreases and restoring an old source", %{tenant: tenant, options: options} do
     assert {:ok, first} = Flows.save(tenant.key, new_flow_source(3), options)
     update = options |> Keyword.put(:flow_id, first.flow_id) |> Keyword.put(:base_revision, 1)
 
-    decreased = Map.put(first.source, "participant_key_sequence", 2)
+    decreased = Map.put(first.flow_definition, "participant_key_sequence", 2)
 
     assert {:error, %{details: %{"path" => ["participant_key_sequence"]}}} =
              Flows.save(tenant.key, decreased, update)
@@ -75,7 +75,7 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
 
     # Delete p2 on revision 2, keeping the watermark.
     without_p2 =
-      first.source
+      first.flow_definition
       |> update_in(["participants"], &Map.delete(&1, "p2"))
       |> Map.put("participant_key_sequence", 3)
 
@@ -86,10 +86,10 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
                options |> Keyword.put(:flow_id, first.flow_id) |> Keyword.put(:base_revision, 1)
              )
 
-    assert second.source["participant_key_sequence"] == 3
+    assert second.flow_definition["participant_key_sequence"] == 3
 
     # Reintroducing p2 is reuse of a retired number.
-    reused = put_in(second.source, ["participants", "p2"], agent())
+    reused = put_in(second.flow_definition, ["participants", "p2"], agent())
 
     assert {:error, %{details: %{"path" => ["participants", "p2"]}}} =
              Flows.save(
@@ -107,7 +107,7 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
     base = options |> Keyword.put(:flow_id, first.flow_id)
 
     introduced =
-      first.source
+      first.flow_definition
       |> put_in(["participants", "p2"], agent())
       |> Map.put("participant_key_sequence", 2)
 
@@ -127,7 +127,7 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
 
     # A second writer still on base 1 must not silently rebase onto revision 2.
     introduced_p3 =
-      second.source
+      second.flow_definition
       |> put_in(["participants", "p3"], agent())
       |> Map.put("participant_key_sequence", 3)
 
@@ -144,11 +144,11 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
     # Legacy flow without a watermark but with an occupied p3.
     legacy = legacy_source()
     assert {:ok, first} = Flows.save(tenant.key, legacy, options)
-    assert first.source["participant_key_sequence"] == nil
+    assert first.flow_definition["participant_key_sequence"] == nil
 
     # First numbered allocation bootstraps to the occupied high-water mark.
     allocated =
-      first.source
+      first.flow_definition
       |> put_in(["participants", "p4"], agent())
       |> Map.put("participant_key_sequence", 4)
 
@@ -159,10 +159,10 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
                options |> Keyword.put(:flow_id, first.flow_id) |> Keyword.put(:base_revision, 1)
              )
 
-    assert second.source["participant_key_sequence"] == 4
+    assert second.flow_definition["participant_key_sequence"] == 4
 
     # Deleting the highest key keeps the watermark for the next allocation.
-    deleted = update_in(second.source, ["participants"], &Map.delete(&1, "p4"))
+    deleted = update_in(second.flow_definition, ["participants"], &Map.delete(&1, "p4"))
 
     assert {:ok, third} =
              Flows.save(
@@ -171,7 +171,7 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
                options |> Keyword.put(:flow_id, first.flow_id) |> Keyword.put(:base_revision, 2)
              )
 
-    assert third.source["participant_key_sequence"] == 4
+    assert third.flow_definition["participant_key_sequence"] == 4
   end
 
   test "rejects explicit null, below-occupied and historical watermarks", %{
@@ -181,13 +181,13 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
     assert {:ok, first} = Flows.save(tenant.key, new_flow_source(2), options)
     update = options |> Keyword.put(:flow_id, first.flow_id) |> Keyword.put(:base_revision, 1)
 
-    explicit_null = Map.put(first.source, "participant_key_sequence", nil)
+    explicit_null = Map.put(first.flow_definition, "participant_key_sequence", nil)
 
     assert {:error, %{details: %{"path" => ["participant_key_sequence"]}}} =
              Flows.save(tenant.key, explicit_null, update)
 
     below_occupied =
-      first.source
+      first.flow_definition
       |> put_in(["participants", "p5"], agent())
       |> Map.put("participant_key_sequence", 3)
 
@@ -195,7 +195,7 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
              Flows.save(tenant.key, below_occupied, update)
 
     historical =
-      first.source
+      first.flow_definition
       |> Map.put("schema_version", "20261004.01")
       |> Map.put("participant_key_sequence", 2)
 
@@ -209,11 +209,11 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
     {TestMemoryRepository, repository} = options[:flow_repository]
 
     archived_source =
-      first.source
+      first.flow_definition
       |> put_in(["participants", "p9"], agent())
       |> Map.put("participant_key_sequence", 9)
 
-    archived = %{first | source: archived_source, revision: 2, routes: []}
+    archived = %{first | flow_definition: archived_source, revision: 2, routes: []}
 
     assert {:ok, _} =
              TestMemoryRepository.insert_revision(repository, tenant.key, archived, [])
@@ -247,8 +247,8 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
              )
 
     assert third.revision == 3
-    assert third.source["participant_key_sequence"] == 9
-    refute Map.has_key?(third.source["participants"], "p9")
+    assert third.flow_definition["participant_key_sequence"] == 9
+    refute Map.has_key?(third.flow_definition["participants"], "p9")
   end
 
   test "ordinary no-base edit re-reads the winner instead of rolling back", %{
@@ -258,7 +258,7 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
     assert {:ok, first} = Flows.save(tenant.key, new_flow_source(1), options)
 
     winner_source =
-      first.source
+      first.flow_definition
       |> put_in(["participants", "p2"], agent())
       |> Map.put("participant_key_sequence", 2)
 
@@ -271,7 +271,7 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
 
     # Old client without a base renames; retry must preserve the new watermark.
     renamed =
-      first.source
+      first.flow_definition
       |> Map.delete("participant_key_sequence")
       |> put_in(["participants", "assistant", "prompt"], String.duplicate("Help. ", 20))
 
@@ -286,8 +286,8 @@ defmodule Vxpipe.Calls.FlowKeySequenceTest do
 
     assert {:ok, updated} = Flows.save(tenant.key, unrelated, without_base)
     assert updated.revision == 3
-    assert updated.source["participant_key_sequence"] == 2
-    assert updated.source["participants"]["p2"] == winner_source["participants"]["p2"]
+    assert updated.flow_definition["participant_key_sequence"] == 2
+    assert updated.flow_definition["participants"]["p2"] == winner_source["participants"]["p2"]
   end
 
   defp base_source do

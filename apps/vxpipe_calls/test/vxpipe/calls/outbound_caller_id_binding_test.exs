@@ -107,9 +107,7 @@ defmodule Vxpipe.Calls.OutboundCallerIdBindingTest do
   end
 
   test "pin sets staff outbound_from from explicit and incoming_number", data do
-    assert {:ok, flow} =
-             FlowDefinition.new(incoming_source(), resource_id: "hplan-pin", revision: 1)
-
+    assert {:ok, flow} = FlowDefinition.new(incoming_source(), resource_id: "hplan-pin", revision: 1)
     assert {:ok, plan} = CallPlanCompiler.compile(flow, data.invocation, data.options)
     assert Map.fetch!(plan.participants, "explicit").outbound_from == "+15550009999"
     assert Map.fetch!(plan.participants, "symbolic").outbound_from == "+15550001000"
@@ -117,9 +115,7 @@ defmodule Vxpipe.Calls.OutboundCallerIdBindingTest do
   end
 
   test "pin sets initial outbound_from from service outbound_number", data do
-    assert {:ok, flow} =
-             FlowDefinition.new(outgoing_source(), resource_id: "hplan-out", revision: 1)
-
+    assert {:ok, flow} = FlowDefinition.new(outgoing_source(), resource_id: "hplan-out", revision: 1)
     invocation = %{data.invocation | flow_id: "hplan-out", flow_revision: 1}
     # FlowDefinition.new uses resource_id/revision, invocation must match
     assert {:ok, invocation2} =

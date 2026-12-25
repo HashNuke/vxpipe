@@ -67,10 +67,10 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
             context.options
           )
 
-        assert reloaded.source == published.source
+        assert reloaded.flow_definition == published.flow_definition
 
         {:ok, spec} =
-          FlowDefinition.new(reloaded.source,
+          FlowDefinition.new(reloaded.flow_definition,
             resource_id: reloaded.flow_id,
             revision: reloaded.revision
           )

@@ -34,7 +34,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowIdentityTest do
 
   test "PUT cannot allocate a client-selected ID, including a well-formed UUID", ctx do
     for id <- ["new", "999999999", "11111111-1111-4111-8111-111111111111"] do
-      response = request(ctx, :put, ctx.path <> "/" <> id, %{"source" => source()})
+      response = request(ctx, :put, ctx.path <> "/" <> id, %{"flow_definition" => source()})
       assert response.status == 404
       assert JSON.decode!(response.resp_body)["error"]["code"] == "flow_not_found"
       assert {:error, :not_found} = Flows.fetch(ctx.tenant.key, id, 1, ctx.options)
@@ -46,13 +46,13 @@ defmodule Vxpipe.Gateway.HTTP.FlowIdentityTest do
     for field <- ["id", "public_id", "flow_id"] do
       for {method, suffix} <- [{:post, ""}, {:put, "/new"}] do
         assert request(ctx, method, ctx.path <> suffix, %{
-                 "source" => source(),
+                 "flow_definition" => source(),
                  field => "11111111-1111-4111-8111-111111111111"
                }).status == 400
       end
     end
 
-    created = request(ctx, :post, ctx.path, %{"source" => source()})
+    created = request(ctx, :post, ctx.path, %{"flow_definition" => source()})
     assert created.status == 201, created.resp_body
     first = JSON.decode!(created.resp_body)["flow"]
     id = first["flow_id"]
@@ -60,17 +60,17 @@ defmodule Vxpipe.Gateway.HTTP.FlowIdentityTest do
 
     updated =
       request(ctx, :put, ctx.path <> "/" <> id, %{
-        "source" => Map.put(source(), "name", "Updated")
+        "flow_definition" => Map.put(source(), "name", "Updated")
       })
 
     assert updated.status == 201
     assert JSON.decode!(updated.resp_body)["flow"]["flow_id"] == id
     assert JSON.decode!(updated.resp_body)["flow"]["revision"] == 2
     assert {:ok, first_revision} = Flows.fetch(ctx.tenant.key, id, 1, ctx.options)
-    assert first_revision.source == source()
+    assert first_revision.flow_definition == source()
     {:ok, foreign} = Flows.save(ctx.other.key, source(), ctx.options)
 
-    assert request(ctx, :put, ctx.path <> "/" <> foreign.flow_id, %{"source" => source()}).status ==
+    assert request(ctx, :put, ctx.path <> "/" <> foreign.flow_id, %{"flow_definition" => source()}).status ==
              404
 
     assert {:error, :not_found} =

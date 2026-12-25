@@ -14,20 +14,20 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
       ConfiguredTelephonyFixture.publish_transfer(fixture, fn ^fixture, source ->
         id = make_ref()
         send(self(), {:published_transfer_source, id, source})
-        %{flow_id: id, source: source}
+        %{flow_id: id, flow_definition: source}
       end)
 
     assert MapSet.new(Map.keys(publication)) == MapSet.new([:caller, :reception, :destination])
 
     for {_role, published} <- publication do
       id = published.flow_id
-      source = published.source
+      source = published.flow_definition
       assert_receive {:published_transfer_source, ^id, ^source}
     end
 
-    assert publication.caller.source.outgoing_call.callee == "human"
-    assert publication.reception.source.incoming_call.caller == "human"
-    assert publication.destination.source.incoming_call.caller == "human"
+    assert publication.caller.flow_definition.outgoing_call.callee == "human"
+    assert publication.reception.flow_definition.incoming_call.caller == "human"
+    assert publication.destination.flow_definition.incoming_call.caller == "human"
     refute_received {:published_transfer_source, _, _}
   end
 

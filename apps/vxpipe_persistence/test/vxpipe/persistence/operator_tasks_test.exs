@@ -113,7 +113,7 @@ defmodule Vxpipe.Persistence.OperatorTasksTest do
     ])
 
     shown = receive_json!()
-    assert shown["source"]["name"] == "Operator example"
+    assert shown["flow_definition"]["name"] == "Operator example"
     assert shown["published"] == true
   end
 

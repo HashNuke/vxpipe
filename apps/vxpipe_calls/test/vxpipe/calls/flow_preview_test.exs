@@ -52,7 +52,7 @@ defmodule Vxpipe.Calls.FlowPreviewTest do
     }
 
     {:ok, saved} = Flows.save(tenant.key, source, options)
-    %{actor: actor, tenant: tenant.key, id: saved.flow_id, options: options, source: source}
+    %{actor: actor, tenant: tenant.key, id: saved.flow_id, options: options, flow_definition: source}
   end
 
   test "isolates a saved revision without publishing or allocating normal admission", ctx do
@@ -67,7 +67,7 @@ defmodule Vxpipe.Calls.FlowPreviewTest do
              Vxpipe.Calls.fetch_operator_flow(ctx.actor, ctx.tenant, ctx.id, ctx.options)
 
     assert {:ok, _} =
-             Flows.save(ctx.tenant, ctx.source, Keyword.put(ctx.options, :flow_id, ctx.id))
+             Flows.save(ctx.tenant, ctx.flow_definition, Keyword.put(ctx.options, :flow_id, ctx.id))
 
     assert {:error, :stale_revision} =
              FlowPreview.prepare(ctx.actor, ctx.tenant, ctx.id, 1, ctx.options)
@@ -104,7 +104,7 @@ defmodule Vxpipe.Calls.FlowPreviewTest do
       )
 
     change =
-      ctx.source
+      ctx.flow_definition
       |> put_in([:participants, "caller", :connection], %{
         service: "primary-phone",
         mode: "receive",
@@ -128,7 +128,7 @@ defmodule Vxpipe.Calls.FlowPreviewTest do
     assert preview.plan.participants["caller"].connection.service == :web
     assert preview.plan.participants["staff"].connection.service == :web
     assert {:ok, original} = Flows.fetch(ctx.tenant, stored.flow_id, 1, options)
-    assert original.source == stored.source
+    assert original.flow_definition == stored.flow_definition
 
     assert {:error, :route_unavailable} =
              Flows.resolve_telephony_route(
@@ -141,7 +141,7 @@ defmodule Vxpipe.Calls.FlowPreviewTest do
 
   test "rejects remote media before any preparation", ctx do
     change =
-      Map.put(ctx.source, :wait_sounds, %{transfer_to_human: "https://example.org/unapproved.wav"})
+      Map.put(ctx.flow_definition, :wait_sounds, %{transfer_to_human: "https://example.org/unapproved.wav"})
 
     assert {:ok, _} = Flows.save(ctx.tenant, change, Keyword.put(ctx.options, :flow_id, ctx.id))
 

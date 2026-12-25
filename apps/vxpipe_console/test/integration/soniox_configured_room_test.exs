@@ -162,7 +162,7 @@ defmodule Vxpipe.Console.Integration.SonioxConfiguredRoomTest do
     assert publication_private?, "publication exposed a credential"
 
     assert {:ok, spec} =
-             FlowDefinition.new(publication.source,
+             FlowDefinition.new(publication.flow_definition,
                resource_id: publication.flow_id,
                revision: publication.revision
              )

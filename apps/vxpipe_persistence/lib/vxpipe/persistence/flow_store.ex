@@ -36,7 +36,7 @@ defmodule Vxpipe.Persistence.FlowStore do
           select: %{
             number: r.number,
             flow_id: type(s.id, :string),
-            name: fragment("?->>'name'", v.source)
+            name: fragment("?->>'name'", v.flow_definition)
           }
         )
       )
@@ -53,7 +53,7 @@ defmodule Vxpipe.Persistence.FlowStore do
           join: tenant in assoc(flow, :tenant),
           where:
             tenant.key == ^tenant_key and first.revision == 1 and
-              fragment("?->>'name'", first.source) == ^name,
+              fragment("?->>'name'", first.flow_definition) == ^name,
           order_by: [asc: flow.id],
           limit: 2,
           select: type(flow.id, :string)
@@ -82,8 +82,8 @@ defmodule Vxpipe.Persistence.FlowStore do
                    from jsonb_object_keys(?->'participants') as refs(ref)
                  ) numbered where n <= 9007199254740991))
               """,
-              revision.source,
-              revision.source
+              revision.flow_definition,
+              revision.flow_definition
             )
           )
       )
@@ -120,7 +120,7 @@ defmodule Vxpipe.Persistence.FlowStore do
           flow_id: flow.id,
           revision: revision.revision,
           schema_version: revision.schema_version,
-          source: revision.source,
+          flow_definition: revision.flow_definition,
           source_digest: revision.source_digest,
           compiled_metadata: revision.compiled_metadata,
           validation_errors: revision.validation_errors,
@@ -138,7 +138,7 @@ defmodule Vxpipe.Persistence.FlowStore do
       end)
       |> Multi.run(:voice_summaries, fn repo, %{flow: flow} ->
         if revision.revision > 1 do
-          keys = Enum.map(FlowVoiceSummaries.voice_fields(revision.source), & &1.field_key)
+          keys = Enum.map(FlowVoiceSummaries.voice_fields(revision.flow_definition), & &1.field_key)
           replace_voice_summaries(repo, flow.id, renames, keys)
         end
 
@@ -268,7 +268,7 @@ defmodule Vxpipe.Persistence.FlowStore do
           if flow.published_revision_id,
             do: repo.get!(StoredRevision, flow.published_revision_id)
 
-        {:ok, is_nil(live) or live.source != revision.source}
+        {:ok, is_nil(live) or live.flow_definition != revision.flow_definition}
       end)
       |> Multi.merge(fn %{changed?: changed?, selection: selection} ->
         if changed?, do: publication_changes(selection, published_at), else: Multi.new()
@@ -672,7 +672,7 @@ defmodule Vxpipe.Persistence.FlowStore do
       flow_id: Integer.to_string(flow.id),
       revision: revision.revision,
       schema_version: revision.schema_version,
-      source: revision.source,
+      flow_definition: revision.flow_definition,
       source_digest: revision.source_digest,
       compiled_metadata: revision.compiled_metadata,
       validation_errors: revision.validation_errors,

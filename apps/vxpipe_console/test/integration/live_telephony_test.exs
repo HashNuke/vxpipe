@@ -1257,18 +1257,18 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     destination = ConfiguredTelephonyFixture.publish_handset_destination(fixture)
 
     for publication <- [reception, destination] do
-      refute Map.has_key?(publication.source, "wait_sounds")
+      refute Map.has_key?(publication.flow_definition, "wait_sounds")
     end
 
-    assert reception.source["transfer_policy"]["recovery_destination"] == "support"
+    assert reception.flow_definition["transfer_policy"]["recovery_destination"] == "support"
 
-    assert reception.source["participants"]["human"]["connection"]["number"] ==
+    assert reception.flow_definition["participants"]["human"]["connection"]["number"] ==
              settings.numbers["telnyx-b"]
 
-    assert reception.source["participants"]["support"]["connection"]["number"] ==
+    assert reception.flow_definition["participants"]["support"]["connection"]["number"] ==
              settings.numbers["telnyx"]
 
-    assert destination.source["participants"]["human"]["connection"]["number"] ==
+    assert destination.flow_definition["participants"]["human"]["connection"]["number"] ==
              settings.numbers["telnyx"]
   end
 
@@ -1280,25 +1280,27 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
     pair = ConfiguredTelephonyFixture.publish_automated_recovery(fixture, "synthetic-scribe")
 
     for publication <- [pair.outgoing, pair.destination] do
-      assistant = publication.source["participants"]["assistant"]
+      assistant = publication.flow_definition["participants"]["assistant"]
       assert assistant["first_message"] == %{"mode" => "wait_for_input"}
       assert assistant["prompt"] =~ "Stay silent and transcribe only."
     end
 
     assert pair.to == numbers["telnyx"]
-    assert pair.incoming.source["participants"]["human"]["connection"]["number"] == pair.to
 
-    assert pair.incoming.source["participants"]["support"]["connection"]["number"] ==
+    assert pair.incoming.flow_definition["participants"]["human"]["connection"]["number"] ==
+             pair.to
+
+    assert pair.incoming.flow_definition["participants"]["support"]["connection"]["number"] ==
              numbers["telnyx-b"]
 
-    assert pair.destination.source["participants"]["human"]["connection"]["number"] ==
+    assert pair.destination.flow_definition["participants"]["human"]["connection"]["number"] ==
              numbers["telnyx-b"]
   end
 
   test "handset recovery gives the caller a spoken cue with time to interrupt", context do
     fixture = ConfiguredTelephonyFixture.new_handset(context.options, synthetic_settings())
     reception = ConfiguredTelephonyFixture.publish_handset_recovery(fixture, "synthetic-scribe")
-    prompt = reception.source["participants"]["assistant"]["prompt"]
+    prompt = reception.flow_definition["participants"]["assistant"]["prompt"]
 
     assert prompt =~
              "When the caller says transfer test, read the following acknowledgment in full:"
@@ -1324,8 +1326,8 @@ defmodule Vxpipe.Console.Integration.LiveTelephonyTest do
 
     for {dialing, receiving} <- [{"twilio", "telnyx"}, {"telnyx", "twilio"}] do
       pair = ConfiguredTelephonyFixture.publish(fixture, dialing, receiving)
-      assert pair.outgoing.source["outgoing_call"]["ring_timeout_ms"] == 15_000
-      assert pair.incoming.source["incoming_call"]["caller"] == "human"
+      assert pair.outgoing.flow_definition["outgoing_call"]["ring_timeout_ms"] == 15_000
+      assert pair.incoming.flow_definition["incoming_call"]["caller"] == "human"
 
       assert {:ok, call} =
                Calls.claim_outgoing_call(

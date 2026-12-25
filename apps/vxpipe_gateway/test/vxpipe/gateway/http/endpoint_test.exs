@@ -180,9 +180,9 @@ defmodule Vxpipe.Gateway.HTTP.EndpointTest do
   test "pins trusted tool visibility and ignores a browser visibility field" do
     room_id = "room-visibility-#{System.unique_integer([:positive, :monotonic])}"
 
-    flow =
+    flow_definition =
       trusted_call_options()
-      |> Keyword.fetch!(:flow)
+      |> Keyword.fetch!(:flow_definition)
       |> Map.put(:tool_visibility, "hidden")
       |> Map.put(:tool_visibility_overrides, %{
         "receiver" => %{"get_current_time" => "hidden"}
@@ -195,7 +195,9 @@ defmodule Vxpipe.Gateway.HTTP.EndpointTest do
         JSON.encode!(%{"room_id" => room_id, "tool_visibility" => "full"})
       )
       |> put_req_header("content-type", "application/json")
-      |> Endpoint.call(trusted_endpoint_options(flow: flow, tool_visibility: "metadata"))
+      |> Endpoint.call(
+        trusted_endpoint_options(flow_definition: flow_definition, tool_visibility: "metadata")
+      )
 
     assert conn.status == 201
     public_session = get_in(JSON.decode!(conn.resp_body), ["session"])
@@ -210,7 +212,7 @@ defmodule Vxpipe.Gateway.HTTP.EndpointTest do
 
   test "uses trusted initial variables instead of browser input" do
     room_id = "room-initial-variables-#{System.unique_integer([:positive, :monotonic])}"
-    flow = flow_with_order_variables()
+    flow_definition = flow_with_order_variables()
 
     conn =
       :post
@@ -224,7 +226,7 @@ defmodule Vxpipe.Gateway.HTTP.EndpointTest do
       |> put_req_header("content-type", "application/json")
       |> Endpoint.call(
         trusted_endpoint_options(
-          flow: flow,
+          flow_definition: flow_definition,
           initial_variables: %{"order" => %{"id" => 123}}
         )
       )
@@ -244,7 +246,7 @@ defmodule Vxpipe.Gateway.HTTP.EndpointTest do
 
     options =
       trusted_call_options()
-      |> Keyword.put(:flow, flow_with_order_variables())
+      |> Keyword.put(:flow_definition, flow_with_order_variables())
       |> Keyword.put(:initial_variables, %{"order" => %{"id" => sentinel}})
 
     assert {:ok, trusted_call} = TrustedCall.new(options)
@@ -339,7 +341,7 @@ defmodule Vxpipe.Gateway.HTTP.EndpointTest do
     [
       resource_id: "sample-call",
       revision: 1,
-      flow: %{
+      flow_definition: %{
         schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
         incoming_call: %{caller: "caller", handled_by: "receiver"},
         defaults: %{
@@ -376,7 +378,7 @@ defmodule Vxpipe.Gateway.HTTP.EndpointTest do
 
   defp flow_with_order_variables do
     trusted_call_options()
-    |> Keyword.fetch!(:flow)
+    |> Keyword.fetch!(:flow_definition)
     |> Map.put(:call_variables, %{
       sections: %{
         "order" => %{

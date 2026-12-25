@@ -19,21 +19,21 @@ defmodule Vxpipe.Calls.FlowCallerIds do
   def stored_issue?(%{"code" => code}), do: code in @public_codes
   def stored_issue?(_), do: false
 
-  def check(flow, tenant, options) do
+  def check(flow_definition, tenant, options) do
     staff =
       for {key,
            %{
              kind: :human,
              connection: %{admission: :transfer, mode: :dial, service: name} = connection
            }} <-
-            Enum.sort(flow.participants),
+            Enum.sort(flow_definition.participants),
           is_binary(name),
           do: {key, connection}
 
-    incoming = incoming_connection(flow)
+    incoming = incoming_connection(flow_definition)
 
-    with {:ok, snapshots} <- snapshots(staff, incoming, flow.entry_caller, tenant, options),
-         {:ok, loops} <- entry_loops(flow, staff, tenant, options),
+    with {:ok, snapshots} <- snapshots(staff, incoming, flow_definition.entry_caller, tenant, options),
+         {:ok, loops} <- entry_loops(flow_definition, staff, tenant, options),
          choices =
            Enum.map(staff, fn {key, connection} ->
              {key, connection.service,
@@ -54,10 +54,10 @@ defmodule Vxpipe.Calls.FlowCallerIds do
     end
   end
 
-  defp entry_loops(%{phone_handler: %{fallback: backup}} = flow, staff, tenant, options) do
+  defp entry_loops(%{phone_handler: %{fallback: backup}} = flow_definition, staff, tenant, options) do
     targets =
       for {key, %{sip_credential_id: id, number: number}} <- staff,
-          key in [flow.entry_receiver, backup],
+          key in [flow_definition.entry_receiver, backup],
           is_binary(id),
           do: {key, id, number}
 
@@ -96,8 +96,8 @@ defmodule Vxpipe.Calls.FlowCallerIds do
     )
   end
 
-  def prepare(flow, tenant, options) do
-    case check(flow, tenant, options) do
+  def prepare(flow_definition, tenant, options) do
+    case check(flow_definition, tenant, options) do
       {:ok, [], references} -> {:ok, references}
       {:ok, [issue | _], _} -> {:error, issue}
       error -> error
@@ -118,8 +118,8 @@ defmodule Vxpipe.Calls.FlowCallerIds do
     end)
   end
 
-  defp incoming_connection(%{direction: :incoming} = flow) do
-    case Map.fetch!(flow.participants, flow.entry_caller).connection do
+  defp incoming_connection(%{direction: :incoming} = flow_definition) do
+    case Map.fetch!(flow_definition.participants, flow_definition.entry_caller).connection do
       %{mode: :receive, admission: :start_call, service: name, number: number} = connection
       when is_binary(name) and is_binary(number) ->
         connection

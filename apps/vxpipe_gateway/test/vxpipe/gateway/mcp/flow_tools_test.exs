@@ -49,6 +49,27 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     %{endpoint: endpoint, tenant: tenant, actor: actor, calls_options: calls_options}
   end
 
+  test "invalid definition envelopes cannot create a revision", ctx do
+    session = initialize(ctx.endpoint)
+    args = %{tenant_key: ctx.tenant.key}
+    valid = Map.put(args, :flow_definition, source())
+
+    for body <- [
+          args,
+          %{valid | flow_definition: []},
+          Map.put(args, :source, source()),
+          Map.put(args, :flow_spec, source()),
+          Map.put(valid, :source, source()),
+          Map.put(valid, :flow_spec, source())
+        ] do
+      assert %{"error" => %{"code" => -32602}} =
+               invoke(ctx.endpoint, session, 2, "create_flow", body).resp_body |> JSON.decode!()
+    end
+
+    assert %{"flow_id" => "1", "revision" => 1} =
+             result(invoke(ctx.endpoint, session, 3, "create_flow", valid))["structuredContent"]
+  end
+
   test "dry runs validate the saved head without consuming revisions or returning source", ctx do
     session = initialize(ctx.endpoint)
     args = %{tenant_key: ctx.tenant.key, flow_definition: source()}
@@ -867,7 +888,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
       |> Vxpipe.Gateway.HTTP.Endpoint.call(opts)
     end
 
-    saved = http.(:post, base, %{"source" => source})
+    saved = http.(:post, base, %{"flow_definition" => source})
     assert saved.status == 201
 
     %{"flow_id" => id, "revision" => 1, "validation_errors" => errors} =
@@ -921,7 +942,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
       })
       |> update_in(["participants", "assistant"], &Map.delete(&1, "guardrails"))
 
-    saved = http.(:post, base, %{"source" => invalid})
+    saved = http.(:post, base, %{"flow_definition" => invalid})
     assert saved.status == 422
 
     assert %{

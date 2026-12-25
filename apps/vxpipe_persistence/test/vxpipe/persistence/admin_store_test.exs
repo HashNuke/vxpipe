@@ -957,7 +957,7 @@ defmodule Vxpipe.Persistence.AdminStoreTest do
       flow_id: flow.id,
       revision: revision,
       schema_version: "20260915.01",
-      source: %{"name" => name},
+      flow_definition: %{"name" => name},
       source_digest: String.duplicate(Integer.to_string(revision), 64),
       compiled_metadata: compiled_metadata,
       validation_errors: []

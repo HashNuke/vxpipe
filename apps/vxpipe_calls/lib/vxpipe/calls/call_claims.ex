@@ -95,12 +95,12 @@ defmodule Vxpipe.Calls.CallClaims do
   end
 
   defp transport(revision, mode) do
-    with {:ok, flow} <-
-           FlowDefinition.new(revision.source,
+    with {:ok, flow_definition} <-
+           FlowDefinition.new(revision.flow_definition,
              resource_id: revision.flow_id,
              revision: revision.revision
            ) do
-      case {flow.direction, mode, Map.fetch!(flow.participants, flow.entry_caller).connection} do
+      case {flow_definition.direction, mode, Map.fetch!(flow_definition.participants, flow_definition.entry_caller).connection} do
         {:outgoing, _, _connection} -> {:ok, :telephony}
         {_direction, :outgoing, _connection} -> {:error, :flow_not_outgoing}
         {:incoming, :any, %{service: :web, mode: :receive, admission: :start_call}} -> {:ok, :web}

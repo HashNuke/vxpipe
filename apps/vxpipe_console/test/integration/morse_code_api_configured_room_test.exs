@@ -213,7 +213,7 @@ defmodule Vxpipe.Console.Integration.MorseCodeApiConfiguredRoomTest do
     refute :erlang.term_to_binary(publication) =~ "configured room compatibility key"
 
     assert {:ok, spec} =
-             FlowDefinition.new(publication.source,
+             FlowDefinition.new(publication.flow_definition,
                resource_id: publication.flow_id,
                revision: publication.revision
              )

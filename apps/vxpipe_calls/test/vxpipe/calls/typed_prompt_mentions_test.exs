@@ -233,9 +233,7 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
 
     # Old alias still compiles through the preserved mapping to the new registration.
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(upgraded, invocation(), registries,
-               prompt_sources: sources
-             )
+             FlowDefinitionCompiler.compile(upgraded, invocation(), registries, prompt_sources: sources)
 
     assert Map.has_key?(plan.participants["reception"].tools, new_alias)
     assert plan.participants["reception"].prompt == "Use #{new_alias} now."
@@ -248,11 +246,7 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
       padded = put_in(flow_input, [:participants, "reception", :prompt], prompt <> suffix)
       assert {:ok, parsed} = FlowDefinition.new(padded, resource_id: "support", revision: 1)
       {registered, sources} = SavedMCPToolNames.prepare_registration(parsed, names)
-
-      result =
-        FlowDefinitionCompiler.compile(registered, invocation(), registries,
-          prompt_sources: sources
-        )
+      result = FlowDefinitionCompiler.compile(registered, invocation(), registries, prompt_sources: sources)
 
       case expected do
         :ok ->
