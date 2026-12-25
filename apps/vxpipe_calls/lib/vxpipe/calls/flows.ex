@@ -7,7 +7,7 @@ defmodule Vxpipe.Calls.Flows do
   A tenant key argument by itself is a resource locator, not authentication.
   """
 
-  alias Vxpipe.CallEngine.{Flow, CallInvocation, Error}
+  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, Error}
 
   alias Vxpipe.Calls.{
     CallPlanCompiler,
@@ -118,7 +118,8 @@ defmodule Vxpipe.Calls.Flows do
     with {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, stored} <-
            Repositories.call(repository, :fetch_revision, [tenant_key, flow_id, revision]),
-         {:ok, flow} <- Flow.new(stored.source, resource_id: flow_id, revision: revision),
+         {:ok, flow} <-
+           FlowDefinition.new(stored.source, resource_id: flow_id, revision: revision),
          {:ok, current, references} <- FlowCallerIds.check(flow, tenant_key, options) do
       errors =
         Enum.reject(stored.validation_errors, &FlowCallerIds.stored_issue?/1) ++
@@ -364,7 +365,7 @@ defmodule Vxpipe.Calls.Flows do
 
   defp check_draft(tenant_key, flow_id, revision_number, source, predecessor, options) do
     with {:ok, flow} <-
-           Flow.new(source, resource_id: flow_id, revision: revision_number),
+           FlowDefinition.new(source, resource_id: flow_id, revision: revision_number),
          :ok <- preserve_direction(predecessor, flow),
          :ok <- FlowCredentials.check(flow, tenant_key, options),
          {:ok, caller_id_issues, references} <- FlowCallerIds.check(flow, tenant_key, options),
@@ -509,7 +510,7 @@ defmodule Vxpipe.Calls.Flows do
   end
 
   defp validate_draft(flow, tenant_key, options) do
-    errors = Enum.map(Flow.model_issues(flow), &Error.to_public/1)
+    errors = Enum.map(FlowDefinition.model_issues(flow), &Error.to_public/1)
 
     with {:ok, duration} <-
            validate_support(
@@ -573,7 +574,7 @@ defmodule Vxpipe.Calls.Flows do
   def effective_recording?(override?, _capture?, _storage?), do: override?
 
   defp with_current_warnings(%FlowRevision{} = stored, options) do
-    case Flow.new(stored.source,
+    case FlowDefinition.new(stored.source,
            resource_id: stored.flow_id,
            revision: stored.revision
          ) do

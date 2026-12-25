@@ -101,7 +101,7 @@ defmodule Vxpipe.CallEngine.ResolvedCallPlan do
     Vxpipe.CallEngine.Tool.ParticipantTransfer.Binding,
     Vxpipe.CallEngine.Telephony.ServiceReference,
     Vxpipe.CallEngine.ProviderCredential,
-    Vxpipe.CallEngine.FlowCompiler,
+    Vxpipe.CallEngine.FlowDefinitionCompiler,
     JSV.Root,
     JSV.Subschema,
     JSV.BooleanSchema,

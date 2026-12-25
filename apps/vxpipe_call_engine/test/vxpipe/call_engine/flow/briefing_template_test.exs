@@ -1,11 +1,11 @@
 defmodule Vxpipe.CallEngine.Flow.BriefingTemplateTest do
   use ExUnit.Case, async: true
-  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowDefinition
   alias Vxpipe.CallEngine.Flow.BriefingTemplate
 
   defp flow(notice, owner \\ "staff") do
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "agent"},
       defaults: %{model_type: "llm", capabilities: %{}},
       participants: %{
@@ -41,7 +41,7 @@ defmodule Vxpipe.CallEngine.Flow.BriefingTemplateTest do
       }
     }
 
-    Flow.new(put_in(source, [:participants, owner, :transfer_notice], notice),
+    FlowDefinition.new(put_in(source, [:participants, owner, :transfer_notice], notice),
       resource_id: "support",
       revision: 1
     )

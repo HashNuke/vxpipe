@@ -2,9 +2,9 @@ defmodule Vxpipe.CallEngine.RoomRecordingCandidateNamingTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
-    FlowCompiler,
+    FlowDefinitionCompiler,
     RoomMixer,
     RoomRecording,
     TestRecordingWriter
@@ -253,9 +253,9 @@ defmodule Vxpipe.CallEngine.RoomRecordingCandidateNamingTest do
     participants = put_in(participants, ["joining", :connection, :admission], "start_call")
 
     assert {:ok, flow} =
-             Flow.new(
+             FlowDefinition.new(
                %{
-                 schema_version: Flow.schema_version(),
+                 schema_version: FlowDefinition.schema_version(),
                  media_policy: %{record_audio: true},
                  incoming_call: %{caller: "caller", handled_by: "joining"},
                  defaults: %{
@@ -283,7 +283,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingCandidateNamingTest do
              )
 
     assert {:ok, plan} =
-             FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+             FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
 
     authority =
       start_supervised!(

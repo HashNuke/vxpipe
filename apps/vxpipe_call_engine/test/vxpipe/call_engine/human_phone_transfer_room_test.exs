@@ -5,10 +5,10 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
     ConnectionAttachment,
-    FlowCompiler,
+    FlowDefinitionCompiler,
     TestAudioOutputSink,
     TestTransferConnection,
     TestOutboundLegConnector,
@@ -301,7 +301,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
 
   defp start_desk(backup, context \\ self()) do
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "desk", phone_handler: %{}},
       defaults: %{model_type: "llm", capabilities: %{}},
@@ -359,7 +359,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
         source
       end
 
-    assert {:ok, flow} = Flow.new(source, resource_id: "direct", revision: 1)
+    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "direct", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(%{flow: %{id: "direct", revision: 1}, transport: %{type: "web"}},
@@ -369,7 +369,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
                room_id: unique_id("room")
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
 
     assert {:ok, room} =
              CallEngine.TestCallStartup.start_call(plan,
@@ -985,9 +985,9 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
     transfer_timeout_ms = Keyword.get(options, :transfer_timeout_ms, 30_000)
 
     assert {:ok, flow} =
-             Flow.new(
+             FlowDefinition.new(
                %{
-                 schema_version: Flow.schema_version(),
+                 schema_version: FlowDefinition.schema_version(),
                  wait_sounds: %{call_setup: nil},
                  incoming_call: %{caller: "caller", handled_by: "reception"},
                  defaults: %{
@@ -1085,7 +1085,7 @@ defmodule Vxpipe.CallEngine.HumanPhoneTransferRoomTest do
              )
 
     assert {:ok, plan} =
-             FlowCompiler.compile(flow, invocation, %{
+             FlowDefinitionCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

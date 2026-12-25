@@ -9,11 +9,11 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
   alias Vxpipe.CallEngine.{
     AgentActivationSupervisor,
-    Flow,
+    FlowDefinition,
     CallInvocation,
     CallVariables,
     ConnectionAttachment,
-    FlowCompiler,
+    FlowDefinitionCompiler,
     Error,
     PlanStartup,
     RoomAuthority,
@@ -69,7 +69,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
     source =
       flow_input([])
       |> Map.drop([:entry_caller, :entry_receiver])
-      |> Map.put(:schema_version, Flow.schema_version())
+      |> Map.put(:schema_version, FlowDefinition.schema_version())
       |> Map.put(:incoming_call, %{caller: "caller", handled_by: "receiver"})
       |> update_in([:participants, "caller"], &Map.delete(&1, :capabilities))
 
@@ -2174,7 +2174,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
 
   defp compile_plan_from(room_id, input, options \\ []) do
     assert {:ok, flow} =
-             Flow.new(input,
+             FlowDefinition.new(input,
                resource_id: "flow-test",
                revision: 1
              )
@@ -2197,7 +2197,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
       host_tools: %{"get_current_time" => CurrentTime}
     }
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries)
     plan
   end
 
@@ -2240,7 +2240,7 @@ defmodule Vxpipe.CallEngine.FlowDrivenCallTest do
         else: %{}
 
     %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{model_type: "llm", capabilities: defaults_capabilities},

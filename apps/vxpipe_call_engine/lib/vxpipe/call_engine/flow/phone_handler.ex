@@ -73,12 +73,12 @@ defmodule Vxpipe.CallEngine.Flow.PhoneHandler do
 
   # As with agent capabilities, validate every declared screened route, even
   # when its owner is currently disconnected in the editor.
-  def direct_only?(%{phone_handler: %__MODULE__{fallback: backup}} = flow, key) do
-    key in [flow.entry_receiver, backup] and
-      not Enum.any?(flow.participants, fn {_, p} ->
+  def direct_only?(%{phone_handler: %__MODULE__{fallback: backup}} = flow_definition, key) do
+    key in [flow_definition.entry_receiver, backup] and
+      not Enum.any?(flow_definition.participants, fn {_, p} ->
         (p.kind == :agent and key in p.transfers) or
           Enum.any?(p.keypad_actions, &(&1.participant == key))
-      end) and flow.transfer_policy.recovery_destination != key
+      end) and flow_definition.transfer_policy.recovery_destination != key
   end
 
   def direct_only?(_, _), do: false

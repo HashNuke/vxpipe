@@ -3,7 +3,13 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, ConnectionAttachment}
+
+  alias Vxpipe.CallEngine.{
+    CallInvocation,
+    FlowDefinition,
+    FlowDefinitionCompiler,
+    ConnectionAttachment
+  }
 
   alias Vxpipe.CallEngine.{
     TestCallLifecycleTimer,
@@ -659,7 +665,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
         else: handler
 
     input = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       outgoing_call: %{
         callee: "customer",
         handled_by: "assistant",
@@ -680,7 +686,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
       limits: %{max_duration_ms: 60_000}
     }
 
-    assert {:ok, spec} = Flow.new(input, resource_id: "outgoing-test", revision: 1)
+    assert {:ok, spec} = FlowDefinition.new(input, resource_id: "outgoing-test", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -695,7 +701,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallRoomTest do
                room_id: unique("room")
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
     callee_key = spec.entry_caller
     callee = Map.fetch!(plan.participants, callee_key)
 

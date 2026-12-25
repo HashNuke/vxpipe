@@ -11,7 +11,7 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
 
   test "credential failures retain the identity of consumers sharing a call default" do
     source = %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "agent"},
       defaults: %{
         model_type: "llm",
@@ -27,7 +27,8 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
       }
     }
 
-    assert {:ok, flow} = Vxpipe.CallEngine.Flow.new(source, resource_id: "flow", revision: 1)
+    assert {:ok, flow} =
+             Vxpipe.CallEngine.FlowDefinition.new(source, resource_id: "flow", revision: 1)
 
     assert {:error, %{code: :provider_credential_unavailable, details: details} = error} =
              Vxpipe.Calls.FlowCredentials.check(flow, "tenant", [])
@@ -78,7 +79,7 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
     }
 
     source = %{
-      "schema_version" => Vxpipe.CallEngine.Flow.schema_version(),
+      "schema_version" => Vxpipe.CallEngine.FlowDefinition.schema_version(),
       "incoming_call" => %{"caller" => "caller", "handled_by" => "agent"},
       "defaults" => %{"model_type" => "llm", "capabilities" => caps},
       "participants" => %{
@@ -189,7 +190,7 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
     actor = InstallationOperator.authority()
 
     source = %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "agent"},
       defaults: %{
         model_type: "llm",
@@ -261,7 +262,7 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
     actor = InstallationOperator.authority()
 
     source = %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "agent"},
       defaults: %{
         model_type: "llm",
@@ -351,7 +352,7 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
     }
 
     source = %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       incoming_call: %{caller: "customer", handled_by: "reception"},
       defaults: %{model_type: "llm", capabilities: %{}},
       participants: %{
@@ -413,7 +414,7 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
     actor = InstallationOperator.authority()
 
     source = %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "agent"},
       defaults: %{
         model_type: "speech_to_speech",

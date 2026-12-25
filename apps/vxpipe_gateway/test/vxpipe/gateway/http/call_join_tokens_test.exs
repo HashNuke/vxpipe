@@ -196,7 +196,7 @@ defmodule Vxpipe.Gateway.HTTP.CallJoinTokensTest do
 
   defp source do
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
         model_type: "llm",

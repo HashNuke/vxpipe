@@ -345,7 +345,9 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
         opts
       )
       when is_binary(prompt) and is_map(participants) do
-    schema_version = Keyword.get(opts, :schema_version, Vxpipe.CallEngine.Flow.schema_version())
+    schema_version =
+      Keyword.get(opts, :schema_version, Vxpipe.CallEngine.FlowDefinition.schema_version())
+
     flow_key = Map.get(participant, :flow_key, "<unknown>")
     base = ["participants", flow_key, "prompt_mentions"]
 
@@ -356,7 +358,8 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentions do
           "is not supported for this participant type"
         )
 
-      mentions != [] and not Vxpipe.CallEngine.Flow.supported_schema_version?(schema_version) ->
+      mentions != [] and
+          not Vxpipe.CallEngine.FlowDefinition.supported_schema_version?(schema_version) ->
         resolve_invalid(
           ["participants", flow_key, "prompt_mentions"],
           "is not supported in this schema version"

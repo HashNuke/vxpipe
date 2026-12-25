@@ -119,7 +119,7 @@ defmodule Vxpipe.Console.Integration.UniversalEditorBrowserTest do
 
   defp source(provider, model) do
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "Synthetic universal reply editor",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{

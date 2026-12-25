@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.PlanStartup.DestinationCredentialsTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler, PlanStartup}
+  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler, PlanStartup}
   alias Vxpipe.Providers.Deepgram.TTSSession, as: TTSFluxSession
   alias Vxpipe.Providers.Deepgram.STTSession, as: FluxSession
   alias Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.{DestinationPreparer, Runtime}
@@ -343,7 +343,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.DestinationCredentialsTest do
       |> put_in([:participants, "receiver", :transfers], ["agent", "human"])
 
     assert {:ok, flow} =
-             Flow.new(source, resource_id: "destinations", revision: 1)
+             FlowDefinition.new(source, resource_id: "destinations", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -352,7 +352,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.DestinationCredentialsTest do
                actor_id: "operator"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 

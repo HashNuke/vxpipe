@@ -37,11 +37,14 @@ defmodule Vxpipe.Calls.DemoSamplesTest do
       assert entry.name == "Demo AI Receptionist"
       assert entry.source.name == entry.name
       assert entry.version == 1
-      assert entry.source.schema_version == Vxpipe.CallEngine.Flow.schema_version()
+      assert entry.source.schema_version == Vxpipe.CallEngine.FlowDefinition.schema_version()
       assert entry.source.defaults.model_type == "llm"
 
       assert {:ok, flow} =
-               Vxpipe.CallEngine.Flow.new(entry.source, resource_id: entry.id, revision: 1)
+               Vxpipe.CallEngine.FlowDefinition.new(entry.source,
+                 resource_id: entry.id,
+                 revision: 1
+               )
 
       assert flow.default_capabilities.model_inference.provider == "google"
       assert flow.default_capabilities.text_to_speech.model == "flux"
@@ -50,7 +53,10 @@ defmodule Vxpipe.Calls.DemoSamplesTest do
 
     assert Enum.all?(DemoSamples.catalog("zenmux"), fn entry ->
              {:ok, flow} =
-               Vxpipe.CallEngine.Flow.new(entry.source, resource_id: entry.id, revision: 1)
+               Vxpipe.CallEngine.FlowDefinition.new(entry.source,
+                 resource_id: entry.id,
+                 revision: 1
+               )
 
              flow.default_capabilities.model_inference.provider == "zenmux"
            end)

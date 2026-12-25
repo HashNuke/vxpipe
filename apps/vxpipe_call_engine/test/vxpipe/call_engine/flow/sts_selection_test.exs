@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.STSSelectionTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
+  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler}
 
   test "the removed output recognizer is rejected in an agent or call default" do
     speech = %{provider: "morse", model: "morse"}
@@ -100,7 +100,7 @@ defmodule Vxpipe.CallEngine.Flow.STSSelectionTest do
       if Map.has_key?(agent_caps, :speech_to_speech), do: "speech_to_speech", else: "llm"
 
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       name: "STS selection",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{model_type: model_type, capabilities: caller_caps},
@@ -120,14 +120,14 @@ defmodule Vxpipe.CallEngine.Flow.STSSelectionTest do
       }
     }
 
-    with {:ok, flow} <- Flow.new(source, resource_id: "sts", revision: 1),
+    with {:ok, flow} <- FlowDefinition.new(source, resource_id: "sts", revision: 1),
          {:ok, invocation} <-
            CallInvocation.new(
              %{flow: %{id: "sts", revision: 1}, transport: %{type: "web"}},
              tenant_id: "tenant-sts",
              actor_id: "operator-sts"
            ) do
-      FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+      FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
     end
   end
 end

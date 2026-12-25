@@ -2,9 +2,9 @@ defmodule Vxpipe.CallEngine.RoomRecordingPolicyPreparationTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
-    FlowCompiler,
+    FlowDefinitionCompiler,
     RoomMixer,
     RoomRecording,
     TestRecordingWriter
@@ -619,9 +619,9 @@ defmodule Vxpipe.CallEngine.RoomRecordingPolicyPreparationTest do
       |> put_in(["restricted", :while_present], %{record_audio: false})
 
     assert {:ok, flow} =
-             Flow.new(
+             FlowDefinition.new(
                %{
-                 schema_version: Flow.schema_version(),
+                 schema_version: FlowDefinition.schema_version(),
                  media_policy: %{record_audio: true},
                  incoming_call: %{caller: "caller", handled_by: "joining"},
                  defaults: %{
@@ -649,7 +649,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingPolicyPreparationTest do
              )
 
     assert {:ok, plan} =
-             FlowCompiler.compile(flow, invocation, %{
+             FlowDefinitionCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

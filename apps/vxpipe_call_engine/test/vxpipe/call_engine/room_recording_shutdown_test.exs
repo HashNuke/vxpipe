@@ -5,8 +5,8 @@ defmodule Vxpipe.CallEngine.RoomRecordingShutdownTest do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    Flow,
-    FlowCompiler,
+    FlowDefinition,
+    FlowDefinitionCompiler,
     RoomMixer,
     RoomRecording,
     TestCallLifecycleTimer,
@@ -204,7 +204,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingShutdownTest do
     }
 
     input = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       wait_sounds: nil,
       media_policy: %{record_audio: true},
@@ -212,7 +212,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingShutdownTest do
       participants: %{"caller" => human, "receiver" => human}
     }
 
-    assert {:ok, flow} = Flow.new(input, resource_id: "farewell", revision: 1)
+    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "farewell", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -221,7 +221,7 @@ defmodule Vxpipe.CallEngine.RoomRecordingShutdownTest do
                actor_id: "actor"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
 
     recording = [
       enabled: true,

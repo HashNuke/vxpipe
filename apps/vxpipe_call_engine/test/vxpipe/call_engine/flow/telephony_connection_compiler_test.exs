@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.TelephonyConnectionCompilerTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowDefinition
   alias Vxpipe.CallEngine.Flow.NumberFromVariable
   alias Vxpipe.CallEngine.Error
 
@@ -14,7 +14,7 @@ defmodule Vxpipe.CallEngine.Flow.TelephonyConnectionCompilerTest do
         number: "+15550001000"
       })
 
-    assert {:ok, _spec} = Flow.new(input, resource_id: "reception", revision: 1)
+    assert {:ok, _spec} = FlowDefinition.new(input, resource_id: "reception", revision: 1)
 
     for field <- [:application_id, :application_name, :provider_connection_id] do
       invalid =
@@ -25,7 +25,7 @@ defmodule Vxpipe.CallEngine.Flow.TelephonyConnectionCompilerTest do
         )
 
       assert {:error, %Error{code: :invalid_flow}} =
-               Flow.new(invalid, resource_id: "reception", revision: 1)
+               FlowDefinition.new(invalid, resource_id: "reception", revision: 1)
     end
   end
 
@@ -87,7 +87,7 @@ defmodule Vxpipe.CallEngine.Flow.TelephonyConnectionCompilerTest do
       })
 
     assert {:ok, flow} =
-             Flow.new(input, resource_id: "support", revision: 1)
+             FlowDefinition.new(input, resource_id: "support", revision: 1)
 
     assert %{
              service: "primary-phone",
@@ -111,7 +111,7 @@ defmodule Vxpipe.CallEngine.Flow.TelephonyConnectionCompilerTest do
       invalid = put_in(input, [:participants, "caller", :connection, :connection_type], type)
 
       assert {:error, %Error{code: :invalid_flow}} =
-               Flow.new(invalid, resource_id: "support", revision: 1)
+               FlowDefinition.new(invalid, resource_id: "support", revision: 1)
     end
   end
 
@@ -136,7 +136,7 @@ defmodule Vxpipe.CallEngine.Flow.TelephonyConnectionCompilerTest do
       })
 
     assert {:ok, flow} =
-             Flow.new(input, resource_id: "support", revision: 1)
+             FlowDefinition.new(input, resource_id: "support", revision: 1)
 
     assert %{
              service: "primary-phone",
@@ -175,7 +175,7 @@ defmodule Vxpipe.CallEngine.Flow.TelephonyConnectionCompilerTest do
       })
 
     assert {:ok, flow} =
-             Flow.new(input, resource_id: "support", revision: 1)
+             FlowDefinition.new(input, resource_id: "support", revision: 1)
 
     assert %NumberFromVariable{section: "routing", variable: "support_number"} =
              flow.participants["human-support"].connection.number_from_variable
@@ -223,7 +223,7 @@ defmodule Vxpipe.CallEngine.Flow.TelephonyConnectionCompilerTest do
               %Error{
                 code: :invalid_flow,
                 details: %{"path" => ^path}
-              }} = Flow.new(input, resource_id: "support", revision: 1)
+              }} = FlowDefinition.new(input, resource_id: "support", revision: 1)
     end
   end
 
@@ -256,7 +256,7 @@ defmodule Vxpipe.CallEngine.Flow.TelephonyConnectionCompilerTest do
               %Error{
                 code: :invalid_flow,
                 details: %{"path" => ^path}
-              }} = Flow.new(input, resource_id: "support", revision: 1)
+              }} = FlowDefinition.new(input, resource_id: "support", revision: 1)
     end
   end
 
@@ -275,7 +275,7 @@ defmodule Vxpipe.CallEngine.Flow.TelephonyConnectionCompilerTest do
 
   defp base_flow do
     %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{model_type: "llm", capabilities: %{}},
       call_variables: %{

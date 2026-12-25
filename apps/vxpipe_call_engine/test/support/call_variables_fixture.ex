@@ -2,14 +2,14 @@ defmodule Vxpipe.CallEngine.CallVariablesFixture do
   @moduledoc false
   import ExUnit.Assertions
   import ExUnit.Callbacks
-  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowDefinition
   alias Vxpipe.CallEngine.CallInvocation
   alias Vxpipe.CallEngine.Archive.Handoff
   alias Vxpipe.CallEngine.Archive.Supervisor, as: ArchiveSupervisor
-  alias Vxpipe.CallEngine.FlowCompiler
+  alias Vxpipe.CallEngine.FlowDefinitionCompiler
   alias Vxpipe.CallEngine.TestArchiveWriter
 
-  @schema_version Flow.schema_version()
+  @schema_version FlowDefinition.schema_version()
   def open_archive(options \\ []) do
     options =
       Keyword.merge(
@@ -35,7 +35,7 @@ defmodule Vxpipe.CallEngine.CallVariablesFixture do
 
   def resolved_plan(input \\ flow_input()) do
     assert {:ok, flow} =
-             Flow.new(input, resource_id: "support", revision: 1)
+             FlowDefinition.new(input, resource_id: "support", revision: 1)
 
     invocation_input = %{
       flow: %{id: "support", revision: 1},
@@ -57,7 +57,7 @@ defmodule Vxpipe.CallEngine.CallVariablesFixture do
                actor_id: "actor-demo"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries())
     plan
   end
 

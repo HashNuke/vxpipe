@@ -2,7 +2,14 @@ defmodule Vxpipe.Providers.ElevenLabs.STTRoomTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, TestCallStartup}
+
+  alias Vxpipe.CallEngine.{
+    CallInvocation,
+    FlowDefinition,
+    FlowDefinitionCompiler,
+    TestCallStartup
+  }
+
   alias Vxpipe.CallEngine.{TestTenantCredentialSource, TestTransferConnection}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.Event.ParticipantTranscription
@@ -144,9 +151,9 @@ defmodule Vxpipe.Providers.ElevenLabs.STTRoomTest do
     }
 
     assert {:ok, spec} =
-             Flow.new(
+             FlowDefinition.new(
                %{
-                 schema_version: Flow.schema_version(),
+                 schema_version: FlowDefinition.schema_version(),
                  incoming_call: %{caller: "caller", handled_by: "receiver"},
                  defaults: %{
                    model_type: "llm",
@@ -170,7 +177,7 @@ defmodule Vxpipe.Providers.ElevenLabs.STTRoomTest do
                actor_id: "scribe-room-actor"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 

@@ -99,7 +99,7 @@ defmodule Vxpipe.Gateway.HTTP.OutgoingCallsReviewTest do
 
   defp source do
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "Outgoing review HTTP",
       outgoing_call: %{callee: "callee", handled_by: "assistant", ring_timeout_ms: 5_000},
       defaults: %{

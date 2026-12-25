@@ -4,7 +4,7 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
   @moduletag :capture_log
   @moduletag timeout: 120_000
 
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
   alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.Calls.{Administration, ProviderCredentials}
 
@@ -70,7 +70,7 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
         assert reloaded.source == published.source
 
         {:ok, spec} =
-          Flow.new(reloaded.source,
+          FlowDefinition.new(reloaded.source,
             resource_id: reloaded.flow_id,
             revision: reloaded.revision
           )
@@ -85,7 +85,7 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
             actor_id: "restart-fixture"
           )
 
-        {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+        {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
         {mode, plan}
       end
 
@@ -135,7 +135,7 @@ defmodule Vxpipe.Console.Integration.STTRestartCompatibilityTest do
     selection = if mode == :omitted, do: selection, else: Map.put(selection, :vad, mode)
 
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "STT restart",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,

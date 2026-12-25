@@ -4,9 +4,9 @@ defmodule Vxpipe.Gateway.TrustedCall do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
-    FlowCompiler,
+    FlowDefinitionCompiler,
     ResolvedCallPlan
   }
 
@@ -17,7 +17,7 @@ defmodule Vxpipe.Gateway.TrustedCall do
   defstruct @enforce_keys ++ [tool_visibility_override: nil]
 
   @type t :: %__MODULE__{
-          flow: Flow.t(),
+          flow: FlowDefinition.t(),
           registries: map(),
           initial_variables: map(),
           tool_visibility_override: nil | ToolVisibility.t()
@@ -44,7 +44,7 @@ defmodule Vxpipe.Gateway.TrustedCall do
          initial_variables when is_map(initial_variables) <-
            Keyword.get(options, :initial_variables, %{}),
          {:ok, flow} <-
-           Flow.new(flow_input,
+           FlowDefinition.new(flow_input,
              resource_id: resource_id,
              revision: revision
            ),
@@ -84,7 +84,7 @@ defmodule Vxpipe.Gateway.TrustedCall do
              room_id: room_id
            ),
          {:ok, %ResolvedCallPlan{} = plan} <-
-           FlowCompiler.compile(
+           FlowDefinitionCompiler.compile(
              flow,
              invocation,
              trusted_call.registries,

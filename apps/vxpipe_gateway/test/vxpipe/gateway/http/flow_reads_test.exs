@@ -7,7 +7,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
   alias Vxpipe.Calls.{FlowRevision, FlowSummary, Tenant}
   alias Vxpipe.Gateway.HTTP.Endpoint
 
-  @schema_version Vxpipe.CallEngine.Flow.schema_version()
+  @schema_version Vxpipe.CallEngine.FlowDefinition.schema_version()
   @tenant "AAAAAAAAAAAAAAAA"
   @other "BBBBBBBBBBBBBBBB"
   @path "/api/tenants/#{@tenant}/flows"

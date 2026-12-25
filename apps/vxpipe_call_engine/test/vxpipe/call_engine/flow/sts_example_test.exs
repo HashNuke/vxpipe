@@ -1,11 +1,11 @@
 defmodule Vxpipe.CallEngine.Flow.STSExampleTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
 
   test "morse STS flow example compiles to an agent STS selection without a text model" do
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       name: "Morse STS example",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{model_type: "speech_to_speech", capabilities: %{}},
@@ -27,7 +27,7 @@ defmodule Vxpipe.CallEngine.Flow.STSExampleTest do
       }
     }
 
-    assert {:ok, flow} = Flow.new(source, resource_id: "sts-example", revision: 1)
+    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "sts-example", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -36,7 +36,7 @@ defmodule Vxpipe.CallEngine.Flow.STSExampleTest do
                actor_id: "operator-sts-example"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
     assistant = plan.participants["assistant"]
     assert assistant.capabilities.speech_to_speech.provider == "morse"
     assert assistant.capabilities.model_inference == nil

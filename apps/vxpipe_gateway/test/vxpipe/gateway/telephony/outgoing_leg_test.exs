@@ -1356,13 +1356,13 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
 
   defp initial_room(context, options, opening) do
     alias Vxpipe.CallEngine
-    alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
+    alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler}
     id = System.unique_integer([:positive, :monotonic])
 
     assert {:ok, spec} =
-             Flow.new(
+             FlowDefinition.new(
                %{
-                 schema_version: Flow.schema_version(),
+                 schema_version: FlowDefinition.schema_version(),
                  outgoing_call: %{
                    callee: "customer",
                    handled_by: "assistant",
@@ -1414,7 +1414,7 @@ defmodule Vxpipe.Gateway.Telephony.OutgoingLegTest do
                room_id: "room-initial-#{id}"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     registry =
       Vxpipe.Gateway.TestTelephonyServiceRepository.registry(

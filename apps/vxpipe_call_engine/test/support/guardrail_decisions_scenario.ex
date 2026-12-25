@@ -10,8 +10,8 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    Flow,
-    FlowCompiler,
+    FlowDefinition,
+    FlowDefinitionCompiler,
     TestCallStartup
   }
 
@@ -426,7 +426,7 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
       }
     }
 
-    {:ok, spec} = Flow.new(source, resource_id: "guardrails-#{kind}", revision: 1)
+    {:ok, spec} = FlowDefinition.new(source, resource_id: "guardrails-#{kind}", revision: 1)
 
     {:ok, invocation} =
       CallInvocation.new(
@@ -436,7 +436,7 @@ defmodule Vxpipe.CallEngine.TestGuardrailDecisionsScenario do
       )
 
     {:ok, plan} =
-      FlowCompiler.compile(spec, invocation, %{
+      FlowDefinitionCompiler.compile(spec, invocation, %{
         host_tools: %{"wait_for_test" => CallEngine.TestBlockingTool}
       })
 

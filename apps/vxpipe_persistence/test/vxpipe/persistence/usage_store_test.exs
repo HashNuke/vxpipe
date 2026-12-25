@@ -448,7 +448,7 @@ defmodule Vxpipe.Persistence.UsageStoreTest do
 
     plan =
       struct(ResolvedCallPlan,
-        schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+        schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
         participants: %{"caller" => struct(Participant, telephony_service: reference)}
       )
 

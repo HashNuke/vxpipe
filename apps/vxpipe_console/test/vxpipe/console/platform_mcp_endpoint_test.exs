@@ -238,7 +238,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
     end
 
     source = %{
-      "schema_version" => Vxpipe.CallEngine.Flow.schema_version(),
+      "schema_version" => Vxpipe.CallEngine.FlowDefinition.schema_version(),
       "name" => "Library",
       "defaults" => %{"model_type" => "llm", "capabilities" => %{}},
       "incoming_call" => %{
@@ -704,7 +704,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
 
   defp spec_source,
     do: %{
-      "schema_version" => Vxpipe.CallEngine.Flow.schema_version(),
+      "schema_version" => Vxpipe.CallEngine.FlowDefinition.schema_version(),
       "defaults" => %{
         "model_type" => "llm",
         "capabilities" => %{

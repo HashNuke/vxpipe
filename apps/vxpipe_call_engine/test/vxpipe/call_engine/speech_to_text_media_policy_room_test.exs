@@ -4,9 +4,9 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
-    FlowCompiler,
+    FlowDefinitionCompiler,
     TestCallLifecycleTimer,
     TestSpeechToTextTransport
   }
@@ -1288,7 +1288,7 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
       end
 
     input = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{model_type: "llm", capabilities: %{speech_to_text: caller_stt}},
       media_policy: media_policy,
@@ -1298,7 +1298,7 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
     }
 
     assert {:ok, flow} =
-             Flow.new(input, resource_id: "stt-policy-room", revision: 1)
+             FlowDefinition.new(input, resource_id: "stt-policy-room", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -1317,7 +1317,7 @@ defmodule Vxpipe.CallEngine.SpeechToTextMediaPolicyRoomTest do
       host_tools: %{}
     }
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries)
 
     # These policy transitions exercise one live recognizer. Other speakers are
     # optional in a prepared plan and the private-allocation cases add their own.

@@ -1,19 +1,23 @@
 defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
   @moduledoc "Resolves model consumers to selections and their editable source paths."
 
-  alias Vxpipe.CallEngine.{CapabilityCatalog, Flow}
+  alias Vxpipe.CallEngine.{CapabilityCatalog, FlowDefinition}
   alias Vxpipe.CallEngine.Flow.{Capabilities, Guardrails}
 
-  def consumers(%Flow{} = flow) do
-    flow.participants
+  def consumers(%FlowDefinition{} = flow_definition) do
+    flow_definition.participants
     |> Enum.sort_by(&elem(&1, 0))
     |> Enum.flat_map(fn {_key, participant} ->
-      owned = runtimes(participant, flow)
-      owned ++ shared_uses(participant, owned, flow) ++ guardrail_use(participant, flow)
+      owned = runtimes(participant, flow_definition)
+
+      owned ++
+        shared_uses(participant, owned, flow_definition) ++
+        guardrail_use(participant, flow_definition)
     end)
   end
 
-  def model_type(agent, flow), do: agent.model_type || flow.default_model_type
+  def model_type(agent, flow_definition),
+    do: agent.model_type || flow_definition.default_model_type
 
   def response_kinds(:llm), do: [:model_inference, :text_to_speech]
   def response_kinds(:speech_to_speech), do: [:speech_to_speech]
@@ -44,7 +48,7 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
   @doc """
   Selects one response binding and its authored path.
 
-  Shared by compiled `Flow`/`Participant` values and raw stored source maps so
+  Shared by compiled `FlowDefinition`/`Participant` values and raw stored source maps so
   the compiler and voice summaries cannot diverge. `agent_caps` and
   `default_caps` may each be a `%Capabilities{}` struct, a raw capabilities
   map with string or atom keys, or `nil`. `kind` is a known capability atom.
@@ -131,27 +135,27 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
   def planned_model_type(%{capabilities: %{speech_to_speech: nil}}), do: :llm
   def planned_model_type(_native), do: :speech_to_speech
 
-  def responses(agent, flow) do
+  def responses(agent, flow_definition) do
     response_uses(
       agent.flow_key,
-      model_type(agent, flow),
+      model_type(agent, flow_definition),
       agent.capabilities,
-      flow.default_capabilities
+      flow_definition.default_capabilities
     )
   end
 
-  def runtimes(%{kind: :agent} = agent, flow), do: responses(agent, flow)
+  def runtimes(%{kind: :agent} = agent, flow_definition), do: responses(agent, flow_definition)
 
-  def runtimes(%{kind: :human, flow_key: key} = human, %{entry_caller: key} = flow) do
+  def runtimes(%{kind: :human, flow_key: key} = human, %{entry_caller: key} = flow_definition) do
     required? =
-      Enum.any?(flow.participants, fn {_key, participant} ->
-        needs_caller_stt?(participant, flow)
+      Enum.any?(flow_definition.participants, fn {_key, participant} ->
+        needs_caller_stt?(participant, flow_definition)
       end)
 
     [
       resolve(
         human,
-        flow,
+        flow_definition,
         :speech_to_text,
         :caller_recognition,
         if(required?, do: :required, else: :optional)
@@ -159,25 +163,29 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
     ]
   end
 
-  def runtimes(%{kind: :human} = human, flow) do
-    transcription = resolve(human, flow, :speech_to_text, :staff_transcription, :optional)
+  def runtimes(%{kind: :human} = human, flow_definition) do
+    transcription =
+      resolve(human, flow_definition, :speech_to_text, :staff_transcription, :optional)
 
-    if Flow.Participant.transfer_destination?(human) and
-         not Flow.PhoneHandler.direct_only?(flow, human.flow_key) do
-      [transcription, resolve(human, flow, :text_to_speech, :staff_briefing, :required)]
+    if Vxpipe.CallEngine.Flow.Participant.transfer_destination?(human) and
+         not Vxpipe.CallEngine.Flow.PhoneHandler.direct_only?(flow_definition, human.flow_key) do
+      [
+        transcription,
+        resolve(human, flow_definition, :text_to_speech, :staff_briefing, :required)
+      ]
     else
       [transcription]
     end
   end
 
-  def runtimes(%{kind: :entry, opening: %{type: :text}} = entry, flow) do
-    [resolve(entry, flow, :text_to_speech, :opening, :required)]
+  def runtimes(%{kind: :entry, opening: %{type: :text}} = entry, flow_definition) do
+    [resolve(entry, flow_definition, :text_to_speech, :opening, :required)]
   end
 
   def runtimes(%{kind: :entry}, _flow), do: []
 
-  defp needs_caller_stt?(%{kind: :agent} = agent, flow) do
-    case responses(agent, flow) do
+  defp needs_caller_stt?(%{kind: :agent} = agent, flow_definition) do
+    case responses(agent, flow_definition) do
       [%{kind: :speech_to_speech, selection: selection}] ->
         not is_nil(selection) and
           Map.get(selection.options, "turn_control") in ["external", "hybrid"]
@@ -189,15 +197,15 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
 
   defp needs_caller_stt?(_participant, _flow), do: false
 
-  defp shared_uses(%{kind: :agent} = agent, owned, flow) do
-    for use <- owned, purpose <- shared_purposes(agent, use.kind, flow) do
+  defp shared_uses(%{kind: :agent} = agent, owned, flow_definition) do
+    for use <- owned, purpose <- shared_purposes(agent, use.kind, flow_definition) do
       %{use | purpose: purpose, status: :shared}
     end
   end
 
   defp shared_uses(_participant, _owned, _flow), do: []
 
-  defp shared_purposes(agent, kind, flow) do
+  defp shared_purposes(agent, kind, flow_definition) do
     first_message? =
       agent.first_message == :generated or
         (agent.first_message == :fixed and kind != :model_inference)
@@ -206,22 +214,27 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
           {:first_message, first_message?},
           {:caller_idle, kind in [:model_inference, :text_to_speech]},
           {:action_announcement, kind == :text_to_speech},
-          {:transfer_recovery, kind == :text_to_speech and transfers_to_staff?(agent, flow)},
+          {:transfer_recovery,
+           kind == :text_to_speech and transfers_to_staff?(agent, flow_definition)},
           {:native_caller_evidence,
-           kind == :speech_to_speech and is_nil(flow.default_capabilities.speech_to_text) and
-             not needs_caller_stt?(agent, flow)}
+           kind == :speech_to_speech and
+             is_nil(flow_definition.default_capabilities.speech_to_text) and
+             not needs_caller_stt?(agent, flow_definition)}
         ],
         do: purpose
   end
 
-  defp transfers_to_staff?(agent, flow) do
+  defp transfers_to_staff?(agent, flow_definition) do
     Enum.any?(agent.transfers, fn key ->
-      match?(%{kind: :human, connection: %{admission: :transfer}}, flow.participants[key])
+      match?(
+        %{kind: :human, connection: %{admission: :transfer}},
+        flow_definition.participants[key]
+      )
     end)
   end
 
-  defp guardrail_use(participant, flow) do
-    List.wrap(decisions_use(participant, flow.default_capabilities.decisions))
+  defp guardrail_use(participant, flow_definition) do
+    List.wrap(decisions_use(participant, flow_definition.default_capabilities.decisions))
   end
 
   def decisions_use(%{kind: :agent} = agent, selection) do
@@ -242,11 +255,11 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
 
   def unsupported_guardrail_event(_participant, _type), do: nil
 
-  defp resolve(participant, flow, kind, purpose, status) do
+  defp resolve(participant, flow_definition, kind, purpose, status) do
     {selection, path} =
       response_binding(
         participant.capabilities,
-        flow.default_capabilities,
+        flow_definition.default_capabilities,
         kind,
         participant.flow_key
       )
@@ -265,8 +278,8 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
     }
   end
 
-  def missing_models(flow) do
-    for %{status: :required, selection: nil, purpose: purpose} = use <- consumers(flow),
+  def missing_models(flow_definition) do
+    for %{status: :required, selection: nil, purpose: purpose} = use <- consumers(flow_definition),
         purpose in [:agent_reply, :guardrails, :caller_recognition, :staff_briefing, :opening] do
       {path, reason} =
         case purpose do
@@ -300,8 +313,8 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
     end
   end
 
-  def credential_groups(flow) do
-    flow
+  def credential_groups(flow_definition) do
+    flow_definition
     |> consumers()
     |> Enum.filter(&(&1.selection && CapabilityCatalog.credential_required?(&1.selection)))
     |> Enum.group_by(&{&1.selection.provider, &1.selection.credential_name})
@@ -309,7 +322,7 @@ defmodule Vxpipe.CallEngine.Flow.CapabilityRequirements do
     |> Enum.map(&elem(&1, 1))
   end
 
-  def credentials(flow) do
-    for [first | _] <- credential_groups(flow), do: {first.selection, first.path}
+  def credentials(flow_definition) do
+    for [first | _] <- credential_groups(flow_definition), do: {first.selection, first.path}
   end
 end

@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.ConfiguredSamples do
   @moduledoc "Actual-actor preparation of configured browser samples without ambient keys or runtime state."
 
-  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowDefinition
 
   alias Vxpipe.Calls.{
     Admissions,
@@ -75,7 +75,7 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
   defp source(_config), do: {:error, :invalid_sample_configuration}
 
   defp web_entry(source) do
-    with {:ok, flow} <- Flow.new(source, resource_id: "configured-sample", revision: 1),
+    with {:ok, flow} <- FlowDefinition.new(source, resource_id: "configured-sample", revision: 1),
          :incoming <- flow.direction,
          %{connection: %{service: :web, mode: :receive, admission: :start_call}} <-
            Map.fetch!(flow.participants, flow.entry_caller) do

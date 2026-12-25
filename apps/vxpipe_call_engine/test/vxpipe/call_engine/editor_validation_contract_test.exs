@@ -1,6 +1,6 @@
 defmodule Vxpipe.CallEngine.EditorValidationContractTest do
   use ExUnit.Case, async: true
-  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowDefinition
 
   @fixture_path Path.expand(
                   "../../../../../examples/contracts/flow-editor-validation.json",
@@ -19,7 +19,7 @@ defmodule Vxpipe.CallEngine.EditorValidationContractTest do
           &change/2
         )
 
-      result = Flow.new(source, resource_id: "editor", revision: 1)
+      result = FlowDefinition.new(source, resource_id: "editor", revision: 1)
 
       case @scenario["expected_path"] do
         nil ->

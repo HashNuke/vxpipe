@@ -1,4 +1,4 @@
-defmodule Vxpipe.CallEngine.Flow do
+defmodule Vxpipe.CallEngine.FlowDefinition do
   @moduledoc """
   A validated, versioned flow of reusable call behavior.
   """
@@ -93,8 +93,9 @@ defmodule Vxpipe.CallEngine.Flow do
           max_duration_ms: nil | pos_integer()
         }
 
-  def model_issues(%__MODULE__{} = flow) do
-    CapabilityRequirements.missing_models(flow) ++ TransferTurnControl.issues(flow)
+  def model_issues(%__MODULE__{} = flow_definition) do
+    CapabilityRequirements.missing_models(flow_definition) ++
+      TransferTurnControl.issues(flow_definition)
   end
 
   @doc false
@@ -344,9 +345,9 @@ defmodule Vxpipe.CallEngine.Flow do
   end
 
   defp validate_participant_event_modes(participant, defaults, code, message) do
-    mode = __MODULE__.CapabilityRequirements.model_type(participant, defaults)
+    mode = CapabilityRequirements.model_type(participant, defaults)
 
-    case __MODULE__.CapabilityRequirements.unsupported_guardrail_event(participant, mode) do
+    case CapabilityRequirements.unsupported_guardrail_event(participant, mode) do
       nil ->
         :ok
 

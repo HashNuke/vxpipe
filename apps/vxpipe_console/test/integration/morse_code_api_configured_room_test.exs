@@ -6,7 +6,7 @@ defmodule Vxpipe.Console.Integration.MorseCodeApiConfiguredRoomTest do
   @moduletag timeout: 60_000
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
   alias Vxpipe.CallEngine.Diagnostics.{AgentRuntimeModelProvider, ModelFixture}
 
@@ -213,7 +213,7 @@ defmodule Vxpipe.Console.Integration.MorseCodeApiConfiguredRoomTest do
     refute :erlang.term_to_binary(publication) =~ "configured room compatibility key"
 
     assert {:ok, spec} =
-             Flow.new(publication.source,
+             FlowDefinition.new(publication.source,
                resource_id: publication.flow_id,
                revision: publication.revision
              )
@@ -228,7 +228,7 @@ defmodule Vxpipe.Console.Integration.MorseCodeApiConfiguredRoomTest do
                actor_id: "morse-room-test"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,
@@ -247,7 +247,7 @@ defmodule Vxpipe.Console.Integration.MorseCodeApiConfiguredRoomTest do
     }
 
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "Morse configured room",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,

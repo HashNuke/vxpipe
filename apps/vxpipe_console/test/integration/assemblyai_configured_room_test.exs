@@ -4,7 +4,7 @@ defmodule Vxpipe.Console.Integration.AssemblyAIConfiguredRoomTest do
   @moduletag timeout: 90_000
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.Event.ParticipantTranscription
   alias Vxpipe.CallEngine.Media.AudioFrame
@@ -169,7 +169,7 @@ defmodule Vxpipe.Console.Integration.AssemblyAIConfiguredRoomTest do
     assert publication_private?, "publication exposed a credential"
 
     assert {:ok, spec} =
-             Flow.new(publication.source,
+             FlowDefinition.new(publication.source,
                resource_id: publication.flow_id,
                revision: publication.revision
              )
@@ -184,7 +184,7 @@ defmodule Vxpipe.Console.Integration.AssemblyAIConfiguredRoomTest do
                actor_id: "configured-assemblyai-test"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,
@@ -201,7 +201,7 @@ defmodule Vxpipe.Console.Integration.AssemblyAIConfiguredRoomTest do
     }
 
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "Configured AssemblyAI room",
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{

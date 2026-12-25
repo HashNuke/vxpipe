@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Readiness.InventoryTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
+  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler}
   alias Vxpipe.CallEngine.Flow.CapabilitySelection
   alias Vxpipe.CallEngine.MediaPolicy.{Authority, Effective, Snapshot}
   alias Vxpipe.CallEngine.Readiness.{Collector, Inventory, Preparation, Resource, RoomInventory}
@@ -874,9 +874,9 @@ defmodule Vxpipe.CallEngine.Readiness.InventoryTest do
       end)
 
     assert {:ok, flow} =
-             Flow.new(
+             FlowDefinition.new(
                %{
-                 schema_version: Flow.schema_version(),
+                 schema_version: FlowDefinition.schema_version(),
                  incoming_call: %{caller: "one", handled_by: "departing"},
                  defaults: %{model_type: "llm", capabilities: %{}},
                  media_policy: %{record_audio: true},
@@ -894,7 +894,7 @@ defmodule Vxpipe.CallEngine.Readiness.InventoryTest do
              )
 
     assert {:ok, plan} =
-             FlowCompiler.compile(flow, invocation, %{
+             FlowDefinitionCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

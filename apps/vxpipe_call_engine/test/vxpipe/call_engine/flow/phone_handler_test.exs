@@ -1,6 +1,6 @@
 defmodule Vxpipe.CallEngine.Flow.PhoneHandlerTest do
   use ExUnit.Case, async: true
-  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
+  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler}
 
   defp phone(number, seconds) do
     %{
@@ -17,7 +17,7 @@ defmodule Vxpipe.CallEngine.Flow.PhoneHandlerTest do
 
   defp source do
     %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       defaults: %{model_type: "llm", capabilities: %{}},
       incoming_call: %{caller: "caller", handled_by: "desk", phone_handler: %{fallback: "second"}},
       participants: %{
@@ -36,7 +36,8 @@ defmodule Vxpipe.CallEngine.Flow.PhoneHandlerTest do
     }
   end
 
-  defp parse(input), do: Flow.from_json(JSON.encode!(input), resource_id: "library", revision: 1)
+  defp parse(input),
+    do: FlowDefinition.from_json(JSON.encode!(input), resource_id: "library", revision: 1)
 
   test "a human-only call pins both phones without briefing credentials, even without explicit Entry" do
     for input <- [source(), put_in(source(), [:participants, "__entry__"], %{type: "entry"})] do
@@ -51,7 +52,7 @@ defmodule Vxpipe.CallEngine.Flow.PhoneHandlerTest do
                  room_id: "room"
                )
 
-      assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+      assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
       assert plan.phone_handler.fallback == "second"
       assert plan.participants["desk"].connection.ring_timeout_ms == 20000
       assert plan.participants["second"].connection.ring_timeout_ms == 15000
@@ -130,7 +131,7 @@ defmodule Vxpipe.CallEngine.Flow.PhoneHandlerTest do
     assert {:ok, flow} = parse(put_in(source(), [:participants, "second"], agent))
 
     assert [%{details: %{"path" => ["incoming_call", "phone_handler", "fallback"]}}] =
-             Flow.TransferTurnControl.issues(flow)
+             Vxpipe.CallEngine.Flow.TransferTurnControl.issues(flow)
   end
 
   test "ordinary transfers to a phone handler still require a briefing" do
@@ -138,7 +139,10 @@ defmodule Vxpipe.CallEngine.Flow.PhoneHandlerTest do
     assert {:ok, flow} = parse(put_in(source(), [:participants, "second"], agent))
 
     assert Enum.any?(
-             Flow.CapabilityRequirements.runtimes(flow.participants["desk"], flow),
+             Vxpipe.CallEngine.Flow.CapabilityRequirements.runtimes(
+               flow.participants["desk"],
+               flow
+             ),
              &(&1.purpose == :staff_briefing)
            )
   end
@@ -155,7 +159,10 @@ defmodule Vxpipe.CallEngine.Flow.PhoneHandlerTest do
     assert is_nil(flow.participants["desk"].connection.ring_timeout_ms)
 
     assert Enum.any?(
-             Flow.CapabilityRequirements.runtimes(flow.participants["desk"], flow),
+             Vxpipe.CallEngine.Flow.CapabilityRequirements.runtimes(
+               flow.participants["desk"],
+               flow
+             ),
              &(&1.purpose == :staff_briefing)
            )
   end

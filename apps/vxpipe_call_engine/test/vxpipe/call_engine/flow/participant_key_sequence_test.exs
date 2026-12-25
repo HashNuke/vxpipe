@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.ParticipantKeySequenceTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowDefinition
   alias Vxpipe.CallEngine.Flow.ParticipantKeySequence
 
   test "generated numbers recognize p1..pN and ignore historical strings" do
@@ -21,7 +21,7 @@ defmodule Vxpipe.CallEngine.Flow.ParticipantKeySequenceTest do
       |> Map.put(:participant_key_sequence, 5)
       |> put_in([:participants, "p5"], agent())
 
-    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
+    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "flow", revision: 1)
     assert flow.participant_key_sequence == 5
   end
 
@@ -31,14 +31,14 @@ defmodule Vxpipe.CallEngine.Flow.ParticipantKeySequenceTest do
       |> Map.put(:participant_key_sequence, 1)
       |> put_in([:participants, "p5"], agent())
 
-    assert {:error, error} = Flow.new(source, resource_id: "flow", revision: 1)
+    assert {:error, error} = FlowDefinition.new(source, resource_id: "flow", revision: 1)
     assert error.details["path"] == ["participant_key_sequence"]
   end
 
   test "editable source rejects out-of-range and non-integer watermarks" do
     for bad <- [nil, -1, 9_007_199_254_740_992, "3", 1.5, true] do
       source = Map.put(flow_input(), :participant_key_sequence, bad)
-      assert {:error, error} = Flow.new(source, resource_id: "flow", revision: 1)
+      assert {:error, error} = FlowDefinition.new(source, resource_id: "flow", revision: 1)
       assert error.details["path"] == ["participant_key_sequence"]
     end
   end
@@ -49,7 +49,7 @@ defmodule Vxpipe.CallEngine.Flow.ParticipantKeySequenceTest do
       |> Map.put(:schema_version, "20261004.01")
       |> Map.put(:participant_key_sequence, 1)
 
-    assert {:error, error} = Flow.new(source, resource_id: "flow", revision: 1)
+    assert {:error, error} = FlowDefinition.new(source, resource_id: "flow", revision: 1)
     assert error.details["path"] == ["schema_version"]
   end
 

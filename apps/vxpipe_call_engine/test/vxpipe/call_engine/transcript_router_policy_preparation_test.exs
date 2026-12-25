@@ -1,7 +1,13 @@
 defmodule Vxpipe.CallEngine.TranscriptRouterPolicyPreparationTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler, TranscriptRouter}
+  alias Vxpipe.CallEngine.{
+    FlowDefinition,
+    CallInvocation,
+    FlowDefinitionCompiler,
+    TranscriptRouter
+  }
+
   alias Vxpipe.CallEngine.MediaPolicy.{Authority, Enforcer}
   alias Vxpipe.CallEngine.Readiness.Collector
 
@@ -169,9 +175,9 @@ defmodule Vxpipe.CallEngine.TranscriptRouterPolicyPreparationTest do
       })
 
     assert {:ok, flow} =
-             Flow.new(
+             FlowDefinition.new(
                %{
-                 schema_version: Flow.schema_version(),
+                 schema_version: FlowDefinition.schema_version(),
                  incoming_call: %{caller: "caller", handled_by: "receiver"},
                  defaults: %{
                    model_type: "llm",
@@ -198,7 +204,7 @@ defmodule Vxpipe.CallEngine.TranscriptRouterPolicyPreparationTest do
              )
 
     assert {:ok, plan} =
-             FlowCompiler.compile(flow, invocation, %{
+             FlowDefinitionCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

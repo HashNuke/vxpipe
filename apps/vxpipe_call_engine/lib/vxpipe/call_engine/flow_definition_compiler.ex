@@ -1,10 +1,10 @@
-defmodule Vxpipe.CallEngine.FlowCompiler do
+defmodule Vxpipe.CallEngine.FlowDefinitionCompiler do
   @moduledoc """
-  Resolves a validated flow and invocation through closed registries.
+  Resolves a validated flow_definition and invocation through closed registries.
   """
 
-  alias Vxpipe.CallEngine.Flow
-  alias Vxpipe.CallEngine.FlowCompiler.Prompts
+  alias Vxpipe.CallEngine.FlowDefinition
+  alias Vxpipe.CallEngine.FlowDefinitionCompiler.Prompts
 
   alias Vxpipe.CallEngine.Flow.{CapabilitySelection, ToolSelection}
 
@@ -33,64 +33,69 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   @code :flow_resolution_failed
   @message "The flow could not be resolved."
 
-  @spec compile(Flow.t(), CallInvocation.t(), map(), keyword()) ::
+  @spec compile(FlowDefinition.t(), CallInvocation.t(), map(), keyword()) ::
           {:ok, ResolvedCallPlan.t()} | {:error, Vxpipe.CallEngine.Error.t()}
   def compile(
-        %Flow{} = flow,
+        %FlowDefinition{} = flow_definition,
         %CallInvocation{} = invocation,
         registries,
         options \\ []
       )
       when is_map(registries) and is_list(options) do
-    with :ok <- matching_flow(flow, invocation),
-         :ok <- validate_model_uses(flow, options),
+    with :ok <- matching_flow(flow_definition, invocation),
+         :ok <- validate_model_uses(flow_definition, options),
          {:ok, host_tools} <- registry(registries, :host_tools),
          {:ok, call_variables} <-
-           resolve_call_variables(flow.call_variables, invocation.initial_variables),
+           resolve_call_variables(flow_definition.call_variables, invocation.initial_variables),
          {:ok, base_participants} <-
            resolve_participants(
-             flow,
+             flow_definition,
              host_tools,
              Map.get(registries, :mcp_integrations),
              invocation.tenant_id
            ),
          {:ok, media_policy} <-
            resolve_media_policy(
-             flow.media_policy,
+             flow_definition.media_policy,
              participant_ids(base_participants),
              ["media_policy"]
            ),
-         {:ok, participants} <- resolve_transfer_bindings(base_participants, flow.revision),
+         {:ok, participants} <-
+           resolve_transfer_bindings(base_participants, flow_definition.revision),
          {:ok, prompted} <-
-           Prompts.resolve(participants, flow, Keyword.get(options, :prompt_sources, %{})),
+           Prompts.resolve(
+             participants,
+             flow_definition,
+             Keyword.get(options, :prompt_sources, %{})
+           ),
          {:ok, tool_visibility} <-
            resolve_tool_visibility(
-             Keyword.get(options, :tool_visibility, flow.tool_visibility),
+             Keyword.get(options, :tool_visibility, flow_definition.tool_visibility),
              prompted
            ),
-         {:ok, max_duration_ms} <- DurationLimit.resolve(flow.max_duration_ms, options),
-         {:ok, conversation_languages} <- resolve_conversation_languages(flow),
-         {:ok, decisions} <- resolve_decisions(flow) do
+         {:ok, max_duration_ms} <- DurationLimit.resolve(flow_definition.max_duration_ms, options),
+         {:ok, conversation_languages} <- resolve_conversation_languages(flow_definition),
+         {:ok, decisions} <- resolve_decisions(flow_definition) do
       plan = %ResolvedCallPlan{
-        flow_id: flow.resource_id,
-        flow_revision: flow.revision,
-        schema_version: flow.schema_version,
+        flow_id: flow_definition.resource_id,
+        flow_revision: flow_definition.revision,
+        schema_version: flow_definition.schema_version,
         tenant_id: invocation.tenant_id,
         tenant_timezone: invocation.tenant_timezone,
         actor_id: invocation.actor_id,
         call_id: invocation.call_id,
         room_id: invocation.room_id,
         transport: invocation.transport,
-        entry_caller: flow.entry_caller,
-        entry_receiver: flow.entry_receiver,
-        direction: flow.direction,
-        phone_handler: flow.phone_handler,
-        ring_timeout_ms: flow.ring_timeout_ms,
-        dtmf_source: flow.dtmf_source,
-        wait_sounds: flow.wait_sounds,
+        entry_caller: flow_definition.entry_caller,
+        entry_receiver: flow_definition.entry_receiver,
+        direction: flow_definition.direction,
+        phone_handler: flow_definition.phone_handler,
+        ring_timeout_ms: flow_definition.ring_timeout_ms,
+        dtmf_source: flow_definition.dtmf_source,
+        wait_sounds: flow_definition.wait_sounds,
         media_policy: media_policy,
         participants: prompted,
-        transfer_policy: flow.transfer_policy,
+        transfer_policy: flow_definition.transfer_policy,
         call_variables: call_variables,
         tool_visibility: tool_visibility,
         max_duration_ms: max_duration_ms,
@@ -101,20 +106,20 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     end
   end
 
-  defp plan_participants(flow) do
-    Map.put_new_lazy(flow.participants, "__entry__", fn ->
+  defp plan_participants(flow_definition) do
+    Map.put_new_lazy(flow_definition.participants, "__entry__", fn ->
       {:ok, entry} =
-        Flow.Participant.new("__entry__", %{type: "entry"},
-          entry_receiver: flow.entry_receiver,
-          entry_backup: Flow.PhoneHandler.backup(flow.phone_handler)
+        Vxpipe.CallEngine.Flow.Participant.new("__entry__", %{type: "entry"},
+          entry_receiver: flow_definition.entry_receiver,
+          entry_backup: Vxpipe.CallEngine.Flow.PhoneHandler.backup(flow_definition.phone_handler)
         )
 
       entry
     end)
   end
 
-  defp resolve_conversation_languages(flow) do
-    case Map.get(flow, :conversation_languages) do
+  defp resolve_conversation_languages(flow_definition) do
+    case Map.get(flow_definition, :conversation_languages) do
       nil ->
         {:ok, nil}
 
@@ -129,8 +134,11 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     end
   end
 
-  defp resolve_decisions(flow) do
-    case Enum.find(Flow.CapabilityRequirements.consumers(flow), &(&1.kind == :decisions)) do
+  defp resolve_decisions(flow_definition) do
+    case Enum.find(
+           Vxpipe.CallEngine.Flow.CapabilityRequirements.consumers(flow_definition),
+           &(&1.kind == :decisions)
+         ) do
       %{selection: %CapabilitySelection{} = selection, path: path} ->
         with :ok <- CapabilitySelection.validate(selection, path), do: {:ok, selection}
 
@@ -140,7 +148,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   end
 
   defp resolve_tool_visibility(
-         %Flow.ToolVisibility{} = policy,
+         %Vxpipe.CallEngine.Flow.ToolVisibility{} = policy,
          participants
        ) do
     overrides =
@@ -156,12 +164,12 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     invalid(["tool_visibility"], "is not a validated trusted policy")
   end
 
-  defp matching_flow(flow, invocation) do
+  defp matching_flow(flow_definition, invocation) do
     cond do
-      flow.resource_id != invocation.flow_id ->
+      flow_definition.resource_id != invocation.flow_id ->
         invalid(["flow", "id"], "does not match the selected flow")
 
-      flow.revision != invocation.flow_revision ->
+      flow_definition.revision != invocation.flow_revision ->
         invalid(["flow", "revision"], "does not match the selected flow")
 
       true ->
@@ -177,12 +185,12 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   end
 
   defp resolve_participants(
-         flow,
+         flow_definition,
          host_tools,
          mcp_integrations,
          tenant_id
        ) do
-    participants = plan_participants(flow)
+    participants = plan_participants(flow_definition)
 
     identities =
       Map.new(participants, fn {key, participant} ->
@@ -197,7 +205,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
     Enum.reduce_while(participants, {:ok, %{}}, fn {key, participant}, {:ok, acc} ->
       case resolve_participant(
              participant,
-             flow,
+             flow_definition,
              host_tools,
              mcp_integrations,
              tenant_id,
@@ -211,15 +219,16 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   end
 
   defp resolve_participant(
-         %Flow.Participant{} = participant,
-         flow,
+         %Vxpipe.CallEngine.Flow.Participant{} = participant,
+         flow_definition,
          host_tools,
          mcp_integrations,
          tenant_id,
          identity,
          participant_ids
        ) do
-    runtimes = Flow.CapabilityRequirements.runtimes(participant, flow)
+    runtimes =
+      Vxpipe.CallEngine.Flow.CapabilityRequirements.runtimes(participant, flow_definition)
 
     with {:ok, capabilities} <- resolve_capabilities(runtimes, participant),
          {:ok, tools} <- resolve_tools(participant, host_tools, mcp_integrations, tenant_id),
@@ -241,7 +250,11 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          name: participant.name,
          model_type:
            if(participant.kind == :agent,
-             do: Flow.CapabilityRequirements.model_type(participant, flow)
+             do:
+               Vxpipe.CallEngine.Flow.CapabilityRequirements.model_type(
+                 participant,
+                 flow_definition
+               )
            ),
          description: participant.description,
          connection: participant.connection,
@@ -260,10 +273,12 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
          on_no_key: participant.on_no_key,
          transfers: participant.transfers,
          transfer_history:
-           if(participant.kind == :agent, do: %Flow.TransferHistory{mode: :fresh, turns: nil}),
+           if(participant.kind == :agent,
+             do: %Vxpipe.CallEngine.Flow.TransferHistory{mode: :fresh, turns: nil}
+           ),
          variable_permissions: participant.variable_permissions,
          guardrails: participant.guardrails,
-         outbound_from: outbound_from(flow, participant)
+         outbound_from: outbound_from(flow_definition, participant)
        }}
     end
   end
@@ -296,7 +311,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
        }),
        do: number
 
-  defp outbound_from(%{direction: :incoming} = flow, %{
+  defp outbound_from(%{direction: :incoming} = flow_definition, %{
          connection: %{
            mode: :dial,
            admission: :transfer,
@@ -304,7 +319,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
            caller_id: %{type: :incoming_number}
          }
        }) do
-    case Map.fetch!(flow.participants, flow.entry_caller).connection do
+    case Map.fetch!(flow_definition.participants, flow_definition.entry_caller).connection do
       %{mode: :receive, admission: :start_call, service: ^service, number: number} -> number
       _ -> nil
     end
@@ -485,11 +500,11 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   defp put_capability(capabilities, :speech_to_speech, selection),
     do: %{capabilities | speech_to_speech: selection}
 
-  defp validate_model_uses(flow, options) do
+  defp validate_model_uses(flow_definition, options) do
     if Keyword.get(options, :draft_validation, false) do
       :ok
     else
-      case Flow.model_issues(flow) do
+      case FlowDefinition.model_issues(flow_definition) do
         [] -> :ok
         [error | _] -> {:error, error}
       end
@@ -497,7 +512,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
   end
 
   defp resolve_tools(
-         %Flow.Participant{kind: :human},
+         %Vxpipe.CallEngine.Flow.Participant{kind: :human},
          _host_tools,
          _mcp_integrations,
          _tenant_id
@@ -505,7 +520,7 @@ defmodule Vxpipe.CallEngine.FlowCompiler do
        do: {:ok, %{}}
 
   defp resolve_tools(
-         %Flow.Participant{} = participant,
+         %Vxpipe.CallEngine.Flow.Participant{} = participant,
          host_tools,
          mcp_integrations,
          tenant_id

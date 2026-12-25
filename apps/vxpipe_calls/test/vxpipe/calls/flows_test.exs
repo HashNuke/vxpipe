@@ -479,7 +479,8 @@ defmodule Vxpipe.Calls.FlowsTest do
       })
       |> Map.put(:tool_visibility_overrides, %{"assistant" => %{old => "full"}})
 
-    assert {:ok, flow} = Vxpipe.CallEngine.Flow.new(input, resource_id: "notes", revision: 1)
+    assert {:ok, flow} =
+             Vxpipe.CallEngine.FlowDefinition.new(input, resource_id: "notes", revision: 1)
 
     assert {:ok, invocation} =
              Vxpipe.CallEngine.CallInvocation.new(

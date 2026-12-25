@@ -47,6 +47,8 @@
 
 ### Changed
 
+- In Elixir, replace `Vxpipe.CallEngine.Flow` and `FlowCompiler` with
+  `Vxpipe.CallEngine.FlowDefinition` and `FlowDefinitionCompiler`.
 - Incoming flows now reject dialed or transfer-only staff as the first handler
   during validation. Select an agent or a human configured to receive new calls.
   Transfers to dialed staff still work.

@@ -1,6 +1,6 @@
 defmodule Vxpipe.Console.Test.MorseRestartProbe do
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.Diagnostics.{AgentRuntimeModelProvider, ModelFixture}
   alias Vxpipe.CallEngine.Event.{AgentTurnCompleted, ParticipantTranscription, TextOutput}
@@ -131,7 +131,7 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
       Application.put_env(:vxpipe_call_engine, Vxpipe.CallEngine.Application, settings)
 
       {:ok, spec} =
-        Flow.new(publication.source,
+        FlowDefinition.new(publication.source,
           resource_id: publication.flow_id,
           revision: publication.revision
         )
@@ -146,7 +146,7 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
           actor_id: "restart-fixture"
         )
 
-      {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+      {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
 
       {:ok, room} =
         Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,
@@ -312,7 +312,7 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
 
   defp source do
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "Morse persisted restart",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,

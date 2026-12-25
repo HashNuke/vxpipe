@@ -4,23 +4,23 @@ defmodule Vxpipe.CallEngine.Flow.TransferTurnControl do
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.Flow.CapabilityRequirements
 
-  def issues(flow) do
+  def issues(flow_definition) do
     # Caller activity is bound to the initial receiver for the life of the call.
     restricted =
-      for {key, %{kind: :agent} = agent} <- flow.participants,
-          key != flow.entry_receiver,
+      for {key, %{kind: :agent} = agent} <- flow_definition.participants,
+          key != flow_definition.entry_receiver,
           %{kind: :speech_to_speech, selection: %{options: %{"turn_control" => mode}}} <-
-            CapabilityRequirements.responses(agent, flow),
+            CapabilityRequirements.responses(agent, flow_definition),
           mode in ["external", "hybrid"],
           into: %{},
           do: {key, mode}
 
     edges =
-      for {key, owner} <- Enum.sort_by(flow.participants, &elem(&1, 0)),
+      for {key, owner} <- Enum.sort_by(flow_definition.participants, &elem(&1, 0)),
           {target, path} <- transfer_edges(owner),
           do: {target, ["participants", key | path]}
 
-    backup = Vxpipe.CallEngine.Flow.PhoneHandler.backup(flow.phone_handler)
+    backup = Vxpipe.CallEngine.Flow.PhoneHandler.backup(flow_definition.phone_handler)
 
     for {target, path} <- [{backup, ["incoming_call", "phone_handler", "fallback"]} | edges],
         mode = Map.get(restricted, target) do

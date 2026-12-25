@@ -1,9 +1,9 @@
 defmodule Vxpipe.Gateway.MCP.FlowSchema do
   @moduledoc "Public portable authoring fields and constraints. Never project runtime structs."
-  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowDefinition
 
   def describe(args) do
-    version = Flow.schema_version()
+    version = FlowDefinition.schema_version()
 
     if Map.get(args, "schema_version", version) == version do
       sections = sections()
@@ -17,7 +17,7 @@ defmodule Vxpipe.Gateway.MCP.FlowSchema do
   defp sections do
     %{
       "call" => %{
-        fields: Flow.source_fields(),
+        fields: FlowDefinition.source_fields(),
         exactly_one: ~w(incoming_call outgoing_call),
         defaults: %{model_type: ~w(llm speech_to_speech)},
         constraints: %{
@@ -40,7 +40,7 @@ defmodule Vxpipe.Gateway.MCP.FlowSchema do
         }
       },
       "entry" => %{
-        fields: Flow.Participant.source_fields(:entry),
+        fields: Vxpipe.CallEngine.Flow.Participant.source_fields(:entry),
         key: "__entry__",
         opening: %{type: ~w(none text file_url)},
         on_no_key: ~w(hangup handoff),
@@ -48,7 +48,7 @@ defmodule Vxpipe.Gateway.MCP.FlowSchema do
         requires: "Only set keypad timing and no-key behavior with keypad actions."
       },
       "human" => %{
-        fields: Flow.Participant.source_fields(:human),
+        fields: Vxpipe.CallEngine.Flow.Participant.source_fields(:human),
         connection: %{
           mode: ~w(receive dial),
           admission: ~w(start_call transfer),
@@ -66,7 +66,7 @@ defmodule Vxpipe.Gateway.MCP.FlowSchema do
           "Private Liquid briefing on the destination. The transfer reason plays first."
       },
       "agent" => %{
-        fields: Flow.Participant.source_fields(:agent),
+        fields: Vxpipe.CallEngine.Flow.Participant.source_fields(:agent),
         data_request: %{
           settings: %{
             timeout_seconds: %{min: 1, default: 120},

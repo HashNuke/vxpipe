@@ -139,7 +139,7 @@ defmodule Vxpipe.Console.Integration.UniversalReplyHangupTest do
 
   defp source(provider, selection) do
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "Synthetic universal reply Hangup",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{

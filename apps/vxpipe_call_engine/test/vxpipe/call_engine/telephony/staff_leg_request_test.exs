@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Telephony.StaffLegRequestTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{Flow, FlowCompiler, CallInvocation}
+  alias Vxpipe.CallEngine.{FlowDefinition, FlowDefinitionCompiler, CallInvocation}
   alias Vxpipe.CallEngine.Telephony.OutboundLegRequestResolver
 
   defp flow_with_staff(caller_id) do
@@ -11,7 +11,7 @@ defmodule Vxpipe.CallEngine.Telephony.StaffLegRequestTest do
       if is_nil(caller_id), do: staff_conn, else: Map.put(staff_conn, :caller_id, caller_id)
 
     %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
         model_type: "llm",
@@ -39,7 +39,7 @@ defmodule Vxpipe.CallEngine.Telephony.StaffLegRequestTest do
   end
 
   defp compile_flow(source) do
-    assert {:ok, flow} = Flow.new(source, resource_id: "hplan", revision: 1)
+    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "hplan", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -54,7 +54,7 @@ defmodule Vxpipe.CallEngine.Telephony.StaffLegRequestTest do
                room_id: "r-#{System.unique_integer([:positive])}"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 
