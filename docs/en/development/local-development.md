@@ -117,8 +117,7 @@ not verify external providers or media connectivity.
 
 Pull requests to `main` build, scan and smoke-test the image without publishing it.
 Before creating a stable GitHub Release, merge the release commit into `main`,
-date its changelog and confirm the integration directory recognizes the new
-version. Match the Git tag `vX.Y.Z` to the root `VERSION` and both SDK versions.
+date its changelog and match the Git tag `vX.Y.Z` to the root `VERSION` and both SDK versions.
 You can check the release commit locally with a current `origin/main`.
 
 ```shell

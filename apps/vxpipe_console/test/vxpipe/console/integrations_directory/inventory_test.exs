@@ -5,7 +5,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
   alias Vxpipe.Console.Test.{FakeUserIdentity, OperatorCredentialRepository}
 
   @tenant "AAAAAAAAAAAAAAAA"
-  @previously_supplemental_names [
+  @fallback_names [
     "AssemblyAI",
     "Inworld",
     "MiniMax",
@@ -149,11 +149,11 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
     end
   end
 
-  test "current directory pages own pagination and unsupported releases keep local providers" do
+  test "directory pages own pagination and outages keep local providers" do
     principal = FakeUserIdentity.principal()
-    unavailable = options(fn _, _ -> {:error, :unsupported_version} end)
+    unavailable = options(fn _, _ -> {:error, :unavailable} end)
 
-    for name <- @previously_supplemental_names do
+    for name <- @fallback_names do
       assert {:ok, %{fallback_items: items}} =
                Inventory.list(principal, @tenant, %{"q" => name}, unavailable)
 

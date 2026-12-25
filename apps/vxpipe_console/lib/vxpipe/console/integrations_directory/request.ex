@@ -6,6 +6,8 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Request do
   installation version comes from compiled OTP metadata, including in releases.
   """
 
+  alias Vxpipe.Providers.Registry
+
   @default_origin "https://integrations-api-production-2803.up.railway.app"
   @category_keys ~w(limit cursor revision)
   @integration_keys ~w(limit cursor revision category q scope)
@@ -24,7 +26,8 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Request do
          params: params,
          headers: [
            {"accept", "application/json"},
-           {"x-vxpipe-version", installation_version()}
+           {"x-vxpipe-version", installation_version()},
+           {"x-vxpipe-providers", installed_providers()}
          ]
        }}
     end
@@ -45,6 +48,16 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Request do
   end
 
   def validate_origin(_origin), do: {:error, :invalid_origin}
+
+  # This list describes the installed build. Keep connection status, provider
+  # visibility preferences and tenant configuration local.
+  defp installed_providers do
+    Registry.catalog()
+    |> Map.keys()
+    |> Enum.filter(&match?({:ok, _}, Registry.resolve_capability(&1, :credential)))
+    |> Enum.sort()
+    |> Enum.join(",")
+  end
 
   defp configured_origin do
     Application.get_env(:vxpipe_console, :integrations_directory_origin, @default_origin)

@@ -69,6 +69,8 @@
 
 ### Fixed
 
+- New VxPipe versions can browse compatible integrations without waiting for
+  the directory to register each release.
 - MCP clients now see the installed VxPipe version when they connect.
 - A completed transfer no longer prompts the departing desk to reply.
 - When a caller presses a transfer key during a greeting, the desk
