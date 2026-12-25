@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-CODE = "NQUh1I"
+CODE = "vxpipe"
 LOOKUP = """
 query Overview($code: String!) {
   template(code: $code) {
@@ -52,7 +52,7 @@ def graphql(query, variables):
 def sync(api, version, update):
     template = api(LOOKUP, {"code": CODE})["template"]
     if not template or template["code"] != CODE or template["name"] != "VxPipe":
-        raise SystemExit("Expected the VxPipe template NQUh1I.")
+        raise SystemExit("Expected the VxPipe template vxpipe.")
     if not template.get("publishingAllowance"):
         raise SystemExit("The token cannot access the template owner's publishing settings.")
     print(f"Verified owner access to VxPipe {CODE} ({template['status']}).")

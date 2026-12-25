@@ -16,14 +16,14 @@ class OverviewTest(unittest.TestCase):
     def setUp(self):
         self.sync = runpy.run_path(str(root / "bin/railway-overview"))["sync"]
         self.template = {
-            "id": "owned", "code": "NQUh1I", "name": "VxPipe", "status": "PUBLISHED",
+            "id": "owned", "code": "vxpipe", "name": "VxPipe", "status": "PUBLISHED",
             "publishingAllowance": {"__typename": "TemplatePublishingAllowance"},
             "category": "AI/ML", "description": "Voice agents", "image": "logo",
             "demoProjectId": "demo", "readme": "old", "serializedConfig": copy.deepcopy(config),
         }
         self.api = Mock(side_effect=[
             {"template": self.template},
-            {"templatePublish": {"code": "NQUh1I", "status": "PUBLISHED"}},
+            {"templatePublish": {"code": "vxpipe", "status": "PUBLISHED"}},
         ])
 
     @patch.dict("os.environ", RAILWAY_API_TOKEN="test-token")
