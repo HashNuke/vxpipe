@@ -11,7 +11,7 @@
   "kind": "mcp",
   "name": "Improvado MCP",
   "website_url": "https://improvado.io/mcp",
-  "icon_url": "https://improvado.io/-/astro/favicon.svg",
+  "icon_url": "https://improvado.io/-/astro/favicon.ico",
   "documentation_url": "https://improvado.io/docs-section-topic/improvado-mcp",
   "setup_url": "https://github.com/tekliner/improvado-mcp",
   "summary": "Query connected advertising and marketing data, such as campaign spend and conversions.",
