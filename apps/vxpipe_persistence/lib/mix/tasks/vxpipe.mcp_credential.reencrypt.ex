@@ -15,11 +15,9 @@ defmodule Mix.Tasks.Vxpipe.McpCredential.Reencrypt do
   and remaining counts by old key ID. Busy rows are skipped but remain in those counts;
   rerun until remaining_by_key is empty. A failed batch commits no updates.
 
-  Supply keys through the existing platform keyring. Stage the new decrypt key on every
-  reader, switch every writer to the new active key, then run batches. Retire the old key
-  only after every writer has switched and no old-key rows remain in any credential
-  store. Pending OAuth attempts also require the old key until claimed or expired. Run from a trusted
-  platform operator session. This command accepts no secret flags or credential payload.
+  Export the installation settings from a trusted operator session. Use the
+  release bin/keys command to rotate, check all stores and retire inactive
+  keys. Pending OAuth attempts retain their key until claimed or expired and pruned.
   """
 
   @impl true

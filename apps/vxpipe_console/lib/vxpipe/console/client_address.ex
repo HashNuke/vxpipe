@@ -2,10 +2,8 @@ defmodule Vxpipe.Console.ClientAddress do
   @moduledoc """
   Resolves the browser client's address for identity throttling.
 
-  Public installations reach the Console only through a reverse proxy on the same
-  host, so `remote_ip` is loopback for every visitor. Like `TrustedProxyScheme`, the
-  forwarded address is trusted only from a loopback peer; the proxy appends the
-  address it accepted the connection from as the last `X-Forwarded-For` entry.
+  Loopback proxies append the client address to X-Forwarded-For.
+  Managed proxies must replace X-Real-IP with the actual client address.
   """
 
   alias Plug.Conn
@@ -21,7 +19,9 @@ defmodule Vxpipe.Console.ClientAddress do
     |> format()
   end
 
-  def for_throttling(%Conn{remote_ip: remote_ip}), do: format(remote_ip)
+  def for_throttling(%Conn{remote_ip: remote_ip} = conn) do
+    format(Vxpipe.Console.TrustedProxyScheme.managed_client(conn) || remote_ip)
+  end
 
   defp forwarded_client([]), do: nil
 

@@ -1,5 +1,5 @@
 defmodule Vxpipe.Persistence.CredentialKeyring do
-  @moduledoc "Externally supplied AES-256 keys. Key IDs are immutable; retired keys permit existing rows to decrypt."
+  @moduledoc "AES-256 keys. Key IDs are immutable; retired keys permit existing rows to decrypt."
 
   @derive {Inspect, only: [:current_key_id]}
   @enforce_keys [:current_key_id, :keys]
@@ -21,12 +21,10 @@ defmodule Vxpipe.Persistence.CredentialKeyring do
 
   def new(_id, _keys), do: {:error, :invalid_credential_keyring}
 
-  @spec from_config(term(), term()) :: {:ok, t() | nil} | {:error, :invalid_credential_keyring}
-  def from_config(nil, nil), do: {:ok, nil}
-
-  def from_config(id, encoded)
+  def from_envelope(id, encoded)
       when is_binary(id) and is_binary(encoded) and byte_size(encoded) <= 16_384 do
-    with {:ok, keys} when is_map(keys) and map_size(keys) in 1..32 <- JSON.decode(encoded),
+    with {keys, :ok, ""} when is_map(keys) and map_size(keys) in 1..32 <-
+           JSON.decode(encoded, :ok, object_finish: &unique_keys/2),
          {:ok, keys} <- decode_keys(keys) do
       new(id, keys)
     else
@@ -34,13 +32,22 @@ defmodule Vxpipe.Persistence.CredentialKeyring do
     end
   end
 
-  def from_config(_id, _encoded), do: {:error, :invalid_credential_keyring}
+  def from_envelope(_, _), do: {:error, :invalid_credential_keyring}
+
+  defp unique_keys(pairs, acc) do
+    keys = Map.new(pairs)
+    if map_size(keys) == length(pairs), do: {keys, acc}, else: {:duplicate, acc}
+  end
+
+  def current(:managed), do: Vxpipe.Persistence.InstallationKeyRuntime.current()
 
   def current(%__MODULE__{current_key_id: id} = keyring) do
     with {:ok, key} <- fetch(keyring, id), do: {:ok, id, key}
   end
 
   def current(_keyring), do: {:error, :credential_key_unavailable}
+
+  def fetch(:managed, id), do: Vxpipe.Persistence.InstallationKeyRuntime.fetch(id)
 
   def fetch(%__MODULE__{keys: keys}, id) do
     case Map.fetch(keys, id) do

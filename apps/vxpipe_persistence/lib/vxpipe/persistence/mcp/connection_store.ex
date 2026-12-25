@@ -662,7 +662,8 @@ defmodule Vxpipe.Persistence.MCP.ConnectionStore do
     from(c in query, order_by: c.id, limit: 1)
   end
 
-  defp identity(record, owner_key),
+  @doc false
+  def identity(record, owner_key),
     do: %{
       tenant_key: owner_key,
       connection_id: record.public_id,

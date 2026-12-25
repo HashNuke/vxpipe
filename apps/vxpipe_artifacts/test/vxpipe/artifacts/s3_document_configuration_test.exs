@@ -3,6 +3,18 @@ defmodule Vxpipe.Artifacts.S3DocumentConfigurationTest do
 
   alias Vxpipe.Artifacts.S3DocumentConfiguration
 
+  test "virtual hosting keeps the base endpoint separate from the bucket" do
+    assert {:ok, options} =
+             S3DocumentConfiguration.build(
+               bucket: "calls",
+               endpoint: "https://t3.storageapi.dev",
+               virtual_host: true
+             )
+
+    assert get_in(options, [:client_options, :request_options, :virtual_host])
+    assert get_in(options, [:client_options, :request_options, :host]) == "t3.storageapi.dev"
+  end
+
   test "builds document-store options for an S3-compatible target" do
     assert {:ok, options} =
              S3DocumentConfiguration.build(

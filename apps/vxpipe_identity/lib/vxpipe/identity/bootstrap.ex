@@ -1,6 +1,6 @@
 defmodule Vxpipe.Identity.Bootstrap do
   @moduledoc """
-  First-Superadmin setup. Fresh installs trust the first visitor; upgraded
+  First-Superadmin setup. Production installs require a deployment token. Upgraded
   databases require a trusted single-use local setup proof consumed atomically.
   """
 
@@ -13,7 +13,7 @@ defmodule Vxpipe.Identity.Bootstrap do
 
     case installations.fetch() do
       {:ok, %{setup_completed_at: nil, mode: :first_run}} ->
-        {:ok, :pending_first_run}
+        first_run_status(deps[:setup_token_digest])
 
       {:ok, %{setup_completed_at: nil, mode: :operator_required}} ->
         {:ok, :pending_operator_proof}
@@ -29,9 +29,24 @@ defmodule Vxpipe.Identity.Bootstrap do
     end
   end
 
+  @doc false
+  def first_run_status(:missing), do: {:error, :unavailable}
+  def first_run_status(nil), do: {:ok, :pending_first_run}
+  def first_run_status(_digest), do: {:ok, :pending_operator_proof}
+
   @spec complete_first_run(map(), String.t(), String.t(), String.t(), map()) ::
           {:ok, %{token: String.t(), user: map()}} | {:error, term()}
   def complete_first_run(deps, email, password, confirmation, opts \\ %{}) do
+    complete(deps, :first_run, email, password, confirmation, opts)
+  end
+
+  @spec complete_with_proof(map(), String.t(), String.t(), String.t(), String.t(), map()) ::
+          {:ok, %{token: String.t(), user: map()}} | {:error, term()}
+  def complete_with_proof(deps, proof, email, password, confirmation, opts \\ %{}) do
+    complete(deps, {:proof, proof}, email, password, confirmation, opts)
+  end
+
+  defp complete(deps, action, email, password, confirmation, opts) do
     installations = Map.fetch!(deps, :installations)
     hasher = Map.fetch!(deps, :hasher)
     tokens = Map.get(deps, :tokens, Vxpipe.Identity.Tokens)
@@ -41,17 +56,16 @@ defmodule Vxpipe.Identity.Bootstrap do
     now = clock.utc_now()
     address = client_address(opts)
 
-    # Durable audit lives inside the atomic installation transaction
-    # (IdentityInstallationStore appends setup_completed before commit), so no
-    # outer append here: an outer failure must never mask a committed setup.
+    # Atomic store operation audits setup completion; no outer append.
     with {:ok, public_url} <- setup_public_url(opts),
          {:ok, normalized} <- Email.normalize(email),
          :ok <- check_bootstrap_rate(attempts, normalized, address, now),
+         {:ok, commit} <- setup_operation(installations, deps[:setup_token_digest], action),
          :ok <- Password.confirm(password, confirmation),
          {:ok, hash} <- hasher.hash(password),
          {:ok, %{token: token, digest: digest}} <- tokens.generate(),
          {:ok, result} <-
-           installations.complete_first_run(%{
+           commit.(%{
              public_url: public_url,
              email: String.trim(email),
              normalized_email: normalized,
@@ -85,57 +99,32 @@ defmodule Vxpipe.Identity.Bootstrap do
     end
   end
 
-  @spec complete_with_proof(map(), String.t(), String.t(), String.t(), String.t(), map()) ::
-          {:ok, %{token: String.t(), user: map()}} | {:error, term()}
-  def complete_with_proof(deps, proof, email, password, confirmation, opts \\ %{}) do
-    installations = Map.fetch!(deps, :installations)
-    hasher = Map.fetch!(deps, :hasher)
-    tokens = Map.get(deps, :tokens, Vxpipe.Identity.Tokens)
-    uuid = Map.get(deps, :uuid, Vxpipe.Identity.Uuid)
-    attempts = Map.get(deps, :attempts)
-    clock = Map.get(deps, :clock, Vxpipe.Identity.Clock)
-    now = clock.utc_now()
-    address = client_address(opts)
+  defp setup_operation(installations, :missing, action) do
+    case installations.fetch() do
+      {:ok, %{setup_completed_at: nil, mode: :operator_required}} ->
+        setup_operation(installations, nil, action)
 
-    # Atomic store operation audits setup completion; no outer append.
-    with {:ok, public_url} <- setup_public_url(opts),
-         {:ok, normalized} <- Email.normalize(email),
-         :ok <- check_bootstrap_rate(attempts, normalized, address, now),
-         :ok <- Password.confirm(password, confirmation),
-         {:ok, hash} <- hasher.hash(password),
-         {:ok, %{token: token, digest: digest}} <- tokens.generate(),
-         {:ok, result} <-
-           installations.consume_setup_proof(proof, %{
-             public_url: public_url,
-             email: String.trim(email),
-             normalized_email: normalized,
-             password_hash: hash,
-             user_public_id: uuid.generate(),
-             session_public_id: uuid.generate(),
-             session_digest: digest,
-             session_expires_at: Vxpipe.Identity.Tokens.expiry(now)
-           }) do
-      :ok = Vxpipe.Identity.InstallationSettings.invalidate_public_url(deps)
-      {:ok, %{token: token, user: Map.drop(result.user, [:password_hash])}}
+      {:ok, %{setup_completed_at: %DateTime{}}} ->
+        {:error, :already_completed}
+
+      _ ->
+        {:error, :unavailable}
+    end
+  end
+
+  defp setup_operation(installations, nil, :first_run),
+    do: {:ok, &installations.complete_first_run/1}
+
+  defp setup_operation(_installations, _digest, :first_run), do: {:error, :proof_required}
+
+  defp setup_operation(installations, digest, {:proof, proof}) do
+    if is_binary(digest) and
+         match?({:ok, %{mode: :first_run, setup_completed_at: nil}}, installations.fetch()) do
+      if is_binary(proof) and :crypto.hash_equals(:crypto.hash(:sha256, proof), digest),
+        do: {:ok, &installations.complete_first_run/1},
+        else: {:error, :invalid_proof}
     else
-      {:error, :invalid_proof} = error ->
-        _ = record_bootstrap_attempt(attempts, safe_account(email), address, now)
-        error
-
-      {:error, :proof_required} = error ->
-        _ = record_bootstrap_attempt(attempts, safe_account(email), address, now)
-        error
-
-      {:error, :expired_proof} = error ->
-        _ = record_bootstrap_attempt(attempts, safe_account(email), address, now)
-        error
-
-      {:error, :already_completed} = error ->
-        _ = record_bootstrap_attempt(attempts, safe_account(email), address, now)
-        error
-
-      error ->
-        error
+      {:ok, &installations.consume_setup_proof(proof, &1)}
     end
   end
 

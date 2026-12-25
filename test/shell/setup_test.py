@@ -329,14 +329,23 @@ assert not list((root / '.vxpipe').glob('.worktree.json.*'))
         contents = path.read_text()
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         entries = dict(line.split("=", 1) for line in contents.splitlines() if line and not line.startswith("#"))
-        keyring = json.loads(entries["VXPIPE_CREDENTIAL_KEYS"].strip("'"))
-        self.assertEqual(len(base64.b64decode(keyring[entries["VXPIPE_CREDENTIAL_KEY_ID"]])), 32)
+        self.assertNotIn("VXPIPE_CREDENTIAL_KEYS", entries)
+        self.assertNotIn("VXPIPE_CREDENTIAL_KEY_ID", entries)
+        self.assertEqual(len(bytes.fromhex(entries["VXPIPE_ENCRYPTION_KEY"])), 32)
         self.assertGreaterEqual(len(entries["SECRET_KEY_BASE"]), 64)
-        for secret in keyring.values():
-            self.assertNotIn(secret, result.stdout)
+        self.assertNotIn(entries["VXPIPE_ENCRYPTION_KEY"], result.stdout)
         second = self.setup()
         self.assertEqual(second.returncode, 0, second.stdout)
         self.assertEqual(path.read_text(), contents)
+
+    def test_lost_env_does_not_regenerate_installation_secrets(self):
+        self.assertEqual(self.setup().returncode, 0)
+        path = self.root / ".env"
+        path.unlink()
+        result = self.setup()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("restore", result.stdout)
+        self.assertFalse(path.exists())
 
     def test_existing_env_is_preserved_byte_for_byte(self):
         path = self.root / ".env"

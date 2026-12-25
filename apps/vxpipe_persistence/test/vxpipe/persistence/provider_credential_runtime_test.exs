@@ -2,7 +2,7 @@ defmodule Vxpipe.Persistence.ProviderCredentialRuntimeTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.Persistence.{
-    CredentialKeyring,
+    InstallationKey,
     OperatorLoginChallengeStore,
     ProviderCredentialStore,
     Repo
@@ -13,6 +13,8 @@ defmodule Vxpipe.Persistence.ProviderCredentialRuntimeTest do
     "DATABASE_URL",
     "VXPIPE_DB_POOL_SIZE",
     "DB_POOL_SIZE",
+    "VXPIPE_ENCRYPTION_KEY",
+    "VXPIPE_SETUP_TOKEN",
     "VXPIPE_CREDENTIAL_KEY_ID",
     "VXPIPE_CREDENTIAL_KEYS",
     "VXPIPE_DATABASE_URL",
@@ -43,44 +45,72 @@ defmodule Vxpipe.Persistence.ProviderCredentialRuntimeTest do
     end)
   end
 
-  test "runtime injects externally provisioned keys into the tenant repository only" do
-    key = :crypto.strong_rand_bytes(32)
-    System.put_env("VXPIPE_CREDENTIAL_KEY_ID", "v1")
-    System.put_env("VXPIPE_CREDENTIAL_KEYS", JSON.encode!(%{"v1" => Base.encode64(key)}))
-
+  test "repositories use a managed reference and never receive the root" do
+    key = Base.encode16(:crypto.strong_rand_bytes(32))
+    System.put_env("VXPIPE_ENCRYPTION_KEY", key)
     config = Config.Reader.read!(@runtime, env: :prod)
     calls = config |> Keyword.fetch!(:vxpipe_calls) |> Keyword.fetch!(Vxpipe.Calls)
+    assert %InstallationKey{} = get_in(config, [:vxpipe_persistence, :installation_key])
+    assert get_in(config, [:vxpipe_persistence, :webhook_keyring]) == :managed
 
     assert {ProviderCredentialStore, context} =
              Keyword.fetch!(calls, :provider_credential_repository)
 
-    assert Keyword.fetch!(context, :repo) == Repo
-    assert {:ok, "v1", ^key} = CredentialKeyring.current(Keyword.fetch!(context, :keyring))
+    assert context == [repo: Repo, keyring: :managed]
 
     assert {Vxpipe.Persistence.TelephonyServiceStore, ^context} =
              Keyword.fetch!(calls, :telephony_service_repository)
 
-    assert {OperatorLoginChallengeStore, operator_login_context} =
+    for name <-
+          ~w(data_destination_repository mcp_connection_repository mcp_oauth_attempt_repository mcp_oauth_grant_repository)a do
+      assert {_, ^context} = Keyword.fetch!(calls, name)
+    end
+
+    assert {OperatorLoginChallengeStore, [repo: Repo]} =
              Keyword.fetch!(calls, :operator_login_challenge_repository)
 
-    assert Keyword.fetch!(operator_login_context, :repo) == Repo
-
-    refute inspect(config) =~ Base.encode64(key)
-    refute Keyword.has_key?(config, :req_llm)
+    settings = Keyword.fetch!(config, :vxpipe_persistence)
+    children = Vxpipe.Persistence.Application.key_children(settings)
+    assert :binary.match(:erlang.term_to_binary(children), Base.decode16!(key)) == :nomatch
+    refute inspect(config) =~ key
+    refute inspect(config) =~ inspect(Base.decode16!(key))
   end
 
-  test "absent keys permit credential-free boot while partial or invalid configuration fails safely" do
-    config = Config.Reader.read!(@runtime, env: :prod)
-    calls = config |> Keyword.fetch!(:vxpipe_calls) |> Keyword.fetch!(Vxpipe.Calls)
-
-    assert {ProviderCredentialStore, context} =
-             Keyword.fetch!(calls, :provider_credential_repository)
-
-    assert Keyword.fetch!(context, :keyring) == nil
-
-    System.put_env("VXPIPE_CREDENTIAL_KEYS", "private-invalid-content")
+  test "malformed and legacy values fail closed with safe diagnostics" do
+    System.put_env("VXPIPE_ENCRYPTION_KEY", "sensitive-invalid-input")
     error = assert_raise RuntimeError, fn -> Config.Reader.read!(@runtime, env: :prod) end
-    refute Exception.message(error) =~ "private-invalid-content"
-    assert Exception.message(error) =~ "VXPIPE_CREDENTIAL"
+    refute Exception.message(error) =~ "sensitive-invalid-input"
+    assert Exception.message(error) =~ "VXPIPE_ENCRYPTION_KEY"
+    System.put_env("VXPIPE_ENCRYPTION_KEY", Base.encode16(:crypto.strong_rand_bytes(32)))
+    System.put_env("VXPIPE_CREDENTIAL_KEY_ID", "old")
+
+    System.put_env(
+      "VXPIPE_CREDENTIAL_KEYS",
+      JSON.encode!(%{"old" => Base.encode64(:crypto.strong_rand_bytes(32))})
+    )
+
+    assert_raise RuntimeError, ~r/VXPIPE_CREDENTIAL/, fn ->
+      Config.Reader.read!(@runtime, env: :prod)
+    end
+  end
+
+  test "a database-backed production startup requires the installation key" do
+    config = Config.Reader.read!(@runtime, env: :prod)
+
+    assert_raise ArgumentError, ~r/VXPIPE_ENCRYPTION_KEY/, fn ->
+      Vxpipe.Persistence.Application.key_children(Keyword.fetch!(config, :vxpipe_persistence))
+    end
+  end
+
+  test "secrets cannot be reused across purposes" do
+    names = ~w(VXPIPE_ENCRYPTION_KEY SECRET_KEY_BASE VXPIPE_SETUP_TOKEN)
+
+    for one <- names, two <- names, one < two do
+      for name <- names, do: System.put_env(name, Base.encode16(:crypto.strong_rand_bytes(32)))
+      shared = Base.encode16(:crypto.strong_rand_bytes(32))
+      System.put_env(one, shared)
+      System.put_env(two, String.downcase(shared))
+      assert_raise RuntimeError, ~r/distinct/, fn -> Config.Reader.read!(@runtime, env: :prod) end
+    end
   end
 end

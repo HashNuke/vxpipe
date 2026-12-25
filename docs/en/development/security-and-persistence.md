@@ -67,7 +67,9 @@ its SHA-256 digest on the data request. Authentication matches the digest
 and request ID, checks expiry and requires the active destination revision,
 original tenant, call and requesting agent.
 
-Key IDs are immutable; key material lives outside PostgreSQL. Reads of inventories
+Key IDs are immutable. PostgreSQL stores the data keys in one authenticated
+envelope bound to installation ID, revision and active key ID. The external
+installation key stays outside PostgreSQL. Reads of inventories
 use safe metadata without decrypting all rows. Private structs redact inspection,
 and sensitive queries disable SQL logging/query telemetry that could contain
 parameters or results. Supervisor child arguments also need nonsecret handles:
@@ -81,7 +83,7 @@ platform endpoints separately from tenant endpoints. Existing tenant ciphertext
 keeps its tenant-bound identity. Platform envelopes use a separate authenticated
 identity and version.
 
-See [Operations](../usage/operations.md#rotate-the-installation-encryption-key)
+See [Operations](../usage/operations.md#rotate-data-keys)
 for coordinated key rotation across provider records, tenant webhook keys,
 MCP grants and pending authorization attempts. Re-encryption must not change the external credential.
 

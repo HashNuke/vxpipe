@@ -114,19 +114,41 @@ if config_env() == :test do
   config :vxpipe_persistence, Vxpipe.Persistence.Repo, test_repo
 end
 
-credential_keyring =
+installation_key =
   if config_env() != :test do
-    case Vxpipe.Persistence.CredentialKeyring.from_config(
-           nonempty_env.("VXPIPE_CREDENTIAL_KEY_ID"),
-           nonempty_env.("VXPIPE_CREDENTIAL_KEYS")
-         ) do
-      {:ok, keyring} ->
-        keyring
+    if System.get_env("VXPIPE_CREDENTIAL_KEY_ID") || System.get_env("VXPIPE_CREDENTIAL_KEYS") do
+      raise "obsolete VXPIPE_CREDENTIAL_KEY_ID / VXPIPE_CREDENTIAL_KEYS settings"
+    end
 
-      {:error, _reason} ->
-        raise "invalid VXPIPE_CREDENTIAL_KEY_ID / VXPIPE_CREDENTIAL_KEYS configuration"
+    secrets =
+      ~w(VXPIPE_ENCRYPTION_KEY SECRET_KEY_BASE VXPIPE_SETUP_TOKEN)
+      |> Enum.map(&System.get_env/1)
+      |> Enum.reject(&is_nil/1)
+      |> Enum.map(fn value ->
+        case Base.decode16(value, case: :mixed) do
+          {:ok, bytes} -> {:hex, bytes}
+          :error -> {:raw, value}
+        end
+      end)
+
+    if Enum.uniq(secrets) != secrets, do: raise("installation secrets must be distinct")
+
+    case System.get_env("VXPIPE_ENCRYPTION_KEY") do
+      nil ->
+        nil
+
+      input ->
+        case Vxpipe.Persistence.InstallationKey.parse(input) do
+          {:ok, key} -> key
+          {:error, _} -> raise "invalid VXPIPE_ENCRYPTION_KEY"
+        end
     end
   end
+
+config :vxpipe_persistence, :installation_key, installation_key
+config :vxpipe_persistence, :require_installation_key, config_env() != :test
+
+credential_keyring = if installation_key, do: :managed
 
 webhook_keyring =
   if config_env() == :test and Code.ensure_loaded?(Vxpipe.Persistence.CredentialKeyring) do
@@ -186,7 +208,15 @@ database_enabled? = not is_nil(database_url) or (config_env() == :dev and not is
 # destination also supplies the default writer for new calls.
 storage_bucket = nonempty_env.("STORAGE_BUCKET")
 
+virtual_host =
+  case System.get_env("VXPIPE_S3_URL_STYLE") do
+    value when value in [nil, "path"] -> false
+    "virtual" -> true
+    _ -> raise "invalid VXPIPE_S3_URL_STYLE configuration"
+  end
+
 artifact_storage = [
+  virtual_host: virtual_host,
   bucket: storage_bucket,
   region: nonempty_env.("AWS_REGION"),
   endpoint: nonempty_env.("AWS_ENDPOINT_URL_S3") || nonempty_env.("AWS_ENDPOINT_URL")
@@ -218,7 +248,20 @@ if database_enabled? do
     oauth_store: Vxpipe.Persistence.OAuth.Store,
     oauth_browser_store: Vxpipe.Persistence.OAuth.Browser
 
+  setup_token_digest =
+    case System.get_env("VXPIPE_SETUP_TOKEN") do
+      nil ->
+        if config_env() == :prod, do: :missing
+
+      token ->
+        unless byte_size(token) >= 32 and String.trim(token) == token,
+          do: raise("invalid VXPIPE_SETUP_TOKEN configuration")
+
+        :crypto.hash(:sha256, token)
+    end
+
   config :vxpipe_identity, :dependencies, %{
+    setup_token_digest: setup_token_digest,
     users: Vxpipe.Persistence.IdentityUserStore,
     roles: Vxpipe.Persistence.IdentityRoleStore,
     sessions: Vxpipe.Persistence.IdentitySessionStore,
@@ -509,6 +552,12 @@ if config_env() == :prod do
       end
 
   unless valid_host?, do: raise("invalid APP_HOST configuration")
+
+  case System.get_env("VXPIPE_PROXY_MODE") do
+    value when value in [nil, "loopback"] -> :ok
+    "managed" -> config :vxpipe_console, :managed_proxy_host, console_host
+    _ -> raise "invalid VXPIPE_PROXY_MODE configuration"
+  end
 
   listener_ip =
     case console_host do

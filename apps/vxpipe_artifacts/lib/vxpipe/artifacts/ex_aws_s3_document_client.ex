@@ -8,7 +8,7 @@ defmodule Vxpipe.Artifacts.ExAwsS3DocumentClient do
     put_options = [
       content_type: "application/json",
       if_none_match: "*",
-      meta: [vxpipe_sha256: Base.encode16(checksum, case: :lower)]
+      meta: [{"vxpipe-sha256", Base.encode16(checksum, case: :lower)}]
     ]
 
     bucket
@@ -35,7 +35,9 @@ defmodule Vxpipe.Artifacts.ExAwsS3DocumentClient do
   end
 
   defp head_metadata(headers) when is_list(headers) do
-    with checksum when is_binary(checksum) <- header(headers, "x-amz-meta-vxpipe-sha256"),
+    with checksum when is_binary(checksum) <-
+           header(headers, "x-amz-meta-vxpipe-sha256") ||
+             header(headers, "x-amz-meta-vxpipe_sha256"),
          {:ok, checksum} <- Base.decode16(checksum, case: :mixed),
          true <- byte_size(checksum) == 32 do
       {:ok, %{checksum: checksum, etag: header(headers, "etag")}}

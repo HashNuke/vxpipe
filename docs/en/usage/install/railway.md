@@ -1,55 +1,70 @@
 ---
 title: Install on Railway
-description: Deploy Vxpipe with PostgreSQL and a public HTTPS domain on Railway.
+description: Deploy VxPipe with PostgreSQL and a public HTTPS domain on Railway.
 sidebar:
   order: 2
 ---
 
-Use a Railway project with a PostgreSQL service and a Vxpipe application service.
-Optional call-detail files use S3-compatible object storage.
+Use one VxPipe container, a PostgreSQL service with a persistent volume and
+a private [Railway Bucket](https://docs.railway.com/storage-buckets). Keep
+all three in the same project and environment. Live calls belong to one
+process, so start with one replica.
 
 ## Create the services
 
-1. Add PostgreSQL to the project.
-2. Add an application service using `ghcr.io/vxpipe/vxpipe:VERSION`, replacing
-   `VERSION` with the release tag you want to deploy.
-3. Keep both services in the same Railway project and environment.
-4. Start with one application replica. Live calls belong to that process;
-   additional replicas require call/media routing between instances.
+1. Add PostgreSQL as `Postgres`. Use private networking for the database.
+2. Add a private bucket named `Bucket` for call details and recordings.
+3. Add a Docker service named `VxPipe` from `ghcr.io/vxpipe/vxpipe:VERSION`.
+   Replace `VERSION` with the published version you want to run.
+4. Generate a public HTTPS domain for VxPipe targeting port `4000`.
+   Configure the variables and migration command before deploying.
 
 ## Set environment variables
 
-Assuming the database service is named `Postgres`, configure the application:
+Set these variables on VxPipe. The references resolve inside Railway.
+`Bucket.BUCKET` supplies the actual storage name, which can differ from the
+display name. Leave the bucket name out of the endpoint URL.
 
 | Variable | Value |
 | --- | --- |
-| `DATABASE_URL` | Railway reference `${{Postgres.DATABASE_URL}}`. |
-| `APP_HOST` | Public application hostname, without `https://` or a path. |
-| `SECRET_KEY_BASE` | A stable random secret of at least 64 characters. |
-| `VXPIPE_CREDENTIAL_KEY_ID` | The active encryption key name, for example `primary`. |
-| `VXPIPE_CREDENTIAL_KEYS` | JSON such as `{"primary":"BASE64_KEY"}`, containing a base64-encoded 32-byte key. |
+| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
+| `APP_HOST` | `${{RAILWAY_PUBLIC_DOMAIN}}` |
+| `PORT` | `4000` |
+| `VXPIPE_PROXY_MODE` | `managed` |
+| `STORAGE_BUCKET` | `${{Bucket.BUCKET}}` |
+| `AWS_REGION` | `${{Bucket.REGION}}` |
+| `AWS_ENDPOINT_URL_S3` | `${{Bucket.ENDPOINT}}` |
+| `AWS_ACCESS_KEY_ID` | `${{Bucket.ACCESS_KEY_ID}}` |
+| `AWS_SECRET_ACCESS_KEY` | `${{Bucket.SECRET_ACCESS_KEY}}` |
+| `VXPIPE_S3_URL_STYLE` | `virtual` |
 
-Generate the signing secret and encryption key separately:
+### First deployment secrets
 
-```shell
-openssl rand -hex 32
-openssl rand -base64 32
-```
+Railway [template generators](https://docs.railway.com/templates/create)
+create separate signing, credential encryption and setup secrets at install
+time. PostgreSQL has its own generated password. Railway manages the bucket
+credentials. For manual installation, generate the following values once.
 
-Use the first output for `SECRET_KEY_BASE` and the second inside the keyring JSON.
-Keep the values stable across deployments.
+| Variable | Manual generation |
+| --- | --- |
+| `SECRET_KEY_BASE` | Run `openssl rand -hex 32`. |
+| `VXPIPE_SETUP_TOKEN` | Run `openssl rand -hex 32` again for a different value. |
+| `VXPIPE_ENCRYPTION_KEY` | Generate a third independent value with `openssl rand -hex 32`. |
 
-Vxpipe reads `PORT` and binds to `0.0.0.0` for a public hostname. If setting a fixed
-port, make Railway's target port match. See [deployment settings](../operations.md#deployment-settings)
-for object storage and other optional settings. Provider credentials are saved
-through Console after startup.
+Keep the signing and encryption keys stable. Copy the encryption key into a
+password manager separately from your database backup and verify that copy
+before sealing the variable. Losing it makes stored credentials unreadable.
 
 ## Configure the public URL
 
-Add a public HTTPS domain using
-[Railway public networking](https://docs.railway.com/networking/public-networking)
-and set `APP_HOST` to its hostname. Save the full HTTPS origin as the Installation
-URL during first-account setup.
+Managed mode trusts HTTPS and client IP headers on the configured hostname.
+Use only Railway's [HTTP proxy](https://docs.railway.com/networking/public-networking)
+for public access. Keep the application port off TCP proxies and keep
+untrusted services out of the private network. Any direct client that can
+reach the port can forge the headers.
+
+For a custom domain, set `APP_HOST` to that hostname without a scheme, port
+or path. Use the same HTTPS origin for the Installation URL.
 
 Set `TELEPHONY_HOST` only when carrier ingress uses a different public origin or
 mount prefix. Railway's HTTPS routing supports the application's HTTP listener;
@@ -73,7 +88,14 @@ Set the [healthcheck path](https://docs.railway.com/deployments/healthchecks) to
 `/healthz`. It returns HTTP 200 when the HTTP handler is running; it does not test
 PostgreSQL, provider authorization or call readiness.
 
-Open the Console and [create your first account](../roles-and-tenants.md#first-account).
+Open `/auth/setup` and confirm the HTTPS Installation URL. Copy
+`VXPIPE_SETUP_TOKEN` from the VxPipe service variables into **Local setup proof**
+to [create the first Superadmin](../roles-and-tenants.md#first-account).
+Remove the token and redeploy after setup. The token only applies to an empty installation. It cannot reset an account
+or replace the proof required when upgrading a populated database.
+
+Verify that a test call publishes its details to the private bucket. If
+recording is enabled, check playback after redeploying the app.
 Before accepting callers, check account setup, credential saving, a published flow, bidirectional audio, a tool invocation, transfers and hangup.
 
 ## Restart and recovery

@@ -28,20 +28,15 @@ DATABASE_URL=postgresql://USER:PASSWORD@DB_HOST:5432/vxpipe
 APP_HOST=voice.example.com
 PORT=4000
 SECRET_KEY_BASE=REPLACE_WITH_SIGNING_SECRET
-VXPIPE_CREDENTIAL_KEY_ID=primary
-VXPIPE_CREDENTIAL_KEYS={"primary":"REPLACE_WITH_BASE64_KEY"}
+VXPIPE_ENCRYPTION_KEY=REPLACE_WITH_64_HEX_CHARACTERS
+VXPIPE_SETUP_TOKEN=REPLACE_WITH_FIRST_SETUP_TOKEN
 ```
 
 Replace each placeholder. `APP_HOST` is a hostname without a scheme or path.
-Generate the signing secret and encryption key separately:
-
-```shell
-openssl rand -hex 32
-openssl rand -base64 32
-```
-
-Use the first output for `SECRET_KEY_BASE` and the second inside the keyring JSON.
-Keep these values across deployments and back up the keyring separately from
+Run `openssl rand -hex 32` three times. Use a different output for each of
+`SECRET_KEY_BASE`, `VXPIPE_ENCRYPTION_KEY` and `VXPIPE_SETUP_TOKEN`. Preserve
+the signing and encryption keys across redeployments. Store a protected copy
+of `VXPIPE_ENCRYPTION_KEY` separately from
 PostgreSQL. See [deployment settings](../operations.md#deployment-settings) for object storage and other
 optional settings. Add provider credentials through Console after startup.
 
@@ -84,14 +79,19 @@ docker exec vxpipe /app/bin/migrate
 
 ## Start the container
 
-VxPipe trusts the proxy’s HTTPS forwarding header only from loopback. Run the
+By default, VxPipe trusts the proxy’s HTTPS forwarding header only from loopback. Run the
 reverse proxy in the application container’s network namespace so it can reach
 `127.0.0.1:4000`. A separate bridge network or a host proxy forwarding to a
 published application port can leave `/healthz` working while Console returns 404.
 
-For example, point the public hostname at this host and use Caddy for HTTPS.
+For a remote HTTPS proxy, see [managed proxy mode](railway.md#configure-the-public-url).
+Only enable it when the proxy overwrites both `X-Forwarded-Proto` and
+`X-Real-IP` and untrusted clients cannot reach the container directly.
+
+For a loopback proxy, point the public hostname at this host and use Caddy for HTTPS.
 Replace `voice.example.com` with the same hostname you set in `APP_HOST`.
-Restrict access to the intended operator during first-account setup.
+Enter `VXPIPE_SETUP_TOKEN` in **Local setup proof**. Remove the variable
+after creating the first Superadmin and recreate the container.
 
 ```shell
 docker run --detach \
