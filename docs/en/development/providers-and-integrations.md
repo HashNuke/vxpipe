@@ -222,8 +222,15 @@ runtime source fallback to the retired standalone definitions repository.
 
 Console fetches the public directory server-side and joins its pages with a
 separate complete local connection-status projection. It sends the immutable
-installation release version in `X-VxPipe-Version`, never tenant IDs, grants or
-local connection state. Directory origin is host configuration.
+installation version in `X-VxPipe-Version` and the sorted, comma-separated IDs
+of built-in credential adapters in `X-VxPipe-Providers`. These IDs describe the
+build. Tenant IDs, visibility settings, grants, credentials and connection
+state stay local. Directory origin is host configuration.
+
+The directory accepts any complete SemVer. It applies each definition’s version
+bounds and the adapter filter before counting and paginating. A new VxPipe
+release needs no matching directory release or version registration. Console
+checks each returned provider against the installed registry before use.
 
 Console reads `/v1/categories` and `/v1/integrations`. Schema version 1 supports
 fixed HTTPS URLs, labeled dropdowns and custom URL setup.
@@ -241,13 +248,8 @@ pages also echo category/query/scope. Cursors belong to that request and snapsho
 they are not page numbers. Do not merge a failed remote page with unrelated local
 rows or infer totals from its visible length.
 
-Unknown installation versions, invalid envelopes or unavailable service trigger
-the installed native-provider fallback. On 0.1.0 the immutable publisher release
-manifest predates the Jev adapter. For a matching search or the AI category, Console
-includes TypeSafe in the same AI models or search results list on the first page.
-Displayed totals include the installed provider. The public page and its cursors
-retain the directory’s original values.
-Expired cursors restart paging; missing categories are distinct from outages.
+Invalid envelopes or an unavailable service trigger the installed native-provider
+fallback. Expired cursors restart paging; missing categories are distinct from outages.
 Directory metadata cannot add an executable provider, platform MCP inheritance
 or authorization method unsupported by the installed client.
 

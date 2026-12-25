@@ -4,7 +4,7 @@ defmodule Vxpipe.Console.Test.MCPBrowserDirectoryProxy do
   import Plug.Conn
   alias Vxpipe.Console.Test.MCPBrowserOutages
 
-  @request_headers ~w(accept x-vxpipe-version if-none-match)
+  @request_headers ~w(accept x-vxpipe-version x-vxpipe-providers if-none-match)
   @response_headers ~w(content-type etag cache-control vary retry-after)
 
   @impl true
