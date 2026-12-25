@@ -3,6 +3,21 @@ defmodule Vxpipe.Console.RecordingConfigurationTest do
 
   alias Vxpipe.Console.RecordingConfiguration
 
+  test "recordings and playback use the same virtual-hosted bucket" do
+    settings = [
+      persistence_enabled: true,
+      bucket: "calls",
+      endpoint: "https://t3.storageapi.dev",
+      virtual_host: true
+    ]
+
+    assert {:ok, playback} = RecordingConfiguration.playback(settings)
+    assert get_in(playback, [:client_options, :request_options, :virtual_host])
+    assert {:ok, recording} = RecordingConfiguration.build(settings)
+    {_, writer} = Keyword.fetch!(recording, :writer)
+    assert Keyword.fetch!(writer, :object_store_options) == playback
+  end
+
   test "stays disabled without storage, regardless of persistence" do
     assert {:ok, [enabled: false]} = RecordingConfiguration.build([])
     assert {:ok, [enabled: false]} = RecordingConfiguration.build(persistence_enabled: true)

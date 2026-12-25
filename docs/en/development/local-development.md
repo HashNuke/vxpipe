@@ -110,8 +110,10 @@ The release smoke test uses a disposable PostgreSQL 18 container and fresh
 keys, checks packaged resources,
 tests offline speech inference, runs migrations twice and checks `/healthz`.
 It also fetches the Console setup page and JavaScript over HTTPS through a
-temporary Caddy proxy using its own local certificate. It does
-not verify external providers or media connectivity.
+temporary Caddy proxy using its own local certificate. It simulates Railway
+template variables, checks managed HTTPS and first-account proof enforcement,
+then decrypts a test credential in a replacement container. Hosted bucket
+access, external providers and media connectivity need separate checks.
 
 ### Publish the Docker image
 

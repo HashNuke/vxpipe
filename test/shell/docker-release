@@ -100,3 +100,4 @@ page=$(curl -kfs --retry 8 --retry-all-errors --retry-delay 1 --max-time 5 "$ori
 [[ $page =~ /assets/admin-[a-f0-9]+\.js ]] || { echo "Missing Console script" >&2; exit 1; }
 curl -kfsS --max-time 10 "$origin${BASH_REMATCH[0]}" >/dev/null
 echo "$image passed native inference, migrations, health and HTTPS Console checks"
+python3 test/shell/railway-template.py "$image" "${hardening[@]}" --network "$network"

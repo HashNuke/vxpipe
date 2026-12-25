@@ -5,7 +5,7 @@ defmodule Vxpipe.Console.EndpointOriginRuntimeConfigurationTest do
 
   @runtime Path.expand("../../../../../config/runtime.exs", __DIR__)
   @development Path.expand("../../../../../config/dev.exs", __DIR__)
-  @variables ~w(APP_HOST PORT SECRET_KEY_BASE VXPIPE_DB_URL DATABASE_URL
+  @variables ~w(VXPIPE_PROXY_MODE VXPIPE_S3_URL_STYLE VXPIPE_SETUP_TOKEN APP_HOST PORT SECRET_KEY_BASE VXPIPE_DB_URL DATABASE_URL
     VXPIPE_CREDENTIAL_KEY_ID VXPIPE_CREDENTIAL_KEYS STORAGE_BUCKET
     VXPIPE_DEV_TLS VXPIPE_TAILSCALE_IP VXPIPE_DEV_TLS_CERTFILE VXPIPE_DEV_TLS_KEYFILE)
 
@@ -44,6 +44,35 @@ defmodule Vxpipe.Console.EndpointOriginRuntimeConfigurationTest do
     end)
 
     %{runtime: runtime}
+  end
+
+  test "managed ingress, setup and bucket settings are selected explicitly", %{runtime: runtime} do
+    System.put_env(%{
+      "APP_HOST" => "Voice.example.test",
+      "SECRET_KEY_BASE" => String.duplicate("s", 64),
+      "VXPIPE_PROXY_MODE" => "managed",
+      "VXPIPE_S3_URL_STYLE" => "virtual",
+      "VXPIPE_SETUP_TOKEN" => String.duplicate("t", 48),
+      "DATABASE_URL" => "postgres://localhost/app"
+    })
+
+    config = Config.Reader.read!(runtime, env: :prod)
+    assert get_in(config, [:vxpipe_console, :managed_proxy_host]) == "voice.example.test"
+    assert get_in(config, [:vxpipe_console, :recording, :virtual_host])
+
+    assert get_in(config, [:vxpipe_identity, :dependencies, :setup_token_digest]) ==
+             :crypto.hash(:sha256, String.duplicate("t", 48))
+
+    for variable <- ~w(VXPIPE_PROXY_MODE VXPIPE_S3_URL_STYLE VXPIPE_SETUP_TOKEN) do
+      good = System.fetch_env!(variable)
+      System.put_env(variable, "bad")
+
+      assert_raise RuntimeError, ~r/invalid VXPIPE_/, fn ->
+        Config.Reader.read!(runtime, env: :prod)
+      end
+
+      System.put_env(variable, good)
+    end
   end
 
   test "default development accepts both loopback socket origins", %{runtime: runtime} do

@@ -84,14 +84,20 @@ docker exec vxpipe /app/bin/migrate
 
 ## Start the container
 
-VxPipe trusts the proxy’s HTTPS forwarding header only from loopback. Run the
+By default, VxPipe trusts the proxy’s HTTPS forwarding header only from loopback. Run the
 reverse proxy in the application container’s network namespace so it can reach
 `127.0.0.1:4000`. A separate bridge network or a host proxy forwarding to a
 published application port can leave `/healthz` working while Console returns 404.
 
-For example, point the public hostname at this host and use Caddy for HTTPS.
+For a remote HTTPS proxy, see [managed proxy mode](railway.md#configure-the-public-url).
+Only enable it when the proxy overwrites both `X-Forwarded-Proto` and
+`X-Real-IP` and untrusted clients cannot reach the container directly.
+
+For a loopback proxy, point the public hostname at this host and use Caddy for HTTPS.
 Replace `voice.example.com` with the same hostname you set in `APP_HOST`.
-Restrict access to the intended operator during first-account setup.
+Restrict access to the intended operator during first-account setup. For an
+internet-facing deployment, generate a separate `openssl rand -hex 32` value
+for `VXPIPE_SETUP_TOKEN` before first startup. Enter it in **Local setup proof**.
 
 ```shell
 docker run --detach \

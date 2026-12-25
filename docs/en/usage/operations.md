@@ -24,6 +24,8 @@ live in [`config/config.exs`](../../../config/config.exs).
 | --- | --- |
 | `VXPIPE_DB_URL` or `DATABASE_URL` | PostgreSQL URL. Required for hosted tenant operation. `VXPIPE_DB_URL` wins. |
 | `VXPIPE_DB_POOL_SIZE` or `DB_POOL_SIZE` | Positive pool size; default `10`. The prefixed value wins, including over `pool_size` in the URL. |
+| `VXPIPE_PROXY_MODE` | Defaults to `loopback`. Use [managed](install/railway.md#configure-the-public-url) only behind a trusted proxy that replaces `X-Forwarded-Proto` and `X-Real-IP`. |
+| `VXPIPE_SETUP_TOKEN` | Optional random first-account proof of at least 32 bytes without surrounding whitespace. Set before exposing a fresh database. |
 | `APP_HOST` | Public hostname, without scheme/path. Required in production. Non-loopback hosts advertise HTTPS; TLS is terminated by the hosting proxy. |
 | `PORT` | Internal HTTP port; default `4000`. Public production hosts bind on all IPv4 interfaces. |
 | `SECRET_KEY_BASE` | Stable random signing secret, at least 64 bytes. Required in production and for a non-loopback development listener. |
@@ -36,6 +38,7 @@ live in [`config/config.exs`](../../../config/config.exs).
 | `VXPIPE_INTEGRATIONS_DIRECTORY_ORIGIN` | Optional HTTPS origin for the public integration directory. Normally use the bundled default. |
 | `VXPIPE_GUARDRAIL_EVALUATION_TIMEOUT_MS` | Maximum time for one Guardrails evaluation, including its HTTP retry. Defaults to `2000` milliseconds. |
 | `VXPIPE_GUARDRAIL_RESPONSE_TIMEOUT_MS` | Maximum elapsed time for a guarded response, starting when the agent begins handling it. Generation, checks and rewrites share this budget. Defaults to `30000` milliseconds. An earlier command or model timeout applies first. |
+| `VXPIPE_S3_URL_STYLE` | Custom endpoints use `path` by default. Choose `virtual` to address the bucket as a subdomain. |
 | `STORAGE_BUCKET` | Optional shared S3 bucket for recordings and call-detail publications. Requires persistence. |
 | `AWS_REGION` | Object-storage region; defaults to `us-east-1`. Use `auto` for Cloudflare R2. |
 | `AWS_ENDPOINT_URL` | Optional S3-compatible endpoint URL, including `http://` or `https://`. Omit for AWS S3. |

@@ -8,7 +8,10 @@
   from a clean checkout with Docker. Run it as a non-root user with a read-only
   root filesystem and writable `/tmp`. The image includes Console assets, native
   speech support and database migrations. Pull `ghcr.io/vxpipe/vxpipe:0.8.0`
-  for this release or use `latest` to follow stable releases.
+  for this release or use `latest` to follow stable releases. For
+  [Railway](docs/en/usage/install/railway.md) and other hosted deployments,
+  you can protect first-account setup with a token, use managed HTTPS ingress
+  and store recordings and call details in a virtual-hosted S3 bucket.
 - In Call Details, open the icon after the call ID to see recording exclusions,
   missing audio and gaps in call history together.
 - Follow active calls in Call Details with automatic updates for messages,

@@ -186,7 +186,15 @@ database_enabled? = not is_nil(database_url) or (config_env() == :dev and not is
 # destination also supplies the default writer for new calls.
 storage_bucket = nonempty_env.("STORAGE_BUCKET")
 
+virtual_host =
+  case System.get_env("VXPIPE_S3_URL_STYLE") do
+    value when value in [nil, "path"] -> false
+    "virtual" -> true
+    _ -> raise "invalid VXPIPE_S3_URL_STYLE configuration"
+  end
+
 artifact_storage = [
+  virtual_host: virtual_host,
   bucket: storage_bucket,
   region: nonempty_env.("AWS_REGION"),
   endpoint: nonempty_env.("AWS_ENDPOINT_URL_S3") || nonempty_env.("AWS_ENDPOINT_URL")
@@ -218,7 +226,20 @@ if database_enabled? do
     oauth_store: Vxpipe.Persistence.OAuth.Store,
     oauth_browser_store: Vxpipe.Persistence.OAuth.Browser
 
+  setup_token_digest =
+    case System.get_env("VXPIPE_SETUP_TOKEN") do
+      nil ->
+        nil
+
+      token ->
+        unless byte_size(token) >= 32 and String.trim(token) == token,
+          do: raise("invalid VXPIPE_SETUP_TOKEN configuration")
+
+        :crypto.hash(:sha256, token)
+    end
+
   config :vxpipe_identity, :dependencies, %{
+    setup_token_digest: setup_token_digest,
     users: Vxpipe.Persistence.IdentityUserStore,
     roles: Vxpipe.Persistence.IdentityRoleStore,
     sessions: Vxpipe.Persistence.IdentitySessionStore,
@@ -509,6 +530,12 @@ if config_env() == :prod do
       end
 
   unless valid_host?, do: raise("invalid APP_HOST configuration")
+
+  case System.get_env("VXPIPE_PROXY_MODE") do
+    value when value in [nil, "loopback"] -> :ok
+    "managed" -> config :vxpipe_console, :managed_proxy_host, console_host
+    _ -> raise "invalid VXPIPE_PROXY_MODE configuration"
+  end
 
   listener_ip =
     case console_host do

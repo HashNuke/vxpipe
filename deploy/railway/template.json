@@ -1,0 +1,128 @@
+{
+  "buckets": {
+    "7bf43189-d680-49e3-b155-d14cf2dde444": {
+      "name": "Bucket"
+    }
+  },
+  "services": {
+    "50ce4d04-1aaf-457c-aa44-78bbb15c3fef": {
+      "name": "VxPipe",
+      "source": {
+        "image": "ghcr.io/vxpipe/vxpipe:0.8.0"
+      },
+      "build": {},
+      "deploy": {
+        "healthcheckPath": "/healthz",
+        "healthcheckTimeout": 300,
+        "preDeployCommand": [
+          "/app/bin/migrate"
+        ],
+        "numReplicas": 1
+      },
+      "networking": {
+        "serviceDomains": {
+          "<hasDomain>:4000": {
+            "port": 4000
+          }
+        }
+      },
+      "volumeMounts": {},
+      "variables": {
+        "PORT": {
+          "defaultValue": "4000",
+          "isOptional": false
+        },
+        "APP_HOST": {
+          "defaultValue": "${{RAILWAY_PUBLIC_DOMAIN}}",
+          "isOptional": false
+        },
+        "DATABASE_URL": {
+          "defaultValue": "${{Postgres.DATABASE_URL}}",
+          "isOptional": false
+        },
+        "VXPIPE_PROXY_MODE": {
+          "defaultValue": "managed",
+          "isOptional": false
+        },
+        "SECRET_KEY_BASE": {
+          "defaultValue": "${{secret(64, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\")}}",
+          "isOptional": false
+        },
+        "VXPIPE_SETUP_TOKEN": {
+          "defaultValue": "${{secret(48, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\")}}",
+          "isOptional": false
+        },
+        "VXPIPE_CREDENTIAL_KEY_ID": {
+          "defaultValue": "primary",
+          "isOptional": false
+        },
+        "VXPIPE_CREDENTIAL_KEYS": {
+          "defaultValue": "{\"primary\":\"${{secret(42, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/\")}}${{secret(1, \"AEIMQUYcgkosw048\")}}=\"}",
+          "isOptional": false
+        },
+        "VXPIPE_S3_URL_STYLE": {
+          "defaultValue": "virtual",
+          "isOptional": false
+        },
+        "STORAGE_BUCKET": {
+          "defaultValue": "${{Bucket.BUCKET}}",
+          "isOptional": false
+        },
+        "AWS_REGION": {
+          "defaultValue": "${{Bucket.REGION}}",
+          "isOptional": false
+        },
+        "AWS_ENDPOINT_URL_S3": {
+          "defaultValue": "${{Bucket.ENDPOINT}}",
+          "isOptional": false
+        },
+        "AWS_ACCESS_KEY_ID": {
+          "defaultValue": "${{Bucket.ACCESS_KEY_ID}}",
+          "isOptional": false
+        },
+        "AWS_SECRET_ACCESS_KEY": {
+          "defaultValue": "${{Bucket.SECRET_ACCESS_KEY}}",
+          "isOptional": false
+        }
+      }
+    },
+    "6d33a2b6-2870-4c9a-b522-a11b8529c3d7": {
+      "name": "Postgres",
+      "source": {
+        "image": "ghcr.io/railwayapp-templates/postgres-ssl:18"
+      },
+      "build": {},
+      "deploy": {
+        "requiredMountPath": "/var/lib/postgresql/data"
+      },
+      "networking": {},
+      "volumeMounts": {
+        "6d33a2b6-2870-4c9a-b522-a11b8529c3d7": {
+          "mountPath": "/var/lib/postgresql/data"
+        }
+      },
+      "variables": {
+        "PGDATA": {
+          "defaultValue": "/var/lib/postgresql/data/pgdata",
+          "isOptional": false
+        },
+        "POSTGRES_USER": {
+          "defaultValue": "postgres",
+          "isOptional": false
+        },
+        "POSTGRES_DB": {
+          "defaultValue": "railway",
+          "isOptional": false
+        },
+        "POSTGRES_PASSWORD": {
+          "defaultValue": "${{secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\")}}",
+          "isOptional": false
+        },
+        "DATABASE_URL": {
+          "defaultValue": "postgresql://${{POSTGRES_USER}}:${{POSTGRES_PASSWORD}}@${{RAILWAY_PRIVATE_DOMAIN}}:5432/${{POSTGRES_DB}}",
+          "isOptional": false
+        }
+      }
+    }
+  }
+}
