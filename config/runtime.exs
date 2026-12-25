@@ -251,7 +251,7 @@ if database_enabled? do
   setup_token_digest =
     case System.get_env("VXPIPE_SETUP_TOKEN") do
       nil ->
-        nil
+        if config_env() == :prod, do: :missing
 
       token ->
         unless byte_size(token) >= 32 and String.trim(token) == token,

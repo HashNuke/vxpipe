@@ -8,6 +8,11 @@
   Back it up separately. Fresh development checkouts generate it once during
   `bin/setup`. The previous credential key variables are no longer accepted.
 
+### Changed
+
+- Fresh production installations require `VXPIPE_SETUP_TOKEN` to create the
+  first Superadmin. Remove it after setup.
+
 ## 0.8.0 - 2026-12-25
 
 ### Added

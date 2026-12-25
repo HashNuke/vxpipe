@@ -1,5 +1,6 @@
 """Exercise the Railway blueprint against the disposable Docker smoke database."""
 
+from concurrent.futures import ThreadPoolExecutor
 import http.client
 import json
 import os
@@ -61,7 +62,7 @@ def install(config):
     return env, pg["POSTGRES_PASSWORD"]
 
 
-def check_setup(address, env):
+def check_setup(address, env, phase):
     host, port = address.split(":")
     headers = {"Host": env["APP_HOST"], "X-Forwarded-Proto": "https",
                "X-Real-IP": "203.0.113.8", "Content-Type": "application/json"}
@@ -90,16 +91,32 @@ def check_setup(address, env):
     status, page = request("GET", "/auth/setup")
     assert status == 200
     headers["X-CSRF-Token"] = re.search(r'name="csrf-token" content="([^"]+)"', page.decode())[1]
-    assert json.loads(request("GET", "/auth/api/status")[1])["status"] == "pending_operator_proof"
+    status, data = request("GET", "/auth/api/status")
+    if phase == "complete":
+        assert json.loads(data)["status"] == "complete"
+        return
     password = secrets.token_hex(16) + "Aa1!"
     body = dict(email="owner@example.test", password=password, password_confirmation=password,
                 public_url="https://" + env["APP_HOST"])
-    for proof, expected in [(None, 403), ("wrong", 403), (env["VXPIPE_SETUP_TOKEN"], 200),
-                            (env["VXPIPE_SETUP_TOKEN"], 409)]:
-        status, response = request("POST", "/auth/api/setup", json.dumps(dict(body, proof=proof)))
-        assert status == expected, (status, expected)
-        if expected == 403:
-            assert json.loads(response)["error"]["code"] == ("invalid_proof" if proof else "proof_required")
+    def submit(proof):
+        return request("POST", "/auth/api/setup", json.dumps(dict(body, proof=proof)))
+
+    if phase == "missing":
+        assert status == 503
+        assert submit(None)[0] == 503
+        assert submit("anything")[0] == 503
+        return
+
+    assert json.loads(data)["status"] == "pending_operator_proof"
+    for proof in (None, "wrong"):
+        status, response = submit(proof)
+        assert status == 403
+        assert json.loads(response)["error"]["code"] == ("invalid_proof" if proof else "proof_required")
+
+    token = env["VXPIPE_SETUP_TOKEN"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(status for status, _ in pool.map(submit, [token, token])) == [200, 409]
+    assert submit(token)[0] == 409
 
 
 def main(image, *options):
@@ -115,7 +132,19 @@ def main(image, *options):
         args.extend(["-e", name])
     process_env = {**os.environ, **env}
     docker(*args, "--rm", "--entrypoint", "/app/bin/migrate", image, env=process_env)
-    container = docker(*args, "-d", "-p", "127.0.0.1::4000", image, env=process_env)
+    def boot(phase):
+        container = docker(*args, "-d", "-p", "127.0.0.1::4000", image, env=process_env)
+        try:
+            check_setup(docker("port", container, "4000/tcp"), env, phase)
+        finally:
+            docker("rm", "-fv", container)
+
+    process_env.pop("VXPIPE_SETUP_TOKEN")
+    boot("missing")
+    process_env.update(env)
+    boot("protected")
+    process_env.pop("VXPIPE_SETUP_TOKEN")
+    boot("complete")
     common = """
       alias Vxpipe.Persistence.{InstallationKeyStore, Repo, TenantWebhookKeys}
       alias Vxpipe.Persistence.Schema.Tenant
@@ -123,9 +152,8 @@ def main(image, *options):
       {:ok, :ok, _} = Ecto.Migrator.with_repo(Repo, fn repo ->
         {:ok, ring} = InstallationKeyStore.load(repo, root)
     """
-    try:
-        check_setup(docker("port", container, "4000/tcp"), env)
-        docker("exec", container, "/app/bin/vxpipe", "eval", common + """
+    docker(*args, "--rm", "--entrypoint", "/app/bin/vxpipe", image,
+           "eval", common + """
           settings = Application.fetch_env!(:vxpipe_console, :recording)
           {:ok, docs} = Vxpipe.Artifacts.S3DocumentConfiguration.build(settings)
           {:ok, ^docs} = Vxpipe.Console.RecordingConfiguration.playback(settings)
@@ -135,10 +163,7 @@ def main(image, *options):
           tenant = repo.insert!(%Tenant{key: "smoketest-tenant", name: "test"})
           :ok = TenantWebhookKeys.provision([repo: repo, keyring: ring], tenant)
         end)
-        """)
-    finally:
-        docker("rm", "-fv", container)
-    process_env.pop("VXPIPE_SETUP_TOKEN")
+        """, env=process_env)
     docker(*args, "--rm", "--entrypoint", "/app/bin/vxpipe", image,
            "eval", common + """
              true = repo.exists?(Vxpipe.Persistence.Schema.TenantWebhookKey)

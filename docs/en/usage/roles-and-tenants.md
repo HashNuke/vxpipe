@@ -7,6 +7,10 @@ sidebar:
 
 ## First account
 
+For production, set `VXPIPE_SETUP_TOKEN` to a separate random value from
+`openssl rand -hex 32`. Enter it in **Local setup proof**. Without this setting
+fresh production setup is unavailable. Remove it after account creation.
+
 After migrating an empty installation, open `/auth/setup`. Create the first
 Superadmin and save the Installation URL. Keep initial setup reachable only by
 the intended operator until this is complete. Subsequent visits use `/auth/login`.

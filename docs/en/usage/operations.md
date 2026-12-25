@@ -25,7 +25,7 @@ live in [`config/config.exs`](../../../config/config.exs).
 | `VXPIPE_DB_URL` or `DATABASE_URL` | PostgreSQL URL. Required for hosted tenant operation. `VXPIPE_DB_URL` wins. |
 | `VXPIPE_DB_POOL_SIZE` or `DB_POOL_SIZE` | Positive pool size; default `10`. The prefixed value wins, including over `pool_size` in the URL. |
 | `VXPIPE_PROXY_MODE` | Defaults to `loopback`. Use [managed](install/railway.md#configure-the-public-url) only behind a trusted proxy that replaces `X-Forwarded-Proto` and `X-Real-IP`. |
-| `VXPIPE_SETUP_TOKEN` | Optional random first-account proof of at least 32 bytes without surrounding whitespace. Set before exposing a fresh database. |
+| `VXPIPE_SETUP_TOKEN` | Required for fresh production setup. Use a random proof of at least 32 bytes without surrounding whitespace. Set before exposing a fresh database. |
 | `APP_HOST` | Public hostname, without scheme/path. Required in production. Non-loopback hosts advertise HTTPS; TLS is terminated by the hosting proxy. |
 | `PORT` | Internal HTTP port; default `4000`. Public production hosts bind on all IPv4 interfaces. |
 | `SECRET_KEY_BASE` | Stable random signing secret, at least 64 bytes. Required in production and for a non-loopback development listener. |
