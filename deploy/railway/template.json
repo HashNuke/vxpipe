@@ -8,7 +8,7 @@
     "50ce4d04-1aaf-457c-aa44-78bbb15c3fef": {
       "name": "VxPipe",
       "source": {
-        "image": "ghcr.io/vxpipe/vxpipe:0.8.0"
+        "image": "ghcr.io/vxpipe/vxpipe:0.8.1"
       },
       "build": {},
       "deploy": {
