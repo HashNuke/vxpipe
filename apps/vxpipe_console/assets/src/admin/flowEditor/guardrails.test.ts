@@ -37,7 +37,7 @@ function baseSource(version = "20261128.01") {
 test("20261128.01 guardrails round-trip without generated ids", () => {
   const document = parseSource(JSON.stringify(baseSource()));
   expect(document.readOnly).toBe(false);
-  expect(validateSource(document.source)).toEqual([]);
+  expect(validateSource(document.flowDefinition)).toEqual([]);
 });
 
 test("new questions carry no id until the backend assigns one", async () => {
@@ -45,7 +45,7 @@ test("new questions carry no id until the backend assigns one", async () => {
   const next = setGuardrailQuestions(document, "intake", "before_turn", [
     { question: "Is the caller asking about their own account?", required_answer: "yes" },
   ]);
-  const saved = next.source.participants.intake as unknown as Record<string, unknown>;
+  const saved = next.flowDefinition.participants.intake as unknown as Record<string, unknown>;
   expect(saved).toHaveProperty("guardrails");
   const event = (saved.guardrails as Record<string, unknown[]>).before_turn[0] as Record<string, unknown>;
   expect(event).not.toHaveProperty("id");
@@ -54,7 +54,7 @@ test("new questions carry no id until the backend assigns one", async () => {
 test("client validation requires an explicit required answer", async () => {
   const document = parseSource(JSON.stringify(baseSource()));
   const next = setGuardrailQuestions(document, "intake", "before_turn", [{ question: "Is this blocked?" } as never]);
-  expect(validateSource(next.source)).toEqual(
+  expect(validateSource(next.flowDefinition)).toEqual(
     expect.arrayContaining([expect.objectContaining({ path: ["participants", "intake", "guardrails", "before_turn", "0", "required_answer"] })]),
   );
 });
@@ -87,22 +87,22 @@ test("reorder keeps backend-assigned ids stable", async () => {
   ], 0, 1);
   const moved = setGuardrailQuestions(document, "intake", "before_turn", questions);
   expect(questions.map((entry) => entry.id)).toEqual(["second_question", "first_question"]);
-  expect(validateSource(moved.source)).toEqual([]);
+  expect(validateSource(moved.flowDefinition)).toEqual([]);
 });
 
 test("participant rename preserves guardrail questions", () => {
   const document = parseSource(JSON.stringify(baseSource()));
   const renamed = renameParticipant(document, "intake", "reception");
-  const guardrails = (renamed.source.participants.reception as unknown as { guardrails: object }).guardrails;
+  const guardrails = (renamed.flowDefinition.participants.reception as unknown as { guardrails: object }).guardrails;
   expect(guardrails).toMatchObject({ before_turn: [{ required_answer: "yes" }], after_turn: [{ required_answer: "no" }] });
-  expect(renamed.source.participants.intake).toBeUndefined();
-  expect(validateSource(renamed.source)).toEqual([]);
+  expect(renamed.flowDefinition.participants.intake).toBeUndefined();
+  expect(validateSource(renamed.flowDefinition)).toEqual([]);
 });
 
 test("guardrails survive JSON serialization without generated ids", () => {
   const document = parseSource(JSON.stringify(baseSource()));
   const roundTripped = parseSource(serializeSource(document));
-  expect(roundTripped.source).toEqual(document.source);
+  expect(roundTripped.flowDefinition).toEqual(document.flowDefinition);
 });
 
 test("the editor accepts only the current flow schema", () => {
@@ -114,37 +114,37 @@ test("the editor accepts only the current flow schema", () => {
 });
 
 test("empty question lists need no Decisions model", () => {
-  const source = baseSource();
-  delete (source.participants.intake as Record<string, unknown>).guardrails;
-  delete (source.defaults.capabilities as Record<string, unknown>).decisions;
-  const document = parseSource(JSON.stringify(source));
-  expect(validateSource(document.source)).toEqual([]);
+  const flowDefinition = baseSource();
+  delete (flowDefinition.participants.intake as Record<string, unknown>).guardrails;
+  delete (flowDefinition.defaults.capabilities as Record<string, unknown>).decisions;
+  const document = parseSource(JSON.stringify(flowDefinition));
+  expect(validateSource(document.flowDefinition)).toEqual([]);
 });
 
 test("questions without a Decisions model are flagged on the call settings", () => {
-  const source = baseSource();
-  delete (source.defaults.capabilities as Record<string, unknown>).decisions;
-  const document = parseSource(JSON.stringify(source));
-  expect(validateSource(document.source)).toEqual(
+  const flowDefinition = baseSource();
+  delete (flowDefinition.defaults.capabilities as Record<string, unknown>).decisions;
+  const document = parseSource(JSON.stringify(flowDefinition));
+  expect(validateSource(document.flowDefinition)).toEqual(
     expect.arrayContaining([expect.objectContaining({ code: "missing_model_selection", path: ["defaults", "capabilities", "decisions"] })]),
   );
 });
 
 test("per-agent Decisions overrides are rejected", () => {
-  const source = baseSource();
-  (source.participants.intake as Record<string, unknown>).capabilities = { decisions: { provider: "openai", model: "gpt-6-luna" } };
-  const document = parseSource(JSON.stringify(source));
-  expect(validateSource(document.source)).toEqual(
+  const flowDefinition = baseSource();
+  (flowDefinition.participants.intake as Record<string, unknown>).capabilities = { decisions: { provider: "openai", model: "gpt-6-luna" } };
+  const document = parseSource(JSON.stringify(flowDefinition));
+  expect(validateSource(document.flowDefinition)).toEqual(
     expect.arrayContaining([expect.objectContaining({ path: ["participants", "intake", "capabilities", "decisions"] })]),
   );
 });
 
 test("turn checks are rejected for speech-to-speech agents", () => {
-  const source = baseSource();
-  (source.participants.intake as Record<string, unknown>).model_type = "speech_to_speech";
-  (source.participants.intake as Record<string, unknown>).capabilities = { speech_to_speech: { provider: "openai", model: "gpt-live-1" } };
-  const document = parseSource(JSON.stringify(source));
-  const issues = validateSource(document.source);
+  const flowDefinition = baseSource();
+  (flowDefinition.participants.intake as Record<string, unknown>).model_type = "speech_to_speech";
+  (flowDefinition.participants.intake as Record<string, unknown>).capabilities = { speech_to_speech: { provider: "openai", model: "gpt-live-1" } };
+  const document = parseSource(JSON.stringify(flowDefinition));
+  const issues = validateSource(document.flowDefinition);
   expect(issues).toEqual(expect.arrayContaining([
     expect.objectContaining({ path: ["participants", "intake", "guardrails", "before_turn"] }),
     expect.objectContaining({ path: ["participants", "intake", "guardrails", "after_turn"] }),
@@ -153,22 +153,22 @@ test("turn checks are rejected for speech-to-speech agents", () => {
 });
 
 test("a dormant speech selection under an LLM agent does not reject turn checks", () => {
-  const source = baseSource();
-  (source.participants.intake as Record<string, unknown>).capabilities = { speech_to_speech: { provider: "openai", model: "gpt-live-1" } };
-  const document = parseSource(JSON.stringify(source));
-  expect(validateSource(document.source).filter((issue) => issue.path.join(".").includes("guardrails.before_turn"))).toEqual([]);
-  expect(validateSource(document.source).filter((issue) => issue.path.join(".").includes("guardrails.after_turn"))).toEqual([]);
+  const flowDefinition = baseSource();
+  (flowDefinition.participants.intake as Record<string, unknown>).capabilities = { speech_to_speech: { provider: "openai", model: "gpt-live-1" } };
+  const document = parseSource(JSON.stringify(flowDefinition));
+  expect(validateSource(document.flowDefinition).filter((issue) => issue.path.join(".").includes("guardrails.before_turn"))).toEqual([]);
+  expect(validateSource(document.flowDefinition).filter((issue) => issue.path.join(".").includes("guardrails.after_turn"))).toEqual([]);
 });
 
 test("malformed thresholds, ids and responses are rejected with field paths", () => {
-  const source = baseSource("20261128.01");
-  const guardrails = (source.participants.intake as unknown as { guardrails: { before_turn: Record<string, unknown>[] } }).guardrails;
+  const flowDefinition = baseSource("20261128.01");
+  const guardrails = (flowDefinition.participants.intake as unknown as { guardrails: { before_turn: Record<string, unknown>[] } }).guardrails;
   guardrails.before_turn = [
     { id: "Bad Id", question: "", required_answer: "maybe", probability_threshold: "high", response: 42 },
     { id: "ok_id", question: "Fine?", required_answer: "yes", probability_threshold: 0.777 },
   ];
-  const document = parseSource(JSON.stringify(source));
-  const paths = validateSource(document.source).map((issue) => issue.path.join("."));
+  const document = parseSource(JSON.stringify(flowDefinition));
+  const paths = validateSource(document.flowDefinition).map((issue) => issue.path.join("."));
   expect(paths).toEqual(expect.arrayContaining([
     "participants.intake.guardrails.before_turn.0.id",
     "participants.intake.guardrails.before_turn.0.question",
@@ -180,18 +180,18 @@ test("malformed thresholds, ids and responses are rejected with field paths", ()
 });
 
 test("question lists are bounded", () => {
-  const source = baseSource();
-  const guardrails = (source.participants.intake as unknown as { guardrails: { before_turn: Record<string, unknown>[] } }).guardrails;
+  const flowDefinition = baseSource();
+  const guardrails = (flowDefinition.participants.intake as unknown as { guardrails: { before_turn: Record<string, unknown>[] } }).guardrails;
   guardrails.before_turn = Array.from({ length: 33 }, (_, index) => ({ question: `Question ${index}?`, required_answer: "yes" }));
-  const document = parseSource(JSON.stringify(source));
-  expect(validateSource(document.source)).toEqual(
+  const document = parseSource(JSON.stringify(flowDefinition));
+  expect(validateSource(document.flowDefinition)).toEqual(
     expect.arrayContaining([expect.objectContaining({ path: ["participants", "intake", "guardrails", "before_turn"] })]),
   );
 });
 
 test("a retained revision source is rejected on schema_version", () => {
-  const source = baseSource("20261125.01");
-  delete (source.participants.intake as Record<string, unknown>).guardrails;
-  delete (source.defaults as Record<string, unknown>).capabilities;
-  expect(() => parseSource(JSON.stringify(source))).toThrow(/schema version/i);
+  const flowDefinition = baseSource("20261125.01");
+  delete (flowDefinition.participants.intake as Record<string, unknown>).guardrails;
+  delete (flowDefinition.defaults as Record<string, unknown>).capabilities;
+  expect(() => parseSource(JSON.stringify(flowDefinition))).toThrow(/schema version/i);
 });

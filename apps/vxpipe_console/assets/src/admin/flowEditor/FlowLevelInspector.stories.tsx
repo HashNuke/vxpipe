@@ -12,35 +12,35 @@ import { validateSource } from "./validation";
 import type { SourceDocument } from "./types";
 import "../admin.css";
 
-const variables: SourceDocument = { ...editorFixture, source: { ...editorFixture.source,
+const variables: SourceDocument = { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition,
   call_variables: { sections: { contact: { schema: { type: "object", additionalProperties: false, required: ["phone"], properties: {
     phone: { type: "string", minLength: 3 },
     preferences: { type: "array", items: { type: "object", additionalProperties: false, properties: { channel: { type: "string", enum: ["phone", "email"] }, enabled: { type: "boolean" } } } },
   } } } } },
-  participants: { ...editorFixture.source.participants, intake: { type: "agent", prompt: "Collect the caller's contact details.", variable_permissions: { contact: ["read"] } },
+  participants: { ...editorFixture.flowDefinition.participants, intake: { type: "agent", prompt: "Collect the caller's contact details.", variable_permissions: { contact: ["read"] } },
     reviewer: { type: "agent", prompt: "Review the caller's request.", variable_permissions: { contact: ["read"] } },
   },
 } };
 const incoming = structuredClone(editorFixture);
-incoming.source.defaults = { model_type: "llm", capabilities: {
+incoming.flowDefinition.defaults = { model_type: "llm", capabilities: {
   model_inference: { provider: "fixture", model: "test" },
   text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah" } },
   speech_to_text: { provider: "morse", model: "morse" },
 } };
-incoming.source.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome to reception. This call may be recorded to help us improve our service." } };
+incoming.flowDefinition.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome to reception. This call may be recorded to help us improve our service." } };
 const outgoing = structuredClone(incoming);
-delete outgoing.source.incoming_call;
-outgoing.source.outgoing_call = { callee: "caller", handled_by: "intake", ring_timeout_ms: 30000 };
-outgoing.source.participants.caller = { type: "human", name: "Callee", connection: { service: "telnyx", mode: "dial" } };
-outgoing.source.participants.__entry__ = { type: "entry", opening: { type: "file_url", url: "https://example.test/welcome.wav" } };
+delete outgoing.flowDefinition.incoming_call;
+outgoing.flowDefinition.outgoing_call = { callee: "caller", handled_by: "intake", ring_timeout_ms: 30000 };
+outgoing.flowDefinition.participants.caller = { type: "human", name: "Callee", connection: { service: "telnyx", mode: "dial" } };
+outgoing.flowDefinition.participants.__entry__ = { type: "entry", opening: { type: "file_url", url: "https://example.test/welcome.wav" } };
 
 type Props = { theme: "dark" | "light"; initial?: SourceDocument; initialTab?: CallSettingsTab; noPhoneServices?: boolean; phoneNumbers?: PhoneNumberLoader };
 function CallSettingsStory({ theme, initial = editorFixture, initialTab = "connection", noPhoneServices = false, phoneNumbers = storyPhoneNumbers }: Props) {
   const [document, onChange] = useState(initial);
   const [tab, onTabChange] = useState(initialTab);
   return <EditorTheme theme={theme}><main className="min-h-screen bg-muted p-0 sm:p-6"><div className="mx-auto h-dvh min-h-[32rem] w-full max-w-[34rem] overflow-hidden border border-border sm:h-[calc(100dvh-3rem)] sm:rounded-md">
-    <FlowLevelInspector document={document} onChange={onChange} issues={validateSource(document.source)} catalog={modelCatalogFixture}
-      lookups={{ phoneNumbers, telephonyServices: noPhoneServices ? [] : initial.source.outgoing_call ? [storyTelnyx, storyTwilio] : [storyTelnyx] }}
+    <FlowLevelInspector document={document} onChange={onChange} issues={validateSource(document.flowDefinition)} catalog={modelCatalogFixture}
+      lookups={{ phoneNumbers, telephonyServices: noPhoneServices ? [] : initial.flowDefinition.outgoing_call ? [storyTelnyx, storyTwilio] : [storyTelnyx] }}
       tab={tab} onTabChange={onTabChange} />
   </div></main></EditorTheme>;
 }
@@ -65,7 +65,7 @@ export const Media: Story = { args: { initialTab: "media" }, play: async ({ canv
   await expect(canvas.getByRole("region", { name: "Wait sounds" })).toBeVisible();
   await expect(canvas.getByRole("combobox", { name: "Call setup" })).toBeVisible();
 } };
-export const Advanced: Story = { args: { initialTab: "advanced", initial: { ...editorFixture, source: { ...editorFixture.source, transfer_policy: { attempt_timeout_ms: 900 } } } } };
+export const Advanced: Story = { args: { initialTab: "advanced", initial: { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, transfer_policy: { attempt_timeout_ms: 900 } } } } };
 
 export const IncomingConnection: Story = { args: { initial: incoming }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
@@ -92,7 +92,7 @@ export const OutgoingConnection: Story = { args: { initial: outgoing }, play: as
   await waitFor(() => expect(picker).toHaveAttribute("aria-expanded", "false"));
   await expect(canvas.getByRole("combobox", { name: "Number source" })).toHaveTextContent("Outgoing request (to)");
 } };
-export const InvalidRingTimeout: Story = { args: { initial: { ...outgoing, source: { ...outgoing.source, outgoing_call: { callee: "caller", handled_by: "intake", ring_timeout_ms: 4999 } } } } };
+export const InvalidRingTimeout: Story = { args: { initial: { ...outgoing, flowDefinition: { ...outgoing.flowDefinition, outgoing_call: { callee: "caller", handled_by: "intake", ring_timeout_ms: 4999 } } } } };
 
 async function chooseTelnyx(body: ReturnType<typeof within>) {
   await userEvent.click(body.getByRole("combobox", { name: "Incoming connection" }));
@@ -130,7 +130,7 @@ const speechDefaults = { model_type: "speech_to_speech" as const, capabilities: 
   text_to_speech: { provider: "morse", model: "morse" },
   speech_to_text: { provider: "morse", model: "morse" },
 } };
-const speechOpening: SourceDocument = { ...editorFixture, source: { ...editorFixture.source, defaults: speechDefaults, participants: { ...editorFixture.source.participants, __entry__: { type: "entry", opening: fileOpening } } } };
+const speechOpening: SourceDocument = { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, defaults: speechDefaults, participants: { ...editorFixture.flowDefinition.participants, __entry__: { type: "entry", opening: fileOpening } } } };
 export const SpeechToSpeechFileOpening: Story = {
   args: { initialTab: "connection", initial: speechOpening },
   play: async ({ canvasElement }) => {
@@ -140,7 +140,7 @@ export const SpeechToSpeechFileOpening: Story = {
   },
 };
 export const SpokenEntryOpeningWithStsDefaults: Story = {
-  args: { initialTab: "connection", initial: { ...speechOpening, source: { ...speechOpening.source, participants: { ...speechOpening.source.participants, __entry__: { type: "entry", opening: { type: "text", text: "Welcome to reception." } } } } } },
+  args: { initialTab: "connection", initial: { ...speechOpening, flowDefinition: { ...speechOpening.flowDefinition, participants: { ...speechOpening.flowDefinition.participants, __entry__: { type: "entry", opening: { type: "text", text: "Welcome to reception." } } } } } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByLabelText("Opening message")).toHaveValue("Welcome to reception.");
@@ -148,7 +148,7 @@ export const SpokenEntryOpeningWithStsDefaults: Story = {
   },
 };
 export const EntryOpeningWithoutVoice: Story = {
-  args: { initialTab: "connection", initial: { ...editorFixture, source: { ...editorFixture.source, defaults: { model_type: "llm" as const, capabilities: { model_inference: { provider: "fixture", model: "test" } } }, participants: { ...editorFixture.source.participants, __entry__: { type: "entry", opening: { type: "text", text: "Welcome." } } } } } },
+  args: { initialTab: "connection", initial: { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, defaults: { model_type: "llm" as const, capabilities: { model_inference: { provider: "fixture", model: "test" } } }, participants: { ...editorFixture.flowDefinition.participants, __entry__: { type: "entry", opening: { type: "text", text: "Welcome." } } } } } },
 };
 
 export const BooleanVariableEnum: Story = {
@@ -163,13 +163,13 @@ export const BooleanVariableEnum: Story = {
 };
 
 const entryMenu = structuredClone(incoming);
-entryMenu.source.schema_version = "20261128.01";
-entryMenu.source.participants.__entry__ = {
+entryMenu.flowDefinition.schema_version = "20261128.01";
+entryMenu.flowDefinition.participants.__entry__ = {
   type: "entry", keypad_actions: { caller: {
     "1": { type: "transfer", participant: "intake" },
     "2": { type: "transfer", participant: "specialist" },
   } }, on_no_key: "handoff",
 };
-entryMenu.source.media_policy = { record_audio: true };
+entryMenu.flowDefinition.media_policy = { record_audio: true };
 export const EntryKeypadMenu: Story = { args: { initial: entryMenu, initialTab: "connection" } };
 export const RecordDuringEntry: Story = { args: { initial: entryMenu, initialTab: "media" } };

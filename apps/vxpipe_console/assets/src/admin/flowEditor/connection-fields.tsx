@@ -5,21 +5,21 @@ import type { InspectorProps } from "./inspectorTypes";
 import type { Connection } from "./types";
 
 export function ConnectionFields({ document, onChange, issues, participantKey }: InspectorProps & { participantKey: string }) {
-  const target = participant(document.source, participantKey);
+  const target = participant(document.flowDefinition, participantKey);
   if (target.type !== "human") return null;
   const connection = target.connection;
-  const outgoing = document.source.outgoing_call?.callee === participantKey;
+  const outgoing = document.flowDefinition.outgoing_call?.callee === participantKey;
   const reference = connection.number_from_variable;
   const numberSource = reference ? "variable" : Object.hasOwn(connection, "number") || !outgoing ? "fixed" : "request";
-  const sections = document.source.call_variables?.sections ?? {};
+  const sections = document.flowDefinition.call_variables?.sections ?? {};
   const section = reference && Object.hasOwn(sections, reference.section) ? sections[reference.section] : undefined;
   const variables = Object.entries(section?.schema.properties ?? {}).filter(([, schema]) =>
     schema.type === "string" || (Array.isArray(schema.type) && schema.type.includes("string")),
   );
 
   function change(edit: (next: Connection) => void) {
-    onChange(editSource(document, (source) => {
-      const target = participant(source, participantKey);
+    onChange(editSource(document, (flowDefinition) => {
+      const target = participant(flowDefinition, participantKey);
       if (target.type === "human") edit(target.connection);
     }));
   }

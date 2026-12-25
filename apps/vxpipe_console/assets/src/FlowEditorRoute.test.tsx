@@ -11,7 +11,7 @@ import type { FlowCanvasProps } from "./admin/flowEditor/flow-canvas";
 
 vi.mock("./admin/flowEditor/flow-canvas", () => ({ FlowCanvas: ({ onSelectNode }: FlowCanvasProps) => <div>Flow canvas<button onClick={() => onSelectNode("p2")}>Select Agent</button><button onClick={() => onSelectNode("$entry")}>Select entry</button></div> }));
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/admin"); });
-const source = { ...newFlow(modelCatalogFixture, { direction: "incoming" }).source, name: "Original" };
+const source = { ...newFlow(modelCatalogFixture, { direction: "incoming" }).flowDefinition, name: "Original" };
 if (source.participants.p2?.type === "agent") source.participants.p2.prompt = "Handle appointment requests. Ask for the preferred date and time, confirm the caller’s details, and explain the next step clearly.";
 const stored = { flow_id: "1c94f0f7-05d5-4919-a7d5-01d7250e4caf", revision: 2, latest_revision: 2, published_revision: 1, source };
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));

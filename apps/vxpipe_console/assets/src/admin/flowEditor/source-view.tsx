@@ -9,11 +9,11 @@ import { useJsonDrafts } from "./json-drafts";
 import { useApplyJson } from "./json-catalog";
 import type { ModelCatalog } from "../modelCatalog";
 import type { ActionFeedback } from "./errorPresentation";
-import type { FlowSource, SourceDocument } from "./types";
-export function SourceView({ open, onOpenChange, source, catalog = {}, onFeedback, onChange, readOnly = !onChange }: { open: boolean; onOpenChange: (open: boolean) => void; source: FlowSource; catalog?: ModelCatalog; onChange?: (document: SourceDocument) => void; readOnly?: boolean; onFeedback: (feedback: ActionFeedback) => void }) {
-  const text = stringifySourceJson(source, 2)!;
+import type { FlowDefinition, SourceDocument } from "./types";
+export function SourceView({ open, onOpenChange, flowDefinition, catalog = {}, onFeedback, onChange, readOnly = !onChange }: { open: boolean; onOpenChange: (open: boolean) => void; flowDefinition: FlowDefinition; catalog?: ModelCatalog; onChange?: (document: SourceDocument) => void; readOnly?: boolean; onFeedback: (feedback: ActionFeedback) => void }) {
+  const text = stringifySourceJson(flowDefinition, 2)!;
   const { drafts, setDraft } = useJsonDrafts();
-  const apply = useApplyJson({ source, readOnly }, catalog, onChange, open);
+  const apply = useApplyJson({ flowDefinition, readOnly }, catalog, onChange, open);
   const exportText = drafts.flow?.text ?? text;
   function download() {
     let url: string | undefined;

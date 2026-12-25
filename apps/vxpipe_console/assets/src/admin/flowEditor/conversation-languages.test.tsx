@@ -12,8 +12,8 @@ afterEach(cleanup);
 function documentWith(languages?: string[], readOnly = false): SourceDocument {
   const document = structuredClone(editorFixture);
   document.readOnly = readOnly;
-  if (languages === undefined) delete document.source.conversation_languages;
-  else document.source.conversation_languages = languages;
+  if (languages === undefined) delete document.flowDefinition.conversation_languages;
+  else document.flowDefinition.conversation_languages = languages;
   return document;
 }
 
@@ -54,7 +54,7 @@ test("Automatic shows when omitted or empty and clearing returns to Automatic", 
   render(<ConversationLanguages document={documentWith(["en-GB", "es-MX"])} onChange={change} />);
   fireEvent.click(screen.getByRole("combobox", { name: "Conversation languages" }));
   fireEvent.click(screen.getByRole("option", { name: "Automatic" }));
-  expect(change.mock.lastCall?.[0].source.conversation_languages).toEqual([]);
+  expect(change.mock.lastCall?.[0].flowDefinition.conversation_languages).toEqual([]);
 });
 
 test("priority order is preserved on choose and remove", () => {
@@ -63,24 +63,24 @@ test("priority order is preserved on choose and remove", () => {
   expect(screen.getByText("British English")).toBeInTheDocument();
   expect(screen.getByText("Mexican Spanish")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /Remove British English/ }));
-  expect(change.mock.lastCall?.[0].source.conversation_languages).toEqual(["es-MX"]);
-  const reopened = editSource(documentWith(["es-MX"]), source => {
-    source.conversation_languages = [...source.conversation_languages!, "fr-FR"];
+  expect(change.mock.lastCall?.[0].flowDefinition.conversation_languages).toEqual(["es-MX"]);
+  const reopened = editSource(documentWith(["es-MX"]), flowDefinition => {
+    flowDefinition.conversation_languages = [...flowDefinition.conversation_languages!, "fr-FR"];
   });
-  expect(reopened.source.conversation_languages).toEqual(["es-MX", "fr-FR"]);
+  expect(reopened.flowDefinition.conversation_languages).toEqual(["es-MX", "fr-FR"]);
 });
 
 test("read-only documents disable the picker and removal", () => {
   render(<ConversationLanguages document={documentWith(["en"], true)} onChange={vi.fn()} />);
   expect(screen.getByRole("combobox", { name: "Conversation languages" })).toBeDisabled();
   expect(screen.getByRole("button", { name: /Remove English/ })).toBeDisabled();
-  expect(() => editSource(documentWith(["en"], true), source => {
-    source.conversation_languages = [];
+  expect(() => editSource(documentWith(["en"], true), flowDefinition => {
+    flowDefinition.conversation_languages = [];
   })).toThrow();
 });
 
 test("validation accepts Automatic and ordered tags but rejects unknown or duplicate codes", () => {
-  const base = structuredClone(editorFixture.source);
+  const base = structuredClone(editorFixture.flowDefinition);
   expect(validateSource({ ...base, conversation_languages: undefined }).filter(issue => issue.path[0] === "conversation_languages")).toEqual([]);
   expect(validateSource({ ...base, conversation_languages: [] }).filter(issue => issue.path[0] === "conversation_languages")).toEqual([]);
   expect(validateSource({ ...base, conversation_languages: ["en-GB", "es-MX"] }).filter(issue => issue.path[0] === "conversation_languages")).toEqual([]);
@@ -96,7 +96,7 @@ test("save and reopen round-trip preserves language order and filters unknown ta
   const document = documentWith(["en-GB", "es-MX", "fr-FR"]);
   const json = serializeSource(document);
   const reopened = parseSource(json);
-  expect(reopened.source.conversation_languages).toEqual(["en-GB", "es-MX", "fr-FR"]);
+  expect(reopened.flowDefinition.conversation_languages).toEqual(["en-GB", "es-MX", "fr-FR"]);
   expect(reopened.readOnly).toBe(false);
   render(<ConversationLanguages document={documentWith(["en-GB", "xx-YY"])} onChange={vi.fn()} />);
   expect(screen.getByText("British English")).toBeInTheDocument();
@@ -110,5 +110,5 @@ test("Enter on an exact language code selects that code before fuzzy name matche
   const search = screen.getByRole("combobox", {name: "Search languages"});
   fireEvent.change(search, {target: {value: "es"}});
   fireEvent.keyDown(search, {key: "Enter"});
-  expect(change.mock.lastCall?.[0].source.conversation_languages).toEqual(["es"]);
+  expect(change.mock.lastCall?.[0].flowDefinition.conversation_languages).toEqual(["es"]);
 });

@@ -10,16 +10,16 @@ import { isTransferDestination, setTransfer } from "./participants";
 import { effectiveParticipantName } from "./participant-names";
 
 export function AgentTransfersPanel({ document, onChange, issues, participantKey }: InspectorProps & { participantKey: string }) {
-  const target = agent(document.source, participantKey);
+  const target = agent(document.flowDefinition, participantKey);
   const transfers = target.transfers ?? [];
-  const destinations = Object.entries(document.source.participants)
-    .filter(([key]) => key !== participantKey && !transfers.includes(key) && isTransferDestination(document.source, key))
-    .map(([key, value]) => ({ key, isAgent: value.type === "agent", name: effectiveParticipantName(document.source, key) }));
+  const destinations = Object.entries(document.flowDefinition.participants)
+    .filter(([key]) => key !== participantKey && !transfers.includes(key) && isTransferDestination(document.flowDefinition, key))
+    .map(([key, value]) => ({ key, isAgent: value.type === "agent", name: effectiveParticipantName(document.flowDefinition, key) }));
   return <AgentTransfersPanelView {...{ issues, participantKey, destinations }} readOnly={document.readOnly}
     transfers={transfers.map(key => ({
       key,
-      name: effectiveParticipantName(document.source, key),
-      missing: !Object.hasOwn(document.source.participants, key) || !document.source.participants[key],
+      name: effectiveParticipantName(document.flowDefinition, key),
+      missing: !Object.hasOwn(document.flowDefinition.participants, key) || !document.flowDefinition.participants[key],
     }))}
     onTransfer={(key, enabled) => onChange(setTransfer(document, participantKey, key, enabled))} />;
 }

@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
-import type { FlowSource } from "./types";
+import type { FlowDefinition } from "./types";
 import type { ToolCatalog } from "./inspectorTypes";
 import { promptToolOptions } from "./prompt-tools";
 
-function baseSource(): FlowSource {
+function baseSource(): FlowDefinition {
   return {
     schema_version: "20261128.01",
     defaults: { model_type: "llm", capabilities: {
@@ -42,11 +42,11 @@ test("transfer option derives from configured destinations", () => {
 });
 
 test("transfer option disappears when destinations are gone", () => {
-  const source = baseSource();
-  const agent = source.participants.intake;
+  const flowDefinition = baseSource();
+  const agent = flowDefinition.participants.intake;
   if (agent?.type !== "agent") throw new Error("expected agent");
   agent.transfers = [];
-  const options = promptToolOptions(source, "intake", catalog);
+  const options = promptToolOptions(flowDefinition, "intake", catalog);
   expect(options.some((option) => option.target.type === "participant_transfer")).toBe(false);
 });
 
@@ -56,16 +56,16 @@ test("variable actions derive from actual grants", () => {
   expect(withBoth).toContainEqual({ ref: "update_variables", label: "update_variables", target: { type: "call_variable", tool: "update_variables" } });
   expect(withBoth).toContainEqual({ ref: "update_variable", label: "update_variable", target: { type: "call_variable", tool: "update_variable" } });
 
-  const source = baseSource();
-  const agent = source.participants.intake;
+  const flowDefinition = baseSource();
+  const agent = flowDefinition.participants.intake;
   if (agent?.type !== "agent") throw new Error("expected agent");
   agent.variable_permissions = { case: ["read"] };
-  const readOnly = promptToolOptions(source, "intake", catalog);
+  const readOnly = promptToolOptions(flowDefinition, "intake", catalog);
   expect(readOnly.some((o) => o.ref === "read_variables")).toBe(true);
   expect(readOnly.some((o) => o.ref === "update_variables")).toBe(false);
 
   agent.variable_permissions = undefined;
-  expect(promptToolOptions(source, "intake", catalog).some((o) => o.target.type === "call_variable")).toBe(false);
+  expect(promptToolOptions(flowDefinition, "intake", catalog).some((o) => o.target.type === "call_variable")).toBe(false);
 });
 
 test("mcp label uses integration display plus remote tool with a literal dot", () => {
@@ -87,15 +87,15 @@ test("mcp label falls back to the saved integration id without a catalog", () =>
 });
 
 test("colliding remote names stay distinct by integration identity", () => {
-  const source = baseSource();
-  const agent = source.participants.intake;
+  const flowDefinition = baseSource();
+  const agent = flowDefinition.participants.intake;
   if (agent?.type !== "agent") throw new Error("expected agent");
   agent.tools = {
     one: { type: "mcp", integration: "alpha", tool: "Search" },
     two: { type: "mcp", integration: "beta", tool: "Search" },
   };
   const catalogBoth: ToolCatalog = { mcpAvailable: true, integrationLabels: { alpha: "Alpha", beta: "Beta" }, tools: [] };
-  const options = promptToolOptions(source, "intake", catalogBoth);
+  const options = promptToolOptions(flowDefinition, "intake", catalogBoth);
   expect(options).toContainEqual({ ref: "one", label: "Alpha.Search", target: { type: "mcp", integration: "alpha", tool: "Search" } });
   expect(options).toContainEqual({ ref: "two", label: "Beta.Search", target: { type: "mcp", integration: "beta", tool: "Search" } });
 });
@@ -105,26 +105,26 @@ test("unknown participant returns no options", () => {
 });
 
 test("platform idle aliases are excluded for speech agents but kept for llm", () => {
-  const source = baseSource();
-  const agent = source.participants.intake;
+  const flowDefinition = baseSource();
+  const agent = flowDefinition.participants.intake;
   if (agent?.type !== "agent") throw new Error("expected agent");
   agent.tools = {
     pause: { type: "platform", tool: "idle" },
     hangup: { type: "platform", tool: "hangup" },
   };
   agent.model_type = "speech_to_speech";
-  const speech = promptToolOptions(source, "intake", catalog);
+  const speech = promptToolOptions(flowDefinition, "intake", catalog);
   expect(speech.some((o) => o.ref === "pause")).toBe(false);
   expect(speech.some((o) => o.ref === "hangup")).toBe(true);
 
   agent.model_type = "llm";
-  const llm = promptToolOptions(source, "intake", catalog);
+  const llm = promptToolOptions(flowDefinition, "intake", catalog);
   expect(llm.some((o) => o.ref === "pause")).toBe(true);
 });
 
 test("platform idle exclusion follows the explicit effective type with harmless dormant bindings", () => {
-  const source = baseSource();
-  const agent = source.participants.intake;
+  const flowDefinition = baseSource();
+  const agent = flowDefinition.participants.intake;
   if (agent?.type !== "agent") throw new Error("expected agent");
   agent.tools = {
     pause: { type: "platform", tool: "idle" },
@@ -132,42 +132,42 @@ test("platform idle exclusion follows the explicit effective type with harmless 
   };
   delete agent.model_type;
   agent.capabilities = { speech_to_speech: { provider: "test", model: "test" } };
-  expect(promptToolOptions(source, "intake", catalog).some((o) => o.ref === "pause")).toBe(true);
+  expect(promptToolOptions(flowDefinition, "intake", catalog).some((o) => o.ref === "pause")).toBe(true);
 
   delete agent.capabilities;
-  source.defaults = { model_type: "speech_to_speech", capabilities: {
+  flowDefinition.defaults = { model_type: "speech_to_speech", capabilities: {
     speech_to_speech: { provider: "test", model: "test" },
     speech_to_text: { provider: "morse", model: "morse" },
   } };
-  expect(promptToolOptions(source, "intake", catalog).some((o) => o.ref === "pause")).toBe(false);
+  expect(promptToolOptions(flowDefinition, "intake", catalog).some((o) => o.ref === "pause")).toBe(false);
 
-  source.defaults = { model_type: "llm", capabilities: {
+  flowDefinition.defaults = { model_type: "llm", capabilities: {
     model_inference: { provider: "fixture", model: "test" },
     text_to_speech: { provider: "morse", model: "morse" },
     speech_to_text: { provider: "morse", model: "morse" },
     speech_to_speech: { provider: "test", model: "test" },
   } };
-  expect(promptToolOptions(source, "intake", catalog).some((o) => o.ref === "pause")).toBe(true);
+  expect(promptToolOptions(flowDefinition, "intake", catalog).some((o) => o.ref === "pause")).toBe(true);
 });
 
 test("variable inventory follows Binding.actions: any grant gives read, read+write gives writes", () => {
-  const source = baseSource();
-  const agent = source.participants.intake;
+  const flowDefinition = baseSource();
+  const agent = flowDefinition.participants.intake;
   if (agent?.type !== "agent") throw new Error("expected agent");
 
   agent.variable_permissions = { case: ["read", "write"] };
-  const both = promptToolOptions(source, "intake", catalog);
+  const both = promptToolOptions(flowDefinition, "intake", catalog);
   expect(both.some((o) => o.ref === "read_variables")).toBe(true);
   expect(both.some((o) => o.ref === "update_variables")).toBe(true);
   expect(both.some((o) => o.ref === "update_variable")).toBe(true);
 
   agent.variable_permissions = { case: ["write", "read"] };
-  const reordered = promptToolOptions(source, "intake", catalog);
+  const reordered = promptToolOptions(flowDefinition, "intake", catalog);
   expect(reordered.some((o) => o.ref === "read_variables")).toBe(true);
   expect(reordered.some((o) => o.ref === "update_variables")).toBe(true);
 
   agent.variable_permissions = { case: ["read"] };
-  const readOnly = promptToolOptions(source, "intake", catalog);
+  const readOnly = promptToolOptions(flowDefinition, "intake", catalog);
   expect(readOnly.some((o) => o.ref === "read_variables")).toBe(true);
   expect(readOnly.some((o) => o.ref === "update_variables")).toBe(false);
   expect(readOnly.some((o) => o.ref === "update_variable")).toBe(false);
@@ -175,7 +175,7 @@ test("variable inventory follows Binding.actions: any grant gives read, read+wri
   // Raw DTO edge: Binding.actions(read? = map_size>0, write? = any read_write).
   // A lone ["write"] still counts as a grant for read, but not for writes.
   (agent as unknown as { variable_permissions: Record<string, string[]> }).variable_permissions = { case: ["write"] };
-  const writeOnly = promptToolOptions(source, "intake", catalog);
+  const writeOnly = promptToolOptions(flowDefinition, "intake", catalog);
   expect(writeOnly.some((o) => o.ref === "read_variables")).toBe(true);
   expect(writeOnly.some((o) => o.ref === "update_variables")).toBe(false);
 });

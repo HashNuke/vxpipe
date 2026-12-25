@@ -1,9 +1,9 @@
 import type { InspectorProps } from "./inspectorTypes";
 
-export function incomingNumberFor(service: string, source: InspectorProps["document"]["source"]): string | undefined {
-  const callerKey = source.incoming_call?.caller;
+export function incomingNumberFor(service: string, flowDefinition: InspectorProps["document"]["flowDefinition"]): string | undefined {
+  const callerKey = flowDefinition.incoming_call?.caller;
   if (!callerKey) return undefined;
-  const caller = source.participants[callerKey];
+  const caller = flowDefinition.participants[callerKey];
   if (!caller || caller.type !== "human") return undefined;
   const connection = caller.connection;
   if (connection.service !== service || connection.service === "web" || connection.mode !== "receive") return undefined;

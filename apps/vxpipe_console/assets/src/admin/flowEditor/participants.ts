@@ -4,7 +4,7 @@ import { keypadRows } from "./keypad-actions";
 import { record } from "./validationFields";
 import { editSource, requireIdentifier } from "./editSource";
 import { canonicalParticipantName, generatedParticipantNumber, nextParticipantKey, occupiedParticipantSequence, uniqueParticipantName } from "./participant-names";
-import type { AgentParticipant, FlowSource, MediaPolicy, Participant, SourceDocument } from "./types";
+import type { AgentParticipant, FlowDefinition, MediaPolicy, Participant, SourceDocument } from "./types";
 
 export { isTransferDestination };
 
@@ -14,78 +14,78 @@ function requireAuthorKey(key: string) {
 }
 
 export function addParticipant(document: SourceDocument, key: string, type: Participant["type"], name?: string): SourceDocument {
-  return editSource(document, (source) => {
+  return editSource(document, (flowDefinition) => {
     requireAuthorKey(key);
-    if (Object.hasOwn(source.participants, key)) throw new Error("That agent key already exists.");
+    if (Object.hasOwn(flowDefinition.participants, key)) throw new Error("That agent key already exists.");
     const participant: Participant = type === "agent"
       ? { type, prompt: "", tools: { hangup: { type: "platform", tool: "hangup" } }, transfers: [] }
       : { type, connection: { service: "web", mode: "receive", admission: "transfer" } };
     const canonical = name === undefined ? undefined : canonicalParticipantName(name);
     if (canonical) participant.name = canonical;
-    source.participants = { ...source.participants, [key]: participant };
+    flowDefinition.participants = { ...flowDefinition.participants, [key]: participant };
     if (generatedParticipantNumber(key) !== undefined) {
-      source.participant_key_sequence = Math.max(document.participantKeyFloor ?? 0,
-        source.participant_key_sequence ?? 0, occupiedParticipantSequence(source.participants));
+      flowDefinition.participant_key_sequence = Math.max(document.participantKeyFloor ?? 0,
+        flowDefinition.participant_key_sequence ?? 0, occupiedParticipantSequence(flowDefinition.participants));
     }
   });
 }
 
 /** Add a participant with the next numbered ref, a unique default name and a bumped sequence. */
 export function addParticipantWithDefaults(document: SourceDocument, type: Participant["type"]): { document: SourceDocument; key: string } {
-  const allocated = nextParticipantKey(document.source, document.participantKeyFloor);
-  const name = uniqueParticipantName(document.source, type === "agent" ? "Agent" : "Human");
+  const allocated = nextParticipantKey(document.flowDefinition, document.participantKeyFloor);
+  const name = uniqueParticipantName(document.flowDefinition, type === "agent" ? "Agent" : "Human");
   return { document: addParticipant(document, allocated.key, type, name), key: allocated.key };
 }
 
 /** Rename the display label in place. The source ref and every reference stay untouched. */
 export function setParticipantName(document: SourceDocument, key: string, name: string): SourceDocument {
-  return editSource(document, (source) => {
-    requireParticipant(source, key);
+  return editSource(document, (flowDefinition) => {
+    requireParticipant(flowDefinition, key);
     const canonical = canonicalParticipantName(name);
-    const participant = source.participants[key]!;
+    const participant = flowDefinition.participants[key]!;
     if (!canonical) delete participant.name;
     else participant.name = canonical;
   });
 }
 
 export function renameParticipant(document: SourceDocument, previous: string, next: string): SourceDocument {
-  return editSource(document, (source) => {
-    requireParticipant(source, previous);
+  return editSource(document, (flowDefinition) => {
+    requireParticipant(flowDefinition, previous);
     requireAuthorKey(next);
     if (previous === next) return;
-    if (Object.hasOwn(source.participants, next)) throw new Error("That agent key already exists.");
-    source.participants = renameKey(source.participants, previous, next);
-    rewriteReferences(source, previous, next);
+    if (Object.hasOwn(flowDefinition.participants, next)) throw new Error("That agent key already exists.");
+    flowDefinition.participants = renameKey(flowDefinition.participants, previous, next);
+    rewriteReferences(flowDefinition, previous, next);
   });
 }
 
 export function removeParticipant(document: SourceDocument, key: string): SourceDocument {
-  return editSource(document, (source) => {
-    requireParticipant(source, key);
-    if (entryParticipant(source) === key) throw new Error("The caller or callee cannot be removed.");
-    delete source.participants[key];
-    rewriteReferences(source, key, null);
+  return editSource(document, (flowDefinition) => {
+    requireParticipant(flowDefinition, key);
+    if (entryParticipant(flowDefinition) === key) throw new Error("The caller or callee cannot be removed.");
+    delete flowDefinition.participants[key];
+    rewriteReferences(flowDefinition, key, null);
   });
 }
 
 export function setTransfer(document: SourceDocument, from: string, to: string, enabled: boolean): SourceDocument {
-  return editSource(document, (source) => {
-    const participant = requireParticipant(source, from);
+  return editSource(document, (flowDefinition) => {
+    const participant = requireParticipant(flowDefinition, from);
     if (participant.type !== "agent") throw new Error("Only agents can transfer a call.");
     if (enabled) {
-      requireParticipant(source, to);
-      if (from === to || entryParticipant(source) === to) throw new Error("Choose another transfer destination.");
-      if (!isTransferDestination(source, to)) throw new Error("Choose an agent or a human with transfer admission.");
+      requireParticipant(flowDefinition, to);
+      if (from === to || entryParticipant(flowDefinition) === to) throw new Error("Choose another transfer destination.");
+      if (!isTransferDestination(flowDefinition, to)) throw new Error("Choose an agent or a human with transfer admission.");
     }
     const transfers = participant.transfers ?? [];
     participant.transfers = enabled ? [...new Set([...transfers, to])] : transfers.filter((target) => target !== to);
     if (!enabled) rewriteTransferRequirement(participant, to, null);
-    cleanTransferVisibility(source, from);
+    cleanTransferVisibility(flowDefinition, from);
   });
 }
 
-function entryParticipant(source: FlowSource): string | undefined {
-  return source.incoming_call?.caller ?? source.outgoing_call?.callee;
+function entryParticipant(flowDefinition: FlowDefinition): string | undefined {
+  return flowDefinition.incoming_call?.caller ?? flowDefinition.outgoing_call?.callee;
 }
 
 function renameKey<T>(map: Record<string, T>, previous: string, next: string | null): Record<string, T> {
@@ -116,25 +116,25 @@ function routes(policy: MediaPolicy | undefined, previous: string, next: string 
   }
 }
 
-function rewriteReferences(source: FlowSource, previous: string, next: string | null): void {
-  if (source.incoming_call) {
-    if (source.incoming_call.caller === previous) source.incoming_call.caller = next ?? "";
-    if (source.incoming_call.handled_by === previous) {
-      source.incoming_call.handled_by = next ?? "";
-      if (!next) delete source.incoming_call.phone_handler;
+function rewriteReferences(flowDefinition: FlowDefinition, previous: string, next: string | null): void {
+  if (flowDefinition.incoming_call) {
+    if (flowDefinition.incoming_call.caller === previous) flowDefinition.incoming_call.caller = next ?? "";
+    if (flowDefinition.incoming_call.handled_by === previous) {
+      flowDefinition.incoming_call.handled_by = next ?? "";
+      if (!next) delete flowDefinition.incoming_call.phone_handler;
     }
-    if (source.incoming_call.phone_handler?.fallback === previous) {
+    if (flowDefinition.incoming_call.phone_handler?.fallback === previous) {
       // Keep deletion visible without allowing a reused key to inherit the route.
-      source.incoming_call.phone_handler.fallback = next ?? "(removed)";
+      flowDefinition.incoming_call.phone_handler.fallback = next ?? "(removed)";
     }
   }
-  if (source.outgoing_call) {
-    if (source.outgoing_call.callee === previous) source.outgoing_call.callee = next ?? "";
-    if (source.outgoing_call.handled_by === previous) source.outgoing_call.handled_by = next ?? "";
+  if (flowDefinition.outgoing_call) {
+    if (flowDefinition.outgoing_call.callee === previous) flowDefinition.outgoing_call.callee = next ?? "";
+    if (flowDefinition.outgoing_call.handled_by === previous) flowDefinition.outgoing_call.handled_by = next ?? "";
   }
-  routes(source.media_policy, previous, next);
-  if (source.tool_visibility_overrides) source.tool_visibility_overrides = renameKey(source.tool_visibility_overrides, previous, next);
-  for (const [key, participant] of Object.entries(source.participants)) {
+  routes(flowDefinition.media_policy, previous, next);
+  if (flowDefinition.tool_visibility_overrides) flowDefinition.tool_visibility_overrides = renameKey(flowDefinition.tool_visibility_overrides, previous, next);
+  for (const [key, participant] of Object.entries(flowDefinition.participants)) {
     // Keep removed keys on the action so the inspector can identify and repair the missing reference.
     if (next !== null) {
       for (const { value } of keypadRows(participant.keypad_actions)) {
@@ -146,14 +146,14 @@ function rewriteReferences(source: FlowSource, previous: string, next: string | 
     rewriteTransferRequirement(participant, previous, next);
     if (participant.transfers) {
       participant.transfers = references(participant.transfers, previous, next);
-      cleanTransferVisibility(source, key);
+      cleanTransferVisibility(flowDefinition, key);
     }
   }
 }
 
-function cleanTransferVisibility(source: FlowSource, key: string): void {
-  const participant = source.participants[key];
-  const overrides = source.tool_visibility_overrides;
+function cleanTransferVisibility(flowDefinition: FlowDefinition, key: string): void {
+  const participant = flowDefinition.participants[key];
+  const overrides = flowDefinition.tool_visibility_overrides;
   if (participant?.type === "agent" && !participant.transfers?.length && overrides && Object.hasOwn(overrides, key)) {
     delete overrides[key]!.transfer;
   }

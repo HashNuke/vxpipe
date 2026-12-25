@@ -6,8 +6,8 @@ const integers = ["maxItems", "maxLength", "minItems", "minLength"];
 const numbers = ["exclusiveMaximum", "exclusiveMinimum", "maximum", "minimum"];
 const keywords = ["additionalProperties", "enum", "items", "properties", "required", "type", "nullable", ...integers, ...numbers];
 
-export function validateVariables(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
-  const variables = source.call_variables === undefined ? {} : fields.object(source.call_variables, ["call_variables"], ["sections"]);
+export function validateVariables(fields: Fields, flowDefinition: ObjectValue, participants: ObjectValue): void {
+  const variables = flowDefinition.call_variables === undefined ? {} : fields.object(flowDefinition.call_variables, ["call_variables"], ["sections"]);
   const sections = variables.sections === undefined ? {} : fields.object(variables.sections, ["call_variables", "sections"]);
   for (const [key, value] of Object.entries(sections)) {
     const path = ["call_variables", "sections", key];

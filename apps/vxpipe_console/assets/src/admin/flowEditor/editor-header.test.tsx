@@ -107,8 +107,8 @@ test("toolbar adds participants and exposes icon actions for arranging and Call 
 });
 
 test.each([{}, { readOnly: true }, { saveDisabled: true }, { authoringDisabled: true }])("JSON editor opens from the menu even when saving is unavailable: %j", (state: { readOnly?: boolean; saveDisabled?: boolean; authoringDisabled?: boolean }) => {
-  const source = vi.fn();
-  render(<FlowEditorHeader backHref="/flows" {...state} onShowSource={source} {...callbacks()} />);
+  const flowDefinition = vi.fn();
+  render(<FlowEditorHeader backHref="/flows" {...state} onShowSource={flowDefinition} {...callbacks()} />);
   expect(screen.queryByRole("button", { name: "JSON" })).not.toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "ArrowDown" });
   const menu = within(screen.getByRole("menu"));
@@ -116,7 +116,7 @@ test.each([{}, { readOnly: true }, { saveDisabled: true }, { authoringDisabled: 
     expect(menu.getByRole("menuitem", { name: "Save as draft" })).toHaveAttribute("aria-disabled", "true");
   }
   fireEvent.click(menu.getByRole("menuitem", { name: "JSON editor" }));
-  expect(source).toHaveBeenCalledOnce();
+  expect(flowDefinition).toHaveBeenCalledOnce();
 });
 test.each([{ revision: 3, issueCount: 1 }, { revision: 3, jsonDraftCount: 1 }, { dirty: true, saveDisabled: true }])("publish blocks invalid, unapplied or unsavable edits: %j", (state) => {
   render(<FlowEditorHeader backHref="/flows" onShowSource={vi.fn()} {...state} {...callbacks()} />);

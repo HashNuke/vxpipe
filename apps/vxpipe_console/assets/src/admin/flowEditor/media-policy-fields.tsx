@@ -7,7 +7,7 @@ import type { InspectorProps } from "./inspectorTypes";
 import type { MediaPolicy } from "./types";
 
 export function MediaPolicyFields({ document, onChange, issues, participantKey }: InspectorProps & { participantKey: string | null }) {
-  const policy = participantKey === null ? document.source.media_policy : document.source.participants[participantKey]?.while_present;
+  const policy = participantKey === null ? document.flowDefinition.media_policy : document.flowDefinition.participants[participantKey]?.while_present;
   const path = participantKey === null ? ["media_policy"] : ["participants", participantKey, "while_present"];
   function change(edit: (next: MediaPolicy) => void) {
     const next = structuredClone(policy ?? {}); edit(next);
@@ -17,7 +17,7 @@ export function MediaPolicyFields({ document, onChange, issues, participantKey }
   const recording = participant ? (policy?.record_audio === false ? "deny" : "") : policy?.record_audio === true ? "on" : "off";
   const transcript = policy?.save_transcripts === undefined ? (participant ? "" : "allow") : policy.save_transcripts ? "allow" : "deny";
   return <MediaPolicyFieldsView {...{ participant, recording, transcript, path, issues }} readOnly={document.readOnly}
-    entryRecording={document.source.participants.__entry__?.while_present?.record_audio !== false}
+    entryRecording={document.flowDefinition.participants.__entry__?.while_present?.record_audio !== false}
     onRecord={next => change(draft => {
       if (participant && next) draft.record_audio = false;
       else if (!participant && next === "on") draft.record_audio = true;
@@ -27,11 +27,11 @@ export function MediaPolicyFields({ document, onChange, issues, participantKey }
       if (save === undefined) delete draft.save_transcripts;
       else draft.save_transcripts = save;
     })}
-    onEntry={checked => onChange(editSource(document, source => {
-      const entry = ensureEntry(source);
+    onEntry={checked => onChange(editSource(document, flowDefinition => {
+      const entry = ensureEntry(flowDefinition);
       if (checked) delete entry.while_present;
       else entry.while_present = { record_audio: false };
-      pruneEntry(source);
+      pruneEntry(flowDefinition);
     }))} />;
 }
 

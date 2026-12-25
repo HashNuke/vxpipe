@@ -17,7 +17,7 @@ vi.mock("./flow-canvas", () => ({ FlowCanvas: (props: FlowCanvasProps) => <div>
 </div> }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const snapshot: EditorSnapshot = { document: structuredClone(editorFixture), saved: { flowId: "appointments", revision: 3, publishedRevision: null } };
-snapshot.document.source.defaults = {
+snapshot.document.flowDefinition.defaults = {
   model_type: "llm",
   capabilities: {
     model_inference: { provider: "google", model: "gemini-2.5-flash" },
@@ -64,7 +64,7 @@ test("new agents require a user-written prompt before saving", async () => {
   await waitFor(() => expect(props.execute).toHaveBeenCalledOnce());
   const request = props.execute.mock.calls[0]?.[0];
   if (request?.action !== "save") throw new Error("Expected a saved draft");
-  expect(request.source.participants.p1).toMatchObject({ type: "agent", name: "Agent", prompt: "Help customers change their appointment. Ask for the current booking, confirm their preferred new time, and explain the next steps." });
+  expect(request.flowDefinition.participants.p1).toMatchObject({ type: "agent", name: "Agent", prompt: "Help customers change their appointment. Ask for the current booking, confirm their preferred new time, and explain the next steps." });
 });
 
 test("source edits save exactly, update revision badges and publish the saved revision", async () => {
@@ -74,7 +74,7 @@ test("source edits save exactly, update revision badges and publish the saved re
   expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled();
   saveDraft();
   expect(await screen.findByText("Draft saved")).toBeVisible();
-  expect(props.execute).toHaveBeenCalledWith(expect.objectContaining({ action: "save", source: { ...snapshot.document.source, name: "Renamed call" } }), expect.any(AbortSignal));
+  expect(props.execute).toHaveBeenCalledWith(expect.objectContaining({ action: "save", flowDefinition: { ...snapshot.document.flowDefinition, name: "Renamed call" } }), expect.any(AbortSignal));
   props.execute.mockResolvedValue({ status: 200, revision: 4 });
   click("Publish");
   expect(await screen.findByText("Published")).toBeVisible();
@@ -124,7 +124,7 @@ test("retry uses current source and replaces the previous notification", async (
   render(<FlowEditor {...props} />); saveDraft();
   await screen.findByText("Couldn't save. Try again"); rename("Retry draft"); click("Retry");
   await screen.findByText("Draft saved");
-  expect(props.execute).toHaveBeenLastCalledWith(expect.objectContaining({ source: expect.objectContaining({ name: "Retry draft" }) }), expect.any(AbortSignal));
+  expect(props.execute).toHaveBeenLastCalledWith(expect.objectContaining({ flowDefinition: expect.objectContaining({ name: "Retry draft" }) }), expect.any(AbortSignal));
   expect(screen.getAllByLabelText("Notification")).toHaveLength(1);
 });
 
@@ -145,7 +145,7 @@ test("conflict reload asks before discarding changes and replaces them only afte
   await screen.findByText("This flow changed while saving. Reload to see the latest revision"); click("Reload");
   expect(props.onReload).not.toHaveBeenCalled();
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reload latest revision" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent(snapshot.document.source.name!));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent(snapshot.document.flowDefinition.name!));
 });
 
 test.each([{ width: 1440, readOnly: false }, { width: 390, readOnly: false }, { width: 1440, readOnly: true }])("a transfer edge opens its source's Transfers tab at $width px with readOnly=$readOnly", ({ width, readOnly }) => {
@@ -201,10 +201,10 @@ test("add, connect, rename and remove a transfer keep the portable source in syn
   expect(screen.getByRole("button", { name: "Remove transfer to Agent" })).toBeVisible();
   click("Select p1"); fill("Agent name", "helper"); fireEvent.blur(screen.getByRole("textbox", { name: "Agent name" }));
   click("Select transfer:intake:p1"); click("Remove transfer to helper"); openJsonEditor();
-  const source = JSON.parse((screen.getByRole("textbox", { name: "Flow JSON" }) as HTMLTextAreaElement).value);
-  expect(source.participants.p1).toMatchObject({ type: "agent", name: "helper" });
-  expect(source.participants.intake.transfers).toEqual(["specialist"]);
-  expect(source).not.toHaveProperty("nodes"); expect(source).not.toHaveProperty("edges");
+  const flowDefinition = JSON.parse((screen.getByRole("textbox", { name: "Flow JSON" }) as HTMLTextAreaElement).value);
+  expect(flowDefinition.participants.p1).toMatchObject({ type: "agent", name: "helper" });
+  expect(flowDefinition.participants.intake.transfers).toEqual(["specialist"]);
+  expect(flowDefinition).not.toHaveProperty("nodes"); expect(flowDefinition).not.toHaveProperty("edges");
 });
 
 test("duplicate name keeps the field draft and surfaces validation without an action failure", () => {
@@ -292,7 +292,7 @@ test("the browser unload guard clears after saving and is absent for historical 
 test("Show opens the phone inspector and focuses the requested field", async () => {
   vi.stubGlobal("innerWidth", 390);
   const initial = structuredClone(snapshot);
-  if (initial.document.source.participants.intake?.type === "agent") initial.document.source.participants.intake.prompt = "";
+  if (initial.document.flowDefinition.participants.intake?.type === "agent") initial.document.flowDefinition.participants.intake.prompt = "";
   render(<FlowEditor {...properties()} snapshot={initial} />); saveDraft(); click("Show first issue");
   expect(screen.getByRole("dialog", { name: "Agent settings for intake" })).toBeVisible();
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveFocus());
@@ -333,13 +333,13 @@ test("an old recovery action cannot reload while a new save is pending", async (
 test("flow JSON applies to the draft and saves through the existing revision flow", async () => {
   const props = properties(); render(<FlowEditor {...props} />);
   openJsonEditor();
-  const next = { ...snapshot.document.source, name: "Edited in JSON" };
+  const next = { ...snapshot.document.flowDefinition, name: "Edited in JSON" };
   fill("Flow JSON", JSON.stringify(next));
   expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
   click("Apply JSON");
   expect(screen.getByRole("heading", { name: "Edited in JSON" })).toBeInTheDocument();
   click("Close"); saveDraft();
-  await waitFor(() => expect(props.execute).toHaveBeenCalledWith(expect.objectContaining({ source: next }), expect.any(AbortSignal)));
+  await waitFor(() => expect(props.execute).toHaveBeenCalledWith(expect.objectContaining({ flowDefinition: next }), expect.any(AbortSignal)));
 });
 
 test("unapplied participant JSON survives switching participants and guards departure", () => {
@@ -366,7 +366,7 @@ test("Review JSON edits reopens a hidden participant draft", () => {
 test.each(["removed", "made the call entry"])("a participant's JSON draft remains reviewable after it is %s", (change) => {
   render(<FlowEditor {...properties()} />); click("Select specialist"); click("Agent JSON");
   fill("Agent JSON", '{'); openJsonEditor();
-  const next = structuredClone(snapshot.document.source);
+  const next = structuredClone(snapshot.document.flowDefinition);
   if (change === "removed") delete next.participants.specialist;
   else {
     next.incoming_call!.caller = "specialist";
@@ -409,8 +409,8 @@ test("an invalid reply configuration error opens the participant Models tab, not
 test("a written Entry opening survives a switch to speech-to-speech and stays publishable with its voice", async () => {
   const props = properties();
   const document = structuredClone(snapshot.document);
-  document.source.defaults!.capabilities!.text_to_speech = { provider: "deepgram", model: "flux", options: { voice: "hannah" } };
-  document.source.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome back." } };
+  document.flowDefinition.defaults!.capabilities!.text_to_speech = { provider: "deepgram", model: "flux", options: { voice: "hannah" } };
+  document.flowDefinition.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome back." } };
   render(<FlowEditor {...props} snapshot={{ ...snapshot, document }} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0 });
   fireEvent.keyDown(screen.getByRole("combobox", { name: "AI agent type" }), { key: "ArrowDown" });
@@ -421,13 +421,13 @@ test("a written Entry opening survives a switch to speech-to-speech and stays pu
   expect(screen.getByRole("button", { name: "Publish" })).not.toBeDisabled();
   saveDraft();
   await waitFor(() => expect(props.execute).toHaveBeenCalledTimes(1));
-  expect(props.execute.mock.calls[0]![0]).toMatchObject({ action: "save", source: { participants: { __entry__: { opening: { text: "Welcome back." } } } } });
+  expect(props.execute.mock.calls[0]![0]).toMatchObject({ action: "save", flowDefinition: { participants: { __entry__: { opening: { text: "Welcome back." } } } } });
 });
 
 test("editing, saving, publishing and reopening an ordered conversation language list", async () => {
   const props = properties();
   const initial = structuredClone(snapshot);
-  initial.document.source.conversation_languages = ["en-GB", "es-MX"];
+  initial.document.flowDefinition.conversation_languages = ["en-GB", "es-MX"];
   const editor = render(<FlowEditor {...props} snapshot={initial} />);
   const openModels = () => fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0 });
   openModels();
@@ -441,13 +441,13 @@ test("editing, saving, publishing and reopening an ordered conversation language
   await screen.findByText("Draft saved");
   const request = props.execute.mock.calls[0]?.[0];
   if (request?.action !== "save") throw new Error("Expected a saved draft");
-  expect(request.source.conversation_languages).toEqual(["en-GB", "es-MX", "fr-CA"]);
+  expect(request.flowDefinition.conversation_languages).toEqual(["en-GB", "es-MX", "fr-CA"]);
   props.execute.mockResolvedValue({ status: 200, revision: 4 });
   click("Publish");
   await screen.findByText("Published");
   editor.unmount();
   render(<FlowEditor {...props} snapshot={{
-    document: { source: request.source, readOnly: true },
+    document: { flowDefinition: request.flowDefinition, readOnly: true },
     saved: { flowId: "appointments", revision: 4, publishedRevision: 4 },
   }} />);
   openModels();
@@ -466,17 +466,17 @@ test("participant JSON can be drafted while a first guardrail save assigns row i
   render(<FlowEditor {...props} snapshot={{ document }} />);
   saveDraft();
   click("Select intake"); click("Agent JSON");
-  fill("Agent JSON", JSON.stringify({ ...document.source.participants.intake, description: "My pending edit" }));
+  fill("Agent JSON", JSON.stringify({ ...document.flowDefinition.participants.intake, description: "My pending edit" }));
   expect(screen.getByRole("button", { name: "Apply JSON" })).toBeDisabled();
   const saved = setGuardrailQuestions(document, "intake", "before_turn", [{ ...question, id: "q_saved" }]);
-  await act(async () => finish({ status: 201, revision: 1, flowId: "new", savedSource: saved.source }));
+  await act(async () => finish({ status: 201, revision: 1, flowId: "new", savedSource: saved.flowDefinition }));
   expect((screen.getByRole("textbox", { name: "Agent JSON" }) as HTMLTextAreaElement).value).toContain("My pending edit");
   expect(screen.getByRole("button", { name: "Apply JSON" })).toBeDisabled();
 });
 
 test("undoing in a freshly selected agent cannot import another agent's instructions", () => {
   const initial = structuredClone(snapshot);
-  const participants = initial.document.source.participants;
+  const participants = initial.document.flowDefinition.participants;
   if (participants.intake?.type !== "agent") throw new Error("Expected an intake agent");
   const mention = { start: 0, end: 5, text: "@Desk", kind: "participant" as const, participant_ref: "specialist" };
   participants.intake.prompt = "@Desk first agent.";
@@ -517,7 +517,7 @@ test.each([["intake", "specialist"], ["specialist", "intake"]])("Data actions fo
   const request = props.execute.mock.calls[0]?.[0];
   if (request?.action !== "save") throw new Error("Missing save request");
   view.unmount();
-  render(<FlowEditor {...props} snapshot={{ ...snapshot, document: { ...snapshot.document, source: JSON.parse(JSON.stringify(request.source)) } }} />);
+  render(<FlowEditor {...props} snapshot={{ ...snapshot, document: { ...snapshot.document, flowDefinition: JSON.parse(JSON.stringify(request.flowDefinition)) } }} />);
   openJsonEditor();
   expect(JSON.parse((screen.getByRole("textbox", { name: "Flow JSON" }) as HTMLTextAreaElement).value).participants[owner!]).toEqual(participant);
   click("Close");
@@ -531,7 +531,7 @@ function renderPhoneEditor({ twilio = false, telnyxEntry = false } = {}) {
   const id = "11111111-1234-4321-8000-000000000001";
   const service = "asterisk_" + id;
   const initial = structuredClone(props.snapshot);
-  initial.document.source.participants.caller = {
+  initial.document.flowDefinition.participants.caller = {
     type: "human",
     connection: {
       mode: "receive", admission: "start_call",

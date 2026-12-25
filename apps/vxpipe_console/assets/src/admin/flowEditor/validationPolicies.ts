@@ -1,15 +1,15 @@
 import { catalogCapabilities } from "../modelCatalog";
 import { Fields, record, type ObjectValue } from "./validationFields";
 import { needsBriefing } from "./briefing-required";
-import type { FlowSource } from "./types";
+import type { FlowDefinition } from "./types";
 
-export function validatePolicies(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
-  const defaults = fields.object(source.defaults ?? {}, ["defaults"], ["model_type", "capabilities"]);
+export function validatePolicies(fields: Fields, flowDefinition: ObjectValue, participants: ObjectValue): void {
+  const defaults = fields.object(flowDefinition.defaults ?? {}, ["defaults"], ["model_type", "capabilities"]);
   fields.enumeration(defaults.model_type, ["defaults", "model_type"], ["llm", "speech_to_speech"]);
     if (defaults.capabilities !== undefined) {
       capabilities(fields, defaults.capabilities, ["defaults", "capabilities"]);
     }
-  if (source.media_policy !== undefined) media(fields, source.media_policy, ["media_policy"], participants);
+  if (flowDefinition.media_policy !== undefined) media(fields, flowDefinition.media_policy, ["media_policy"], participants);
   for (const [key, value] of Object.entries(participants)) {
     if (!record(value)) continue;
     if (value.capabilities !== undefined) {
@@ -23,13 +23,13 @@ export function validatePolicies(fields: Fields, source: ObjectValue, participan
     }
     if (value.while_present !== undefined) media(fields, value.while_present, ["participants", key, "while_present"], participants);
   }
-  missingModels(fields, source, participants);
-  if (source.wait_sounds !== undefined && source.wait_sounds !== null) {
-    const sounds = fields.object(source.wait_sounds, ["wait_sounds"], ["call_setup", "transfer_to_agent", "transfer_to_human", "transfer_joining"]);
+  missingModels(fields, flowDefinition, participants);
+  if (flowDefinition.wait_sounds !== undefined && flowDefinition.wait_sounds !== null) {
+    const sounds = fields.object(flowDefinition.wait_sounds, ["wait_sounds"], ["call_setup", "transfer_to_agent", "transfer_to_human", "transfer_joining"]);
     for (const [slot, value] of Object.entries(sounds)) if (value !== null) audioUrl(fields, value, ["wait_sounds", slot], false);
   }
-  visibility(fields, source, participants);
-  guardrailDecisions(fields, source, participants);
+  visibility(fields, flowDefinition, participants);
+  guardrailDecisions(fields, flowDefinition, participants);
 }
 
 export function capabilities(fields: Fields, value: unknown, path: string[], allowed: readonly string[] = catalogCapabilities): void {
@@ -94,19 +94,19 @@ export function audioUrl(fields: Fields, value: unknown, path: string[], httpsOn
 
 export type EffectiveModelType = "llm" | "speech_to_speech";
 
-export function effectiveModelType(item: ObjectValue, source: ObjectValue): EffectiveModelType | undefined {
+export function effectiveModelType(item: ObjectValue, flowDefinition: ObjectValue): EffectiveModelType | undefined {
   const explicit = (item as ObjectValue).model_type;
   if (explicit === "llm" || explicit === "speech_to_speech") return explicit;
-  const defaults = record(source.defaults) ? (source.defaults as ObjectValue) : {};
+  const defaults = record(flowDefinition.defaults) ? (flowDefinition.defaults as ObjectValue) : {};
   const fallback = defaults.model_type;
   if (fallback === "llm" || fallback === "speech_to_speech") return fallback;
   return undefined;
 }
 
-function effectiveSelection(item: ObjectValue, source: ObjectValue, kind: string): unknown {
+function effectiveSelection(item: ObjectValue, flowDefinition: ObjectValue, kind: string): unknown {
   const owned = record(item.capabilities) ? (item.capabilities as ObjectValue)[kind] : undefined;
   if (owned !== undefined) return owned;
-  const defaults = record(source.defaults) ? (source.defaults as ObjectValue) : {};
+  const defaults = record(flowDefinition.defaults) ? (flowDefinition.defaults as ObjectValue) : {};
   const fallback = record(defaults.capabilities) ? (defaults.capabilities as ObjectValue)[kind] : undefined;
   return fallback;
 }
@@ -117,24 +117,24 @@ function stsTurnControl(selection: unknown): string | undefined {
   return typeof control === "string" ? control : undefined;
 }
 
-function needsCallerStt(agent: ObjectValue, source: ObjectValue): boolean {
-  const mode = effectiveModelType(agent, source);
+function needsCallerStt(agent: ObjectValue, flowDefinition: ObjectValue): boolean {
+  const mode = effectiveModelType(agent, flowDefinition);
   if (!mode) return false;
   if (mode === "llm") return true;
-  const selection = effectiveSelection(agent, source, "speech_to_speech");
+  const selection = effectiveSelection(agent, flowDefinition, "speech_to_speech");
   if (selection === undefined) return false;
   const control = stsTurnControl(selection);
   return control === "external" || control === "hybrid";
 }
 
-function missingModels(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
+function missingModels(fields: Fields, flowDefinition: ObjectValue, participants: ObjectValue): void {
   for (const [key, value] of Object.entries(participants)) {
     if (!record(value) || value.type !== "agent") continue;
-    const mode = effectiveModelType(value, source);
+    const mode = effectiveModelType(value, flowDefinition);
     if (!mode) continue;
     const kinds = mode === "llm" ? ["model_inference", "text_to_speech"] : ["speech_to_speech"];
     for (const kind of kinds) {
-      const selection = effectiveSelection(value, source, kind);
+      const selection = effectiveSelection(value, flowDefinition, kind);
       // A defined but malformed selection stays fatal via syntax validation; only absence is a draft.
       if (selection !== undefined) continue;
       const path = ["defaults", "capabilities", kind];
@@ -145,17 +145,17 @@ function missingModels(fields: Fields, source: ObjectValue, participants: Object
       });
     }
   }
-  missingBriefingVoice(fields, source, participants);
-  missingCallerStt(fields, source, participants);
-  missingEntryOpeningVoice(fields, source);
+  missingBriefingVoice(fields, flowDefinition, participants);
+  missingCallerStt(fields, flowDefinition, participants);
+  missingEntryOpeningVoice(fields, flowDefinition);
 }
 
-function missingBriefingVoice(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
-  const flow = source as unknown as FlowSource;
+function missingBriefingVoice(fields: Fields, flowDefinition: ObjectValue, participants: ObjectValue): void {
+  const flow = flowDefinition as unknown as FlowDefinition;
   for (const [key, value] of Object.entries(participants)) {
     if (!record(value) || value.type !== "human" || !record(value.connection)) continue;
     if (!needsBriefing(flow, key)) continue;
-    if (effectiveSelection(value, source, "text_to_speech") !== undefined) continue;
+    if (effectiveSelection(value, flowDefinition, "text_to_speech") !== undefined) continue;
     fields.issues.push({
       code: "missing_model_selection",
       path: ["defaults", "capabilities", "text_to_speech"],
@@ -164,12 +164,12 @@ function missingBriefingVoice(fields: Fields, source: ObjectValue, participants:
   }
 }
 
-function missingCallerStt(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
-  const defaults = record(source.defaults) ? source.defaults : {};
+function missingCallerStt(fields: Fields, flowDefinition: ObjectValue, participants: ObjectValue): void {
+  const defaults = record(flowDefinition.defaults) ? flowDefinition.defaults : {};
   const capabilities = record(defaults.capabilities) ? defaults.capabilities : {};
   if (capabilities.speech_to_text !== undefined) return;
   const required = Object.values(participants).some((agent) =>
-    record(agent) && agent.type === "agent" && needsCallerStt(agent, source));
+    record(agent) && agent.type === "agent" && needsCallerStt(agent, flowDefinition));
   if (!required) return;
   fields.issues.push({
     code: "missing_model_selection",
@@ -178,15 +178,15 @@ function missingCallerStt(fields: Fields, source: ObjectValue, participants: Obj
   });
 }
 
-function missingEntryOpeningVoice(fields: Fields, source: ObjectValue): void {
-  const participants = record(source.participants) ? (source.participants as ObjectValue) : {};
+function missingEntryOpeningVoice(fields: Fields, flowDefinition: ObjectValue): void {
+  const participants = record(flowDefinition.participants) ? (flowDefinition.participants as ObjectValue) : {};
   const entry = participants.__entry__;
   if (!record(entry) || !record(entry.opening)) return;
   const opening = entry.opening as ObjectValue;
   if (opening.type !== "text") return;
   const entryVoice = record(entry.capabilities) ? (entry.capabilities as ObjectValue).text_to_speech : undefined;
   if (entryVoice !== undefined) return;
-  const defaults = record(source.defaults) ? (source.defaults as ObjectValue) : {};
+  const defaults = record(flowDefinition.defaults) ? (flowDefinition.defaults as ObjectValue) : {};
   const capabilities = record(defaults.capabilities) ? (defaults.capabilities as ObjectValue) : {};
   if (capabilities.text_to_speech !== undefined) return;
   fields.issues.push({
@@ -196,7 +196,7 @@ function missingEntryOpeningVoice(fields: Fields, source: ObjectValue): void {
   });
 }
 
-function guardrailDecisions(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
+function guardrailDecisions(fields: Fields, flowDefinition: ObjectValue, participants: ObjectValue): void {
   const owners: string[] = [];
   for (const [key, value] of Object.entries(participants)) {
     if (!record(value) || value.type !== "agent" || !record(value.guardrails)) continue;
@@ -209,7 +209,7 @@ function guardrailDecisions(fields: Fields, source: ObjectValue, participants: O
     }
   }
   if (!owners.length) return;
-  const defaults = record(source.defaults) ? source.defaults : {};
+  const defaults = record(flowDefinition.defaults) ? flowDefinition.defaults : {};
   const capabilities = record(defaults.capabilities) ? defaults.capabilities as ObjectValue : {};
   // Only absence is a draft per owner. A defined but malformed Decisions value stays
   // fatal via capability syntax validation and must not be represented as absent.
@@ -223,11 +223,11 @@ function guardrailDecisions(fields: Fields, source: ObjectValue, participants: O
   }
 }
 
-function visibility(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
+function visibility(fields: Fields, flowDefinition: ObjectValue, participants: ObjectValue): void {
   const levels = ["hidden", "metadata", "full"];
-  if (source.tool_visibility !== undefined) fields.enumeration(source.tool_visibility, ["tool_visibility"], levels);
-  if (source.tool_visibility_overrides === undefined) return;
-  for (const [key, value] of Object.entries(fields.object(source.tool_visibility_overrides, ["tool_visibility_overrides"]))) {
+  if (flowDefinition.tool_visibility !== undefined) fields.enumeration(flowDefinition.tool_visibility, ["tool_visibility"], levels);
+  if (flowDefinition.tool_visibility_overrides === undefined) return;
+  for (const [key, value] of Object.entries(fields.object(flowDefinition.tool_visibility_overrides, ["tool_visibility_overrides"]))) {
     const path = ["tool_visibility_overrides", key];
     const participant = Object.hasOwn(participants, key) ? participants[key] : undefined;
     if (!record(participant) || participant.type !== "agent") { fields.issue(path, "must reference an AI agent"); continue; }

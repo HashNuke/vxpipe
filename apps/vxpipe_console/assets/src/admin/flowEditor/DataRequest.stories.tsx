@@ -13,14 +13,14 @@ const destinations: Webhook[] = [
 
 function fixture(configured: boolean) {
   const document = structuredClone(editorStoryFixture);
-  const intake = agent(document.source, "intake");
+  const intake = agent(document.flowDefinition, "intake");
   intake.name = "Intake";
-  document.source.participants.specialist!.name = "Appointment specialist";
+  document.flowDefinition.participants.specialist!.name = "Appointment specialist";
   intake.variable_permissions = { crm_info: ["read"], appointment: ["read", "write"] };
   if (configured) intake.tools = { ...intake.tools, data_request: { type: "platform", tool: "data_request", conversation_mode: "non_blocking",
     settings: { url: destinations[0]!.url, timeout_seconds: 120, retry_limit: 1, success_field: { section: "crm_info", variable: "acquired" },
       protected_transfers: [] } } };
-  document.source.call_variables = { sections: {
+  document.flowDefinition.call_variables = { sections: {
     crm_info: { schema: { type: "object", properties: {
       acquired: { type: ["boolean", "null"] }, matched: { type: "boolean" }, customer_name: { type: "string" },
     } } },
@@ -116,7 +116,7 @@ export const Search: Story = {
 };
 
 const legacy = fixture(true);
-agent(legacy.source, "intake").tools!.data_request!.settings!.export_approved = false;
+agent(legacy.flowDefinition, "intake").tools!.data_request!.settings!.export_approved = false;
 export const ReviewSharing: Story = {
   args: { initialDocument: legacy },
   play: async ({ canvasElement }) => {

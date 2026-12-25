@@ -18,9 +18,9 @@ export function ParticipantSource({ document, onChange, participantKey, catalog,
   const [view, setView] = useState<{ key: string; json: boolean; request?: number }>();
   const json = focusRequest && view?.request !== focusRequest.id ? false : view?.key === participantKey ? view.json : !!draft;
   const apply = useApplyJson(document, catalog ?? {}, onChange, json, participantKey);
-  const value = Object.hasOwn(document.source.participants, participantKey) ? stringifySourceJson(document.source.participants[participantKey], 2)! : "";
+  const value = Object.hasOwn(document.flowDefinition.participants, participantKey) ? stringifySourceJson(document.flowDefinition.participants[participantKey], 2)! : "";
   return <ParticipantSourceView {...{ heading, actions, children, json }} hasDraft={!!draft} readOnly={document.readOnly}
-    name={json ? effectiveParticipantName(document.source, participantKey) : ""}
+    name={json ? effectiveParticipantName(document.flowDefinition, participantKey) : ""}
     onToggle={() => setView({ key: participantKey, json: !json, request: focusRequest?.id })}
     editor={<JsonEditor key={participantKey} label="Agent JSON" value={value} draft={draft} readOnly={document.readOnly}
         onDraftChange={(draft) => setDraft(scope, draft)} onApply={apply} />} />;

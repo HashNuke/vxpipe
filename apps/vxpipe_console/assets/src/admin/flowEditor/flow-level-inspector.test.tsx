@@ -24,8 +24,8 @@ test("Call settings starts on Connection and groups wait sounds with call-wide M
 
 test("outgoing call direction is a read-only header label", () => {
   const document = structuredClone(editorFixture);
-  delete document.source.incoming_call;
-  document.source.outgoing_call = { callee: "caller", handled_by: "intake" };
+  delete document.flowDefinition.incoming_call;
+  document.flowDefinition.outgoing_call = { callee: "caller", handled_by: "intake" };
   render(<FlowLevelInspector document={document} onChange={vi.fn()} catalog={modelCatalogFixture} lookups={lookups} />);
   expect(screen.getByText("Outgoing call")).toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: "Direction" })).not.toBeInTheDocument();
@@ -33,8 +33,8 @@ test("outgoing call direction is a read-only header label", () => {
 
 test("Call settings edits the call-wide preference list in priority order", () => {
   const change = vi.fn();
-  const document = { ...editorFixture, source: { ...editorFixture.source, conversation_languages: ["en-GB", "es-MX"] } };
+  const document = { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition, conversation_languages: ["en-GB", "es-MX"] } };
   render(<FlowLevelInspector document={document} onChange={change} tab="defaults" catalog={modelCatalogFixture} lookups={lookups} />);
   fireEvent.click(screen.getByRole("button", {name: /Remove British English/}));
-  expect(change.mock.lastCall?.[0].source.conversation_languages).toEqual(["es-MX"]);
+  expect(change.mock.lastCall?.[0].flowDefinition.conversation_languages).toEqual(["es-MX"]);
 });

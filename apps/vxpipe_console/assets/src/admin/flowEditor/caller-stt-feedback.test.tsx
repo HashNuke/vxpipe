@@ -13,19 +13,19 @@ afterEach(cleanup);
 
 function DefaultsHarness({ initial = editorFixture }: { initial?: SourceDocument }) {
   const [document, onChange] = useState(initial);
-  return <><DefaultsPanel document={document} onChange={onChange} catalog={modelCatalogFixture} /><output data-testid="source">{JSON.stringify(document.source)}</output></>;
+  return <><DefaultsPanel document={document} onChange={onChange} catalog={modelCatalogFixture} /><output data-testid="source">{JSON.stringify(document.flowDefinition)}</output></>;
 }
 
 function MediaHarness({ initial = editorFixture }: { initial?: SourceDocument }) {
   const [document, onChange] = useState(initial);
-  const props = { document, onChange, issues: validateSource(document.source) };
-  return <><MediaPolicyFields {...props} participantKey={null} /><output data-testid="source">{JSON.stringify(document.source)}</output></>;
+  const props = { document, onChange, issues: validateSource(document.flowDefinition) };
+  return <><MediaPolicyFields {...props} participantKey={null} /><output data-testid="source">{JSON.stringify(document.flowDefinition)}</output></>;
 }
 
 function HumanSttHarness({ initial = editorFixture }: { initial?: SourceDocument }) {
   const [document, onChange] = useState(initial);
-  const props = { document, onChange, issues: validateSource(document.source), catalog: modelCatalogFixture };
-  return <><ParticipantCapabilities {...props} participantKey="specialist" /><output data-testid="source">{JSON.stringify(document.source)}</output></>;
+  const props = { document, onChange, issues: validateSource(document.flowDefinition), catalog: modelCatalogFixture };
+  return <><ParticipantCapabilities {...props} participantKey="specialist" /><output data-testid="source">{JSON.stringify(document.flowDefinition)}</output></>;
 }
 
 test("call STT help keeps recognition separate from saving and live delivery", () => {
@@ -43,7 +43,7 @@ test("save transcripts help says denying still recognizes and delivers live", ()
 
 test("human STT help names inherit override and separate saving", () => {
   const initial = structuredClone(editorFixture);
-  initial.source.defaults = {
+  initial.flowDefinition.defaults = {
     model_type: "llm",
     capabilities: {
       model_inference: { provider: "fixture", model: "test" },

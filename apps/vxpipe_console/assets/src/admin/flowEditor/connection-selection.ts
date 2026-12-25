@@ -1,11 +1,11 @@
 import { isAsteriskService } from "../sipCredentials";
-import type { CallerId, Connection, FlowSource } from "./types";
+import type { CallerId, Connection, FlowDefinition } from "./types";
 
 export type ConnectionRole = "incoming" | "outgoing" | "transfer";
 
-export function connectionRole(source: FlowSource, key: string): ConnectionRole {
-  if (source.outgoing_call?.callee === key) return "outgoing";
-  if ((source.incoming_call?.caller ?? source.entry_caller) === key) return "incoming";
+export function connectionRole(flowDefinition: FlowDefinition, key: string): ConnectionRole {
+  if (flowDefinition.outgoing_call?.callee === key) return "outgoing";
+  if ((flowDefinition.incoming_call?.caller ?? flowDefinition.entry_caller) === key) return "incoming";
   return "transfer";
 }
 

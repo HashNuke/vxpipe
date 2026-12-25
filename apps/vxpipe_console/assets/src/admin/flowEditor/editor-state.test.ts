@@ -4,7 +4,7 @@ import { editorFixture } from "./editorFixtures";
 import { createEditorState, editorReducer, isDirty } from "./editor-state";
 
 const document = structuredClone(editorFixture);
-document.source.defaults = {
+document.flowDefinition.defaults = {
   model_type: "llm",
   capabilities: {
     model_inference: { provider: "google", model: "gemini-2.5-flash" },
@@ -13,7 +13,7 @@ document.source.defaults = {
   },
 };
 const saved = () => createEditorState({ document, saved: { flowId: "appointments", revision: 3, publishedRevision: 2 } });
-const editName = (state: ReturnType<typeof saved>, name: string) => editorReducer(state, { type: "edit", document: { ...state.document, source: { ...state.document.source, name } } });
+const editName = (state: ReturnType<typeof saved>, name: string) => editorReducer(state, { type: "edit", document: { ...state.document, flowDefinition: { ...state.document.flowDefinition, name } } });
 
 test("new documents are unsaved; loaded sources keep their exact baseline", () => {
   expect(isDirty(createEditorState({ document }))).toBe(true);
@@ -21,15 +21,15 @@ test("new documents are unsaved; loaded sources keep their exact baseline", () =
   expect(isDirty(state)).toBe(false);
   expect(state.document).toEqual(document);
   expect(isDirty(editName(state, "Changed"))).toBe(true);
-  expect(isDirty(editName(editName(state, "Changed"), document.source.name!))).toBe(false);
+  expect(isDirty(editName(editName(state, "Changed"), document.flowDefinition.name!))).toBe(false);
 });
 
 test("saving snapshots the submitted source and preserves later edits on success", () => {
   const state = editorReducer(editName(saved(), "Submitted"), { type: "start", action: "save" });
-  expect(state.pending).toMatchObject({ id: 1, action: "save", flowId: "appointments", source: { name: "Submitted" } });
+  expect(state.pending).toMatchObject({ id: 1, action: "save", flowId: "appointments", flowDefinition: { name: "Submitted" } });
   const edited = editName(state, "Still editing");
   const completed = editorReducer(edited, { type: "complete", id: 1, result: { status: 201, revision: 4 } });
-  expect(completed.document.source.name).toBe("Still editing");
+  expect(completed.document.flowDefinition.name).toBe("Still editing");
   expect(completed.saved?.revision).toBe(4);
   expect(completed.saved?.publishedRevision).toBe(2);
   expect(completed.pending).toBeUndefined();
@@ -80,7 +80,7 @@ test("publication marks the submitted revision even if the operator has since ed
   const pending = editorReducer(saved(), { type: "start", action: "publish" });
   const complete = editorReducer(editName(pending, "Next draft"), { type: "complete", id: 1, result: { status: 200, revision: 3 } });
   expect(complete.saved?.publishedRevision).toBe(3);
-  expect(complete.document.source.name).toBe("Next draft");
+  expect(complete.document.flowDefinition.name).toBe("Next draft");
   expect(isDirty(complete)).toBe(true);
 });
 
@@ -128,17 +128,17 @@ test("a save applies backend question IDs to the submitted snapshot and to reord
   const second = { ...first };
   draft = setGuardrailQuestions(draft, "intake", "before_turn", [first, second]);
   const pending = editorReducer(createEditorState({ document: draft }), { type: "start", action: "save" });
-  const agent = pending.document.source.participants.intake!;
+  const agent = pending.document.flowDefinition.participants.intake!;
   if (agent.type !== "agent") throw Error("Expected an agent");
   const [a, b] = agent.guardrails!.before_turn!;
   const reordered = setGuardrailQuestions(pending.document, "intake", "before_turn", [b!, a!, { ...first }]);
   const edited = editorReducer(pending, { type: "edit", document: renameParticipant(reordered, "intake", "front") });
   const reply = setGuardrailQuestions(draft, "intake", "before_turn", [{ ...first, id: "q_first" }, { ...second, id: "q_second" }]);
-  const completed = editorReducer(edited, { type: "complete", id: 1, result: { status: 201, revision: 1, flowId: "test", savedSource: reply.source } });
-  const live = completed.document.source.participants.front!;
+  const completed = editorReducer(edited, { type: "complete", id: 1, result: { status: 201, revision: 1, flowId: "test", savedSource: reply.flowDefinition } });
+  const live = completed.document.flowDefinition.participants.front!;
   if (live.type !== "agent") throw Error("Expected renamed agent");
   expect(live.guardrails?.before_turn?.map(q => q.id)).toEqual(["q_second", "q_first", undefined]);
-  expect(completed.savedSource).toEqual(reply.source);
+  expect(completed.savedSource).toEqual(reply.flowDefinition);
   expect(isDirty(completed)).toBe(true);
 });
 
@@ -157,12 +157,12 @@ test.each([
   { storedFloor: 0, watermark: 12, expected: "p13" },
 ])("a source replacement cannot recycle an allocated participant ($expected)", ({ storedFloor, watermark, expected }) => {
   const initial = structuredClone(document);
-  initial.source.participants.p7 = {type: "agent", prompt: "Legacy."};
-  if (watermark) initial.source.participant_key_sequence = watermark;
+  initial.flowDefinition.participants.p7 = {type: "agent", prompt: "Legacy."};
+  if (watermark) initial.flowDefinition.participant_key_sequence = watermark;
   const opened = createEditorState({ document: { ...initial, participantKeyFloor: storedFloor }, saved: {flowId: "appointments", revision: 1, publishedRevision: null} });
   const replaced = editorReducer(opened, {type: "edit", document: structuredClone(document)});
   expect(addParticipantWithDefaults(replaced.document, "agent").key).toBe(expected);
-  expect(replaced.document.source).toEqual(document.source);
+  expect(replaced.document.flowDefinition).toEqual(document.flowDefinition);
 });
 
 test("unrelated edits clear stale drafts but retain independent backend errors", () => {
@@ -174,7 +174,7 @@ test("unrelated edits clear stale drafts but retain independent backend errors",
     validationErrors: [draft, service] });
   expect(opened.feedback.backendIssues).toHaveLength(2);
   const renamed = editorReducer(opened, { type: "edit",
-    document: { ...opened.document, source: { ...opened.document.source, name: "Renamed" } } });
+    document: { ...opened.document, flowDefinition: { ...opened.document.flowDefinition, name: "Renamed" } } });
   expect(renamed.feedback.backendIssues).toEqual([service]);
 });
 
@@ -186,7 +186,7 @@ test("persisted draft issues initialize feedback on open and reload", async () =
   const second = { code: "missing_model_selection", path: ttsPath, reason: "specialist briefing requires text_to_speech." };
   const fetch = () => Promise.resolve(new Response(JSON.stringify({ flow: {
     flow_id: "appointments", revision: 3, latest_revision: 3, published_revision: null,
-    source: structuredClone(document.source), validation_errors: [first, second] } })));
+    source: structuredClone(document.flowDefinition), validation_errors: [first, second] } })));
   const api = createEditorApi("tenant", "csrf", fetch);
   const snapshot = await api.read("appointments", new AbortController().signal);
   expect(snapshot.validationErrors).toEqual([first, second]);

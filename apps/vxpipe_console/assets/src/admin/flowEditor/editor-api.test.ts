@@ -7,14 +7,14 @@ import { createEditorApi } from "./editor-api";
 import { validateSource } from "./validation";
 
 const reply = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status }));
-const stored = { flow_id: "hello", revision: 2, latest_revision: 3, published_revision: 1, source: editorFixture.source };
+const stored = { flow_id: "hello", revision: 2, latest_revision: 3, published_revision: 1, source: editorFixture.flowDefinition };
 
 test("reads immutable source and historical metadata with scoped, abortable requests", async () => {
   const fetch = vi.fn(() => reply({ flow: stored }));
   const api = createEditorApi("tenant / one", "csrf", fetch);
   const signal = new AbortController().signal;
   const snapshot = await api.read("hello", signal, 2);
-  expect(snapshot.document.source).toEqual(editorFixture.source);
+  expect(snapshot.document.flowDefinition).toEqual(editorFixture.flowDefinition);
   expect(snapshot.document.readOnly).toBe(true);
   expect(snapshot.saved).toEqual({ flowId: "hello", revision: 2, publishedRevision: 1 });
   expect(fetch).toHaveBeenCalledWith("/api/tenants/tenant%20%2F%20one/flows/hello?revision=2", expect.objectContaining({ signal, credentials: "same-origin", cache: "no-store" }));
@@ -23,7 +23,7 @@ test("reads immutable source and historical metadata with scoped, abortable requ
 test("allocates above historical refs without adding a watermark on open", async () => {
   const api = createEditorApi("tenant", "csrf", vi.fn(() => reply({ flow: { ...stored, participant_key_floor: 7 } })));
   const { document } = await api.read("hello", new AbortController().signal);
-  expect(document.source).toEqual(editorFixture.source);
+  expect(document.flowDefinition).toEqual(editorFixture.flowDefinition);
   expect(addParticipantWithDefaults(document, "agent").key).toBe("p8");
 });
 
@@ -31,9 +31,9 @@ test("create, append and publish use exact bodies and CSRF; failures retain fiel
   const fetch = vi.fn(() => reply({ flow: stored }, 201));
   const api = createEditorApi("tenant", "csrf", fetch);
   const signal = new AbortController().signal;
-  const request = { id: 1, action: "save" as const, source: editorFixture.source };
+  const request = { id: 1, action: "save" as const, flowDefinition: editorFixture.flowDefinition };
   expect(await api.execute(request, signal)).toEqual({ status: 201, flowId: "hello", revision: 2 });
-  expect(fetch).toHaveBeenLastCalledWith("/api/tenants/tenant/flows", expect.objectContaining({ method: "POST", headers: expect.objectContaining({ "x-csrf-token": "csrf" }), body: JSON.stringify({ source: editorFixture.source, prompt_mentions_version: 1 }) }));
+  expect(fetch).toHaveBeenLastCalledWith("/api/tenants/tenant/flows", expect.objectContaining({ method: "POST", headers: expect.objectContaining({ "x-csrf-token": "csrf" }), body: JSON.stringify({ source: editorFixture.flowDefinition, prompt_mentions_version: 1 }) }));
   await api.execute({ ...request, flowId: "hello" }, signal);
   expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining("/flows/hello"), expect.objectContaining({ method: "PUT" }));
   await api.execute({ ...request, action: "publish", flowId: "hello", revision: 2 }, signal);
@@ -52,11 +52,11 @@ test("a rejected publish decodes every draft issue while a save decodes its flow
   const entry = { code: "missing_model_selection", path: ["participants", "__entry__", "opening"], reason: "__entry__ needs an opening voice." };
   const api = createEditorApi("tenant", "csrf", vi.fn(() => reply({ error: { code: "flow_not_publishable", path: missing.path, reason: missing.reason, validation_errors: [missing, entry, { code: 1 }] } }, 409)));
   const signal = new AbortController().signal;
-  expect(await api.execute({ id: 1, action: "publish", source: editorFixture.source, flowId: "hello", revision: 2 }, signal)).toEqual({
+  expect(await api.execute({ id: 1, action: "publish", flowDefinition: editorFixture.flowDefinition, flowId: "hello", revision: 2 }, signal)).toEqual({
     status: 409, error: { code: "flow_not_publishable", path: missing.path, reason: missing.reason, validationErrors: [missing, entry] },
   });
   const saved = createEditorApi("tenant", "csrf", vi.fn(() => reply({ flow: { ...stored, revision: 3, validation_errors: [missing, entry] } }, 201)));
-  expect(await saved.execute({ id: 1, action: "save", source: editorFixture.source }, signal)).toEqual({ status: 201, flowId: "hello", revision: 3, validationErrors: [missing, entry] });
+  expect(await saved.execute({ id: 1, action: "save", flowDefinition: editorFixture.flowDefinition }, signal)).toEqual({ status: 201, flowId: "hello", revision: 3, validationErrors: [missing, entry] });
 });
 
 test("loads safe named lookups without live discovery", async () => {
@@ -67,22 +67,22 @@ test("loads safe named lookups without live discovery", async () => {
 });
 
 test("a no-op editor save preserves an API-authored integer enum beyond Number precision", async () => {
-  const source = {
-    ...editorFixture.source,
-    call_variables: { sections: { ...editorFixture.source.call_variables?.sections, account: { schema: {
+  const flowDefinition = {
+    ...editorFixture.flowDefinition,
+    call_variables: { sections: { ...editorFixture.flowDefinition.call_variables?.sections, account: { schema: {
       type: "object", properties: { external_id: { type: "integer", enum: ["EXACT_INTEGER"] } },
     } } } },
   };
   // Use the actual JSON spelling returned by the server, not an already rounded JS number.
-  const response = JSON.stringify({ flow: { ...stored, source } })
+  const response = JSON.stringify({ flow: { ...stored, source: flowDefinition } })
     .replace('"EXACT_INTEGER"', "9007199254740993");
   const fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
     init?.method === "PUT" ? reply({ flow: stored }, 201) : Promise.resolve(new Response(response)));
   const api = createEditorApi("tenant", "csrf", fetch);
   const signal = new AbortController().signal;
   const snapshot = await api.read("hello", signal);
-  expect(validateSource(snapshot.document.source)).toEqual([]);
-  await api.execute({ id: 1, action: "save", flowId: "hello", source: snapshot.document.source }, signal);
+  expect(validateSource(snapshot.document.flowDefinition)).toEqual([]);
+  await api.execute({ id: 1, action: "save", flowId: "hello", flowDefinition: snapshot.document.flowDefinition }, signal);
 
   expect(fetch.mock.calls.at(-1)?.[1]?.body).toContain('"enum":[9007199254740993]');
 });
@@ -119,21 +119,21 @@ test("reads and writes publication metadata independently from immutable revisio
   const snapshot = await api.read("hello", signal);
   expect(snapshot.saved?.publication).toEqual({ timezone: "Asia/Kolkata", version: 2, revision: 7, unpublishedChanges: false, draftSavedAt: "2026-11-17T12:00:00Z",
     history: [{ version: 2, publishedAt: "2026-11-17T11:00:00Z" }] });
-  const result = await api.execute({ id: 1, action: "publish", source: snapshot.document.source, flowId: "hello", revision: 9 }, signal);
+  const result = await api.execute({ id: 1, action: "publish", flowDefinition: snapshot.document.flowDefinition, flowId: "hello", revision: 9 }, signal);
   expect(result.revision).toBe(9);
   expect(result.publication).toEqual(snapshot.saved?.publication);
 });
 
 test("a previous-schema response is rejected on schema_version", async () => {
-  const source = { ...editorFixture.source, schema_version: "20261004.01" };
-  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, latest_revision: stored.revision, source } }));
+  const flowDefinition = { ...editorFixture.flowDefinition, schema_version: "20261004.01" };
+  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, latest_revision: stored.revision, source: flowDefinition } }));
   const signal = new AbortController().signal;
   await expect(api.read("hello", signal)).rejects.toThrow(/schema version/i);
 });
 
 test("viewing a specific revision shows the standard saved revision notice", async () => {
-  const source = structuredClone(editorFixture.source);
-  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, source } }));
+  const flowDefinition = structuredClone(editorFixture.flowDefinition);
+  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, source: flowDefinition } }));
   const snapshot = await api.read("hello", new AbortController().signal, stored.revision);
   expect(snapshot.document.notice).toBe("Viewing revision 2. This saved revision is read-only.");
 });
@@ -143,16 +143,16 @@ test("save returns assigned question IDs from the exact written revision", async
   const q = { question: "In scope?", required_answer: "yes" as const };
   const draft = setGuardrailQuestions(editorFixture, "intake", "before_turn", [q]);
   const written = setGuardrailQuestions(draft, "intake", "before_turn", [{ ...q, id: "q_saved" }]);
-  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, source: written.source } }, 201));
-  const result = await api.execute({ id: 1, action: "save", source: draft.source }, new AbortController().signal);
-  expect(result.savedSource).toEqual(written.source);
+  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, source: written.flowDefinition } }, 201));
+  const result = await api.execute({ id: 1, action: "save", flowDefinition: draft.flowDefinition }, new AbortController().signal);
+  expect(result.savedSource).toEqual(written.flowDefinition);
 });
 
 test("keeps the committed revision when its returned source lost an unassigned question", async () => {
   const { setGuardrailQuestions } = await import("./guardrails");
   const draft = setGuardrailQuestions(editorFixture, "intake", "before_turn", [{ question: "In scope?", required_answer: "yes" }]);
   const api = createEditorApi("tenant", "csrf", () => reply({ flow: stored }, 201));
-  expect(await api.execute({ id: 1, action: "save", source: draft.source }, new AbortController().signal)).toMatchObject({ status: 201, flowId: "hello", revision: 2, questionIdsUnavailable: true });
+  expect(await api.execute({ id: 1, action: "save", flowDefinition: draft.flowDefinition }, new AbortController().signal)).toMatchObject({ status: 201, flowId: "hello", revision: 2, questionIdsUnavailable: true });
 });
 
 test("a revision fetch decodes persisted draft issues on read", async () => {
@@ -164,15 +164,15 @@ test("a revision fetch decodes persisted draft issues on read", async () => {
 });
 
 test("reads a literal __proto__ participant and its missing summary with exact integer source", async () => {
-  const participant = { ...editorFixture.source.participants.intake, exact_integer: "EXACT_INTEGER" };
-  const source = { ...editorFixture.source, participants: { ["__proto__"]: participant } };
-  const response = JSON.stringify({ flow: { ...stored, source, voice_summaries: {
+  const participant = { ...editorFixture.flowDefinition.participants.intake, exact_integer: "EXACT_INTEGER" };
+  const flowDefinition = { ...editorFixture.flowDefinition, participants: { ["__proto__"]: participant } };
+  const response = JSON.stringify({ flow: { ...stored, source: flowDefinition, voice_summaries: {
     defaults: {}, participants: { ["__proto__"]: { text_to_speech: null } },
   } } }).replaceAll('"__proto__"', '"__pr\\u006fto__"').replace('"EXACT_INTEGER"', "9007199254740993");
 
   const api = createEditorApi("tenant", "csrf", vi.fn(async () => new Response(response)));
   const snapshot = await api.read("hello", new AbortController().signal);
-  expect(Object.hasOwn(snapshot.document.source.participants, "__proto__")).toBe(true);
-  expect(snapshot.document.source.participants.__proto__).toMatchObject({ exact_integer: 9007199254740993n });
+  expect(Object.hasOwn(snapshot.document.flowDefinition.participants, "__proto__")).toBe(true);
+  expect(snapshot.document.flowDefinition.participants.__proto__).toMatchObject({ exact_integer: 9007199254740993n });
   expect(snapshot.voiceSummaries).toEqual({ '["__proto__","text_to_speech"]': null });
 });

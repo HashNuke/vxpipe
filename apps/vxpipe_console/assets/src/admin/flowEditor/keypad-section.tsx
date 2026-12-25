@@ -16,7 +16,7 @@ type Props = {
 };
 
 export function KeypadSection({ document, participantKey, onChange, issues = [] }: Props) {
-  const owner = document.source.participants[participantKey];
+  const owner = document.flowDefinition.participants[participantKey];
   const entry = participantKey === "__entry__";
   const human = owner?.type === "human";
   const stored = owner?.keypad_actions;
@@ -30,8 +30,8 @@ export function KeypadSection({ document, participantKey, onChange, issues = [] 
   const opener = useRef<HTMLButtonElement>(null);
 
   function change(original?: Row, updated?: KeypadAction) {
-    onChange(editSource(document, source => {
-      const participant = entry ? ensureEntry(source) : source.participants[participantKey]!;
+    onChange(editSource(document, flowDefinition => {
+      const participant = entry ? ensureEntry(flowDefinition) : flowDefinition.participants[participantKey]!;
       const groups = participant.keypad_actions ?? {};
       if (original) {
         const sourceGroups: ObjectValue = groups;
@@ -48,10 +48,10 @@ export function KeypadSection({ document, participantKey, onChange, issues = [] 
       if (Object.keys(groups).length) participant.keypad_actions = groups;
       else {
         delete participant.keypad_actions;
-        if (entry && source.participants.__entry__) {
-          delete source.participants.__entry__.wait_for_key_ms;
-          delete source.participants.__entry__.on_no_key;
-          pruneEntry(source);
+        if (entry && flowDefinition.participants.__entry__) {
+          delete flowDefinition.participants.__entry__.wait_for_key_ms;
+          delete flowDefinition.participants.__entry__.on_no_key;
+          pruneEntry(flowDefinition);
         }
       }
     }));
@@ -75,7 +75,7 @@ export function KeypadSection({ document, participantKey, onChange, issues = [] 
         action: action && {
           presser: presserLabel(action.pressed_by),
           variable: action.type === "variable",
-          label: action.type === "variable" ? [action.section, ...action.path].join(".") : effectiveParticipantName(document.source, action.participant),
+          label: action.type === "variable" ? [action.section, ...action.path].join(".") : effectiveParticipantName(document.flowDefinition, action.participant),
           edit: button => open(button, row),
         },
       };

@@ -13,7 +13,7 @@ import { useActionFailure } from "./action-failure-context";
 
 const emptyCatalog: ToolCatalog = { tools: [], mcpAvailable: false };
 export function AddToolsModal({ document, onChange, issues, participantKey, integrations, catalog = emptyCatalog, onSelectTransfer, onSelectPlatform, onClose }: InspectorProps & { participantKey: string; integrations: string[]; catalog?: ToolCatalog; onSelectTransfer?: () => void; onSelectPlatform?: { tool: string; open: () => void }; onClose: () => void }) {
-  const tools = agent(document.source, participantKey).tools ?? {};
+  const tools = agent(document.flowDefinition, participantKey).tools ?? {};
   const [selected, setSelected] = useState<AvailableTool[]>([]);
   const [integration, setIntegration] = useState<string>();
   const [search, setSearch] = useState("");
@@ -34,7 +34,7 @@ export function AddToolsModal({ document, onChange, issues, participantKey, inte
     return entry.type === "mcp" && entry.integration === integration && mode && mode !== (entry.conversation_mode ?? "blocking");
   });
   function unavailable(tool: AvailableTool) {
-    if (onSelectTransfer && tool.type === "platform" && tool.tool === "transfer" && agent(document.source, participantKey).transfers?.length) return "Added";
+    if (onSelectTransfer && tool.type === "platform" && tool.tool === "transfer" && agent(document.flowDefinition, participantKey).transfers?.length) return "Added";
     if (savedModes.has(toolIdentity(tool))) return "Added";
     const name = registeredToolName(tool);
     const issue = tool.type === "mcp" ? registeredToolNameIssue(name) : undefined;

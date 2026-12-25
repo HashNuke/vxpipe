@@ -11,7 +11,7 @@ import { ModelCatalogClientContext } from "./model-catalog-context";
 
 function Harness({ initial = editorFixture, catalog = modelCatalogFixture }: { initial?: SourceDocument; catalog?: typeof modelCatalogFixture }) {
   const [document, onChange] = useState(initial);
-  return <><DefaultsPanel document={document} onChange={onChange} catalog={catalog} /><output data-testid="source">{JSON.stringify(document.source)}</output></>;
+  return <><DefaultsPanel document={document} onChange={onChange} catalog={catalog} /><output data-testid="source">{JSON.stringify(document.flowDefinition)}</output></>;
 }
 const saved = () => JSON.parse(screen.getByTestId("source").textContent!);
 async function chooseMode(name: string) {
@@ -37,11 +37,11 @@ test("choosing an unloaded model type fetches its recommended provider on demand
 });
 test("default capability edits preserve participant overrides and untouched source", async () => {
   const initial = structuredClone(editorFixture);
-  initial.source.defaults = { capabilities: { speech_to_text: { provider: "deepgram", model: "flux-general-multi" } } };
-  initial.source.participants.intake!.capabilities = { text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "custom" } } };
+  initial.flowDefinition.defaults = { capabilities: { speech_to_text: { provider: "deepgram", model: "flux-general-multi" } } };
+  initial.flowDefinition.participants.intake!.capabilities = { text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "custom" } } };
   function Harness() {
     const [document, onChange] = useState(initial);
-    return <><DefaultsPanel document={document} onChange={onChange} catalog={modelCatalogFixture} /><output data-testid="source">{JSON.stringify(document.source)}</output></>;
+    return <><DefaultsPanel document={document} onChange={onChange} catalog={modelCatalogFixture} /><output data-testid="source">{JSON.stringify(document.flowDefinition)}</output></>;
   }
   render(<Harness />);
   const tts = within(screen.getByRole("region", { name: "Text-to-Speech (TTS)" }));
@@ -49,18 +49,18 @@ test("default capability edits preserve participant overrides and untouched sour
   fireEvent.click(await screen.findByRole("option", { name: "Deepgram" }));
   const saved = JSON.parse(screen.getByTestId("source").textContent!);
   expect(saved.defaults.capabilities.text_to_speech).toEqual({ provider: "deepgram", model: "flux" });
-  expect(saved.defaults.capabilities.speech_to_text).toEqual(initial.source.defaults.capabilities?.speech_to_text);
-  expect(saved.participants).toEqual(initial.source.participants);
-  expect(saved.incoming_call).toEqual(initial.source.incoming_call);
+  expect(saved.defaults.capabilities.speech_to_text).toEqual(initial.flowDefinition.defaults.capabilities?.speech_to_text);
+  expect(saved.participants).toEqual(initial.flowDefinition.participants);
+  expect(saved.incoming_call).toEqual(initial.flowDefinition.incoming_call);
 });
 
 
 test("call model defaults show all six controls in order with an editable STT", () => {
   const initial = structuredClone(editorFixture);
-  initial.source.defaults = { model_type: "llm", capabilities: { speech_to_text: { provider: "deepgram", model: "flux-general-multi" } } };
+  initial.flowDefinition.defaults = { model_type: "llm", capabilities: { speech_to_text: { provider: "deepgram", model: "flux-general-multi" } } };
   function Harness() {
     const [document, onChange] = useState(initial);
-    return <><DefaultsPanel document={document} onChange={onChange} catalog={modelCatalogFixture} /><output data-testid="source">{JSON.stringify(document.source)}</output></>;
+    return <><DefaultsPanel document={document} onChange={onChange} catalog={modelCatalogFixture} /><output data-testid="source">{JSON.stringify(document.flowDefinition)}</output></>;
   }
   render(<Harness />);
   const agentType = screen.getByRole("combobox", { name: "AI agent type" });
@@ -73,7 +73,7 @@ test("call model defaults show all six controls in order with an editable STT", 
     "Text-to-Speech (TTS)", "LLM", "Speech-to-Speech (STS)", "Speech-to-Text (STT)", "Decisions",
   ]);
   expect(screen.queryByText("Output speech to text")).not.toBeInTheDocument();
-  expect(JSON.parse(screen.getByTestId("source").textContent!)).toEqual(initial.source);
+  expect(JSON.parse(screen.getByTestId("source").textContent!)).toEqual(initial.flowDefinition);
 });
 
 test("changing default AI type preserves every stored model and only fills the new path", async () => {
@@ -83,12 +83,12 @@ test("changing default AI type preserves every stored model and only fills the n
   const sts = { provider: "google", model: "custom-sts", options: { voice: "custom" } };
   const llm = { provider: "google", model: "custom-llm" };
   const tts = { provider: "cartesia", model: "custom-tts" };
-  initial.source.defaults = { model_type: "llm", capabilities: {
+  initial.flowDefinition.defaults = { model_type: "llm", capabilities: {
     model_inference: llm,
     text_to_speech: tts, speech_to_text: stt,
   } };
-  initial.source.participants.intake!.capabilities = { model_inference: { provider: "google", model: "override" } };
-  initial.source.participants.reviewer = { type: "agent", prompt: "Review", capabilities: { speech_to_speech: sts } };
+  initial.flowDefinition.participants.intake!.capabilities = { model_inference: { provider: "google", model: "override" } };
+  initial.flowDefinition.participants.reviewer = { type: "agent", prompt: "Review", capabilities: { speech_to_speech: sts } };
   render(<Harness initial={initial} catalog={catalog} />);
   await chooseMode("Speech-to-Speech");
   expect(screen.getByRole("region", { name: "Speech-to-Speech (STS)" })).toBeInTheDocument();
@@ -99,11 +99,11 @@ test("changing default AI type preserves every stored model and only fills the n
   expect(saved().defaults.capabilities.text_to_speech).toEqual(tts);
   expect(saved().defaults.capabilities.speech_to_text).toEqual(stt);
   expect(saved().defaults.capabilities.speech_to_speech).toEqual(recommendedSelection(catalog, "speech_to_speech", "google"));
-  expect(saved().participants.intake).toEqual(initial.source.participants.intake);
+  expect(saved().participants.intake).toEqual(initial.flowDefinition.participants.intake);
   expect(saved().participants.reviewer.capabilities).toEqual({ speech_to_speech: sts });
-  expect(saved().participants.caller).toEqual(initial.source.participants.caller);
-  expect(saved().participants.specialist).toEqual(initial.source.participants.specialist);
-  expect(saved().incoming_call).toEqual(initial.source.incoming_call);
+  expect(saved().participants.caller).toEqual(initial.flowDefinition.participants.caller);
+  expect(saved().participants.specialist).toEqual(initial.flowDefinition.participants.specialist);
+  expect(saved().incoming_call).toEqual(initial.flowDefinition.incoming_call);
   await chooseMode("LLM + Text-to-Speech");
   expect(saved().defaults.model_type).toBe("llm");
   expect(saved().defaults.capabilities.speech_to_speech).toEqual(recommendedSelection(catalog, "speech_to_speech", "google"));
@@ -116,12 +116,12 @@ test("changing default AI type preserves every stored model and only fills the n
 test("saved STS defaults load without mutation and historical model controls stay disabled", () => {
   const initial = structuredClone(editorFixture);
   initial.readOnly = true;
-  initial.source.defaults = { model_type: "speech_to_speech", capabilities: { speech_to_speech: { provider: "google", model: "saved-sts" } } };
+  initial.flowDefinition.defaults = { model_type: "speech_to_speech", capabilities: { speech_to_speech: { provider: "google", model: "saved-sts" } } };
   render(<Harness initial={initial} />);
   expect(screen.getByRole("combobox", { name: "AI agent type" })).toHaveTextContent("Speech-to-Speech");
   expect(screen.getByRole("region", { name: "LLM" })).toBeInTheDocument();
   for (const control of screen.getAllByRole("combobox")) expect(control).toBeDisabled();
-  expect(saved()).toEqual(initial.source);
+  expect(saved()).toEqual(initial.flowDefinition);
 });
 
 test("a default AI type without available recommended models stays selectable as an incomplete draft", async () => {

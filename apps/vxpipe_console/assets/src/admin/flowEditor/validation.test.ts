@@ -4,31 +4,31 @@ import { validateSource } from "./validation";
 
 type Change = { path: string[]; value?: unknown; delete?: boolean; repeat?: number };
 function changed(base: unknown, changes: Change[]) {
-  const source = structuredClone(base) as Record<string, unknown>;
+  const flowDefinition = structuredClone(base) as Record<string, unknown>;
   for (const change of changes) {
-    let owner = source;
+    let owner = flowDefinition;
     for (const key of change.path.slice(0, -1)) owner = (owner[key] ??= {}) as Record<string, unknown>;
     const key = change.path.at(-1)!;
     if (change.delete) delete owner[key];
     else owner[key] = change.repeat ? String(change.value).repeat(change.repeat) : structuredClone(change.value);
   }
-  return source;
+  return flowDefinition;
 }
 
 for (const scenario of fixture.cases) {
   test(`backend path contract: ${scenario.name}`, () => {
-    const source = changed(fixture.bases[scenario.base as keyof typeof fixture.bases], scenario.changes);
-    const original = structuredClone(source);
-    const issues = validateSource(source);
+    const flowDefinition = changed(fixture.bases[scenario.base as keyof typeof fixture.bases], scenario.changes);
+    const original = structuredClone(flowDefinition);
+    const issues = validateSource(flowDefinition);
     if (scenario.expected_path === null) expect(issues).toEqual([]);
     else expect(issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "invalid_flow", path: scenario.expected_path })]));
-    expect(source).toEqual(original);
+    expect(flowDefinition).toEqual(original);
   });
 }
 
 test("client validation accumulates independent errors without echoing submitted values", () => {
-  const source = changed(fixture.bases.incoming, [{path: ["participants", "assistant", "prompt"], value: ""}, {path: ["name"], value: "private-secret".repeat(100)}]);
-  const issues = validateSource(source);
+  const flowDefinition = changed(fixture.bases.incoming, [{path: ["participants", "assistant", "prompt"], value: ""}, {path: ["name"], value: "private-secret".repeat(100)}]);
+  const issues = validateSource(flowDefinition);
   expect(issues.map((issue) => issue.path)).toEqual(expect.arrayContaining([["name"], ["participants", "assistant", "prompt"]]));
   expect(JSON.stringify(issues)).not.toContain("private-secret");
 });
@@ -36,30 +36,30 @@ test("client validation accumulates independent errors without echoing submitted
 test("variable nullable overrides accept booleans without exposing them as UI fields", () => {
   const path = ["call_variables", "sections", "contact", "schema"];
   const schema = { type: "object", properties: { name: { type: "string", nullable: false } } };
-  const source = changed(fixture.bases.incoming, [{ path, value: schema }]);
-  expect(validateSource(source)).toEqual([]);
-  const invalid = changed(source, [{ path: [...path, "properties", "name", "nullable"], value: "yes" }]);
+  const flowDefinition = changed(fixture.bases.incoming, [{ path, value: schema }]);
+  expect(validateSource(flowDefinition)).toEqual([]);
+  const invalid = changed(flowDefinition, [{ path: [...path, "properties", "name", "nullable"], value: "yes" }]);
   expect(validateSource(invalid)).toEqual(expect.arrayContaining([expect.objectContaining({ path: [...path, "properties", "name", "nullable"], reason: "must be a boolean" })]));
 });
 
 test.each(["", " ".repeat(120), "a".repeat(99), "🙂".repeat(99)])("short prompts give actionable guidance (%s)", (prompt) => {
-  const source = changed(fixture.bases.incoming, [{ path: ["participants", "assistant", "prompt"], value: prompt }]);
-  expect(validateSource(source)).toContainEqual(expect.objectContaining({
+  const flowDefinition = changed(fixture.bases.incoming, [{ path: ["participants", "assistant", "prompt"], value: prompt }]);
+  expect(validateSource(flowDefinition)).toContainEqual(expect.objectContaining({
     path: ["participants", "assistant", "prompt"], reason: "Write at least 100 characters of instructions for this agent.",
   }));
 });
 
 test.each(["a".repeat(100), "🙂".repeat(100)])("100-character prompts are accepted (%s)", (prompt) => {
-  const source = changed(fixture.bases.incoming, [{ path: ["participants", "assistant", "prompt"], value: prompt }]);
-  expect(validateSource(source).filter((issue) => issue.path.at(-1) === "prompt")).toEqual([]);
+  const flowDefinition = changed(fixture.bases.incoming, [{ path: ["participants", "assistant", "prompt"], value: prompt }]);
+  expect(validateSource(flowDefinition).filter((issue) => issue.path.at(-1) === "prompt")).toEqual([]);
 });
 
 test("a participant name must contain well-formed Unicode", () => {
   const path = ["participants", "assistant", "name"];
-  const source = changed(fixture.bases.incoming, [
+  const flowDefinition = changed(fixture.bases.incoming, [
     { path: ["schema_version"], value: "20261128.01" }, { path, value: "\uD800" },
   ]);
-  expect(validateSource(source)).toContainEqual(expect.objectContaining({path}));
+  expect(validateSource(flowDefinition)).toContainEqual(expect.objectContaining({path}));
 });
 
 test.each([
@@ -73,8 +73,8 @@ test.each([
 
 test("a notice on a start-call human cannot block saving the draft", () => {
   const path = ["participants", "caller", "transfer_notice"];
-  const source = changed(fixture.bases.incoming, [{ path, value: "{{ unclosed" }]);
-  expect(validateSource(source)).toEqual([]);
+  const flowDefinition = changed(fixture.bases.incoming, [{ path, value: "{{ unclosed" }]);
+  expect(validateSource(flowDefinition)).toEqual([]);
 });
 
 test("briefing interpolation accepts quoted tag delimiters and flags bare undeclared names", () => {
@@ -91,8 +91,8 @@ test("keypad issues follow keypad order across presser groups", () => {
   const path = ["participants", "support", "keypad_actions"];
   const target = { type: "transfer", participant: "missing" };
   const groups = { self: { "1": target, "0": target }, caller: { "#": target, "1": target, "*": target } };
-  const source = changed(fixture.bases.keypad, [{ path, value: groups }]);
-  expect(validateSource(source).map(issue => issue.path.slice(3))).toEqual([
+  const flowDefinition = changed(fixture.bases.keypad, [{ path, value: groups }]);
+  expect(validateSource(flowDefinition).map(issue => issue.path.slice(3))).toEqual([
     ["caller", "1", "participant"], ["self", "1", "participant"], ["self", "0", "participant"],
     ["caller", "*", "participant"], ["caller", "#", "participant"],
   ]);

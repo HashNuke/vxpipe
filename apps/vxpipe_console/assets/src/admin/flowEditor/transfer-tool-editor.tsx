@@ -13,11 +13,11 @@ import type { InspectorProps } from "./inspectorTypes";
 export function TransferToolEditor({ document, onChange, participantKey, onClose }: InspectorProps & {
   participantKey: string; onClose: () => void;
 }) {
-  const saved = agent(document.source, participantKey).transfers ?? [];
+  const saved = agent(document.flowDefinition, participantKey).transfers ?? [];
   const [selected, setSelected] = useState(saved);
-  const eligible = Object.keys(document.source.participants)
-    .filter(key => key !== participantKey && isTransferDestination(document.source, key))
-    .map(key => ({ key, name: effectiveParticipantName(document.source, key) }))
+  const eligible = Object.keys(document.flowDefinition.participants)
+    .filter(key => key !== participantKey && isTransferDestination(document.flowDefinition, key))
+    .map(key => ({ key, name: effectiveParticipantName(document.flowDefinition, key) }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   function toggle(key: string) {
     setSelected(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key]);
@@ -30,7 +30,7 @@ export function TransferToolEditor({ document, onChange, participantKey, onClose
     onClose();
   }
   return <TransferToolEditorView editing={saved.length > 0} eligible={eligible}
-    selected={selected.map(key => ({ key, name: effectiveParticipantName(document.source, key) }))}
+    selected={selected.map(key => ({ key, name: effectiveParticipantName(document.flowDefinition, key) }))}
     onToggle={toggle} save={save} onClose={onClose} />;
 }
 

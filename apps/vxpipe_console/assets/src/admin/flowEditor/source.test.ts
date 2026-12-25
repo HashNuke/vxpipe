@@ -7,24 +7,24 @@ const examples = import.meta.glob<string>("../../../../../../examples/flows/*.js
   eager: true, query: "?raw", import: "default",
 });
 
-for (const [name, source] of Object.entries(examples)) {
+for (const [name, flowDefinition] of Object.entries(examples)) {
   test(`${name} round-trips through the canvas without changing its JSON value`, () => {
-    const document = parseSource(source);
+    const document = parseSource(flowDefinition);
     const graph = projectGraph(document);
     expect(document.readOnly).toBe(false);
     expect(graph.nodes.length).toBeGreaterThan(1);
-    expect(JSON.parse(serializeSource(document))).toEqual(JSON.parse(source));
+    expect(JSON.parse(serializeSource(document))).toEqual(JSON.parse(flowDefinition));
     expect(serializeSource(document)).not.toContain('"position"');
   });
 }
 
 test("historical schemas are rejected on schema_version", () => {
   for (const version of ["20260915.01", "20261004.01", "20261125.01"]) {
-    const source = {schema_version: version, entry_caller: "caller", entry_receiver: "assistant", participants: {
+    const flowDefinition = {schema_version: version, entry_caller: "caller", entry_receiver: "assistant", participants: {
       caller: {type: "human", connection: {service: "web", mode: "receive", admission: "start_call"}},
       assistant: {type: "agent", prompt: "Help."},
     }};
-    expect(() => parseSource(JSON.stringify(source))).toThrow(/schema version/i);
+    expect(() => parseSource(JSON.stringify(flowDefinition))).toThrow(/schema version/i);
   }
 });
 

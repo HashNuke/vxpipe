@@ -1,7 +1,7 @@
 import type { CatalogCapability } from "../modelCatalog";
 import { editSource } from "./editSource";
 import { agent } from "./edits";
-import type { AgentParticipant, FlowSource, SourceDocument } from "./types";
+import type { AgentParticipant, FlowDefinition, SourceDocument } from "./types";
 
 export type AgentModelMode = "llm" | "speech_to_speech";
 export const agentModelKinds: Record<AgentModelMode, CatalogCapability[]> = {
@@ -13,15 +13,15 @@ export function selectedAgentModelMode(target: AgentParticipant): AgentModelMode
   return target.model_type ?? "inherit";
 }
 
-export function agentModelMode(source: FlowSource, key: string): AgentModelMode {
-  const selected = selectedAgentModelMode(agent(source, key));
+export function agentModelMode(flowDefinition: FlowDefinition, key: string): AgentModelMode {
+  const selected = selectedAgentModelMode(agent(flowDefinition, key));
   if (selected !== "inherit") return selected;
-  return source.defaults?.model_type ?? "llm";
+  return flowDefinition.defaults?.model_type ?? "llm";
 }
 
 export function setAgentModelMode(document: SourceDocument, key: string, mode: AgentModelMode | "inherit"): SourceDocument {
-  return editSource(document, (source) => {
-    const target = agent(source, key);
+  return editSource(document, (flowDefinition) => {
+    const target = agent(flowDefinition, key);
     if (mode === "inherit") {
       delete target.model_type;
       return;

@@ -13,6 +13,6 @@ export function useInspectorFixture(initial: SourceDocument, participant: string
   }
   return {
     document, onChange, selectedNodeId, onRenamed: select, onRemoved, tab, onTabChange,
-    issues: validateSource(document.source), catalog: modelCatalogFixture,
+    issues: validateSource(document.flowDefinition), catalog: modelCatalogFixture,
   };
 }

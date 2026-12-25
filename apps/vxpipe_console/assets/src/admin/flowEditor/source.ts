@@ -1,12 +1,12 @@
 import { parseSourceJson, parseSourceNumber, stringifySourceJson } from "./source-json";
-import type { FlowSource, SourceDocument } from "./types";
+import type { FlowDefinition, SourceDocument } from "./types";
 
 /** Preserve the integer-token contract even when a JSON float rounds to a JS integer. */
 export function parsePortableJson(json: string, scope: "participant" | "flow"): unknown {
   let hasIntegerValuedFloat = false;
-  let source: unknown;
+  let flowDefinition: unknown;
   try {
-    source = parseSourceJson(json, (token) => {
+    flowDefinition = parseSourceJson(json, (token) => {
       const value = parseSourceNumber(token);
       if (Number.isInteger(value) && /[.eE]/.test(token)) hasIntegerValuedFloat = true;
       return value;
@@ -14,11 +14,11 @@ export function parsePortableJson(json: string, scope: "participant" | "flow"): 
   } catch {
     throw new Error("Enter valid JSON before applying changes.");
   }
-  if (!hasIntegerValuedFloat) return source;
+  if (!hasIntegerValuedFloat) return flowDefinition;
 
   const float = Symbol("JSON float");
   const tokens = parseSourceJson(json, (token) => /[.eE]/.test(token) ? float : token);
-  if (!record(tokens)) return source;
+  if (!record(tokens)) return flowDefinition;
   if (scope === "flow" && tokens.participant_key_sequence === float) {
     throw new Error("participant_key_sequence must be a JSON integer.");
   }
@@ -36,25 +36,25 @@ export function parsePortableJson(json: string, scope: "participant" | "flow"): 
       }
     }
   }
-  return source;
+  return flowDefinition;
 }
 
 export function parseSource(json: string): SourceDocument {
-  const source = parsePortableJson(json, "flow");
-  if (!record(source) || !record(source.participants)) {
+  const flowDefinition = parsePortableJson(json, "flow");
+  if (!record(flowDefinition) || !record(flowDefinition.participants)) {
     throw new Error("The flow must be an object with a `participants` field.");
   }
-  if (source.schema_version !== "20261128.01") {
+  if (flowDefinition.schema_version !== "20261128.01") {
     throw new Error("The flow schema version must be 20261128.01.");
   }
   return {
-    source: source as FlowSource,
+    flowDefinition: flowDefinition as FlowDefinition,
     readOnly: false,
   };
 }
 
 export function serializeSource(document: SourceDocument): string {
-  return stringifySourceJson(document.source, 2)!;
+  return stringifySourceJson(document.flowDefinition, 2)!;
 }
 
 function record(value: unknown): value is Record<string, unknown> {
