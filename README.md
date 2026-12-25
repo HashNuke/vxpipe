@@ -7,7 +7,7 @@
 [![CI on main](https://github.com/HashNuke/vxpipe/actions/workflows/ci.yml/badge.svg?branch=main)][ci]
 <br>
 [![Elixir 1.20](https://img.shields.io/badge/Elixir-1.20-67458a?logo=elixir&logoColor=white)](.tool-versions)
-[![Phoenix 1.8](https://img.shields.io/badge/Phoenix-1.8-bf471b?logo=phoenixframework&logoColor=white)](apps/vxpipe_console/mix.exs)
+[![Phoenix 1.8](https://img.shields.io/badge/Phoenix-1.8-67458a?logo=phoenixframework&logoColor=white)](apps/vxpipe_console/mix.exs)
 [![React 19](https://img.shields.io/badge/React-19-087a9a?logo=react&logoColor=61dafb)](apps/vxpipe_console/assets/package.json)
 [![MCP Client 2025-11-25](https://img.shields.io/badge/MCP_Client-2025--11--25-6552a5?logo=modelcontextprotocol&logoColor=white)][mcp-client]
 [![MCP Server 2025-11-25](https://img.shields.io/badge/MCP_Server-2025--11--25-6552a5?logo=modelcontextprotocol&logoColor=white)][mcp-server]
@@ -17,7 +17,9 @@ your models, connect your tools, and decide when a teammate should take over.
 
 [![Install on Railway](.github/assets/railway.svg)][railway]&ensp;[![Run with Docker](.github/assets/docker.svg)][docker]
 
-No per-minute platform fee. Hosting and provider costs are separate.
+> Created by [@HashNuke](https://github.com/HashNuke)
+
+No per-minute platform fee. Bring your own servers.
 
 [Docs][docs] · [Flow editor demo][editor] · [Call details demo][call]
 
