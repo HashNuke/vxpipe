@@ -164,7 +164,8 @@ defmodule Vxpipe.Persistence.TenantWebhookKeys do
     {"whpk_" <> Base.encode64(public), seed}
   end
 
-  defp identity(tenant, row) do
+  @doc false
+  def identity(tenant, row) do
     %ProviderCredential{
       id: Integer.to_string(row.tenant_id),
       tenant_key: tenant,

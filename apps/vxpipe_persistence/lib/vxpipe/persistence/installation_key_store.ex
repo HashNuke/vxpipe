@@ -18,6 +18,31 @@ defmodule Vxpipe.Persistence.InstallationKeyStore do
     end)
   end
 
+  def adopt(repo, root) do
+    locked(repo, root, fn
+      nil, _ ->
+        if MapSet.size(KeyInventory.referenced(repo)) == 0,
+          do: generate(%{}),
+          else: {:error, :key_import_required}
+
+      ring, _ ->
+        {:ok, ring}
+    end)
+  end
+
+  def import_legacy(repo, root, %CredentialKeyring{} = legacy) do
+    locked(repo, root, fn
+      current, _ when is_nil(current) or current == legacy ->
+        with :ok <- validate_references(repo, legacy),
+             :ok <- Vxpipe.Persistence.LegacyKeyImport.verify(repo, legacy) do
+          {:ok, legacy}
+        end
+
+      _, _ ->
+        {:error, :key_import_conflict}
+    end)
+  end
+
   def load(repo, root) do
     with {:ok, _state, ring} <- read(repo, root, "") do
       if ring, do: {:ok, ring}, else: {:error, :key_import_required}

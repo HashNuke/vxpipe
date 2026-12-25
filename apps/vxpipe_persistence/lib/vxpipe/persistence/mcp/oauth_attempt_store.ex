@@ -160,10 +160,7 @@ defmodule Vxpipe.Persistence.MCP.OAuthAttemptStore do
         )
         |> then(&unwrap!(repo, &1))
 
-      if payload["binding"] != record.binding or
-           payload["state_digest"] != Base.encode64(record.state_digest) or
-           payload["expires_at"] != DateTime.to_unix(record.expires_at, :microsecond),
-         do: repo.rollback(:oauth_attempt_unavailable)
+      unless matches_binding?(record, payload), do: repo.rollback(:oauth_attempt_unavailable)
 
       record
       |> MCPOAuthAttempt.changeset(%{
@@ -183,6 +180,13 @@ defmodule Vxpipe.Persistence.MCP.OAuthAttemptStore do
   end
 
   def claim(_context, _tenant, _state, _authority), do: {:error, :oauth_attempt_unavailable}
+
+  @doc false
+  def matches_binding?(record, payload) do
+    payload["binding"] == record.binding and
+      payload["state_digest"] == Base.encode64(record.state_digest) and
+      payload["expires_at"] == DateTime.to_unix(record.expires_at, :microsecond)
+  end
 
   @doc "Deletes one bounded batch of terminal attempts without decrypting payloads."
   def prune(context, size) when is_integer(size) and size in 1..500 do
@@ -287,7 +291,8 @@ defmodule Vxpipe.Persistence.MCP.OAuthAttemptStore do
         "secrets" => secrets
       })
 
-  defp identity(tenant, id),
+  @doc false
+  def identity(tenant, id),
     do: %{
       tenant_key: tenant,
       connection_id: id,

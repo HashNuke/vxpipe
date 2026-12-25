@@ -580,7 +580,8 @@ defmodule Vxpipe.Persistence.ProviderCredentialStore do
        end), do: :provider_credential_conflict, else: :provider_credential_write_failed
   end
 
-  defp metadata(stored, tenant_key) do
+  @doc false
+  def metadata(stored, tenant_key) do
     %Credential{
       id: stored.public_id,
       tenant_key: tenant_key,

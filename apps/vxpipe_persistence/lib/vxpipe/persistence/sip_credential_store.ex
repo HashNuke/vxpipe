@@ -52,6 +52,19 @@ defmodule Vxpipe.Persistence.SIPCredentialStore do
     repo.update(Ecto.Changeset.change(row, values), @private)
   end
 
+  @doc false
+  def stored_identity(tenant, row) do
+    identity(
+      %{
+        id: row.public_id,
+        tenant_key: tenant,
+        credential_id: row.credential_id,
+        provider_connection_id: row.provider_connection_id
+      },
+      row.sip_credential_id
+    )
+  end
+
   # Authenticate the whole binding so ciphertext cannot be moved between services.
   defp identity(service, id) do
     %ProviderCredential{
