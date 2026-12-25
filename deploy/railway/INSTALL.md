@@ -1,36 +1,50 @@
-# Deploy VxPipe on Railway
+# Deploy and Host VxPipe with Railway
 
-The template provisions VxPipe, PostgreSQL with persistent storage, and a
-private bucket for call details and recordings. Only VxPipe needs a public
-domain. Railway supplies its hostname, database connection and bucket
-credentials. Start with one replica.
+[VxPipe](https://vxpipe.com/) is an open-source platform for building voice agents
+that answer phone calls or talk to visitors in a browser. Design a conversation
+visually, choose your speech and language models, connect tools, and decide when
+to transfer a caller to a person.
 
-## Before saving credentials
+[Try the flow editor](https://vxpipe.com/en/demo/flow-editor/) · [View the source](https://github.com/vxpipe/vxpipe)
 
-1. Open the VxPipe service variables after deployment. Copy
-   `VXPIPE_ENCRYPTION_KEY` to a protected password manager. Preserve
-   `SECRET_KEY_BASE` separately. Keep both values stable across redeployments.
-2. Open the generated HTTPS domain at `/auth/setup`. Confirm the public URL.
-   Select **Continue**. On **Setup SuperAdmin Account**, paste
-   `VXPIPE_SETUP_TOKEN` into **Setup token** below **Confirm password**.
-   Version 0.8.0 calls this field **Local setup proof**. Create the first
-   Superadmin. If setup fails, recheck the token and re-enter your password.
-3. Remove `VXPIPE_SETUP_TOKEN`, redeploy, and sign in again. The token cannot
-   recover a lost account. A populated installation awaiting initial setup
-   uses a local operator proof issued with `mix vxpipe.login` from a separate
-   trusted source checkout. The release image contains no Mix tooling.
-4. Save a credential and verify it after redeployment. Test call details
-   and, if enabled, recording playback.
+## About Hosting VxPipe
 
-## Backups and recovery
+Railway gives VxPipe a public HTTPS address, generates the installation secrets
+and connects the database and private storage. You can create your account
+before adding provider credentials.
 
-Back up PostgreSQL and bucket contents separately. Restore the database
-into an isolated environment with the original encryption key. Run
-`/app/bin/keys verify` in the VxPipe service, then check a saved credential
-and an artifact. Verify the backup before optionally sealing the encryption
-key. Do not rely on being able to reveal it later. Check the original key is
-present when cloning an environment, before starting against restored data.
-A newly generated key cannot decrypt an old database.
+### Create your first account
 
-Keep secrets out of support requests. If verification fails, stop and check
-the database and matching key. Do not reset the keyring.
+1. After deployment, open **VxPipe → Variables** in Railway. Back up
+   `VXPIPE_ENCRYPTION_KEY` and `SECRET_KEY_BASE` in a password manager.
+   **Losing the encryption key makes saved credentials unreadable.**
+2. Copy `VXPIPE_SETUP_TOKEN`. Open the VxPipe public domain at `/auth/setup`,
+   confirm the installation URL and select **Continue**.
+3. Enter your email and password. Paste the token into **Setup token**
+   (**Local setup proof** in 0.8.0) and create your Superadmin account.
+4. Remove only `VXPIPE_SETUP_TOKEN` from Railway, redeploy VxPipe and sign in.
+
+[Railway setup guide](https://vxpipe.com/en/docs/usage/install/railway/#create-the-first-superadmin) · [Backups and recovery](https://vxpipe.com/en/docs/usage/operations/#backup-restart-and-retention)
+
+## Common Use Cases
+
+- Answer incoming calls, look up bookings and transfer callers to staff.
+- Call customers to confirm appointments and collect keypad responses.
+- Add a voice assistant to a website that can use your existing tools.
+
+## Dependencies for VxPipe Hosting
+
+The template includes PostgreSQL with a persistent volume and a private
+Railway bucket for call details and recordings.
+
+### Deployment Dependencies
+
+Bring your own [AI provider credentials](https://vxpipe.com/en/docs/usage/integrations/).
+For phone calls, connect a [telephony provider](https://vxpipe.com/en/docs/usage/flows/telephony-and-models/)
+such as Telnyx or Twilio. Railway and provider usage are billed separately.
+
+### Why Deploy VxPipe on Railway?
+
+Railway manages HTTPS and private networking. Start with one VxPipe replica.
+For a small installation, we suggest 1 vCPU for VxPipe, 0.5 vCPU for PostgreSQL
+and 1 GB of RAM each. Monitor usage during calls and adjust the limits as needed.
