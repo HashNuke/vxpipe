@@ -21,9 +21,9 @@ defmodule Vxpipe.Console.AdminFlowAuthoringController do
 
   def create(conn, %{"tenant_key" => tenant}) do
     respond(conn, 201, fn ->
-      with {:ok, source} <- source(conn.body_params),
+      with {:ok, flow_definition} <- flow_definition(conn.body_params),
            {:ok, stored} <-
-             Calls.save_authorized_flow(conn.assigns.user_principal, tenant, source) do
+             Calls.save_authorized_flow(conn.assigns.user_principal, tenant, flow_definition) do
         {:ok, FlowRevisionJSON.render(stored)}
       end
     end)
@@ -31,9 +31,11 @@ defmodule Vxpipe.Console.AdminFlowAuthoringController do
 
   def update(conn, %{"tenant_key" => tenant, "id" => id}) do
     respond(conn, 201, fn ->
-      with {:ok, source} <- source(conn.body_params),
+      with {:ok, flow_definition} <- flow_definition(conn.body_params),
            {:ok, stored} <-
-             Calls.save_authorized_flow(conn.assigns.user_principal, tenant, source, flow_id: id) do
+             Calls.save_authorized_flow(conn.assigns.user_principal, tenant, flow_definition,
+               flow_id: id
+             ) do
         {:ok, FlowRevisionJSON.render(stored)}
       end
     end)
@@ -61,10 +63,11 @@ defmodule Vxpipe.Console.AdminFlowAuthoringController do
   defp read(authority, tenant, id, revision),
     do: Calls.fetch_operator_flow(authority, tenant, id, revision: revision)
 
-  defp source(%{"source" => source} = body) when is_map(source) and map_size(body) == 1,
-    do: {:ok, source}
+  defp flow_definition(%{"flow_definition" => flow_definition} = body)
+       when is_map(flow_definition) and map_size(body) == 1,
+       do: {:ok, flow_definition}
 
-  defp source(_body), do: {:error, :invalid_request}
+  defp flow_definition(_body), do: {:error, :invalid_request}
 
   defp revision(nil), do: {:ok, nil}
 

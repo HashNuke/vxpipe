@@ -44,7 +44,13 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
       assert_received {:fetch_revision, @tenant, "example", ^expected}
       result = JSON.decode!(response.resp_body)["flow"]
       assert result["flow_id"] == "example"
-      assert result["source"] == %{"schema_version" => @schema_version, "name" => "Portable"}
+      refute Map.has_key?(result, "source")
+
+      assert result["flow_definition"] == %{
+               "schema_version" => @schema_version,
+               "name" => "Portable"
+             }
+
       assert result["revision"] == expected
       assert result["latest_revision"] == 3
       assert result["published_revision"] == 2
@@ -99,7 +105,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
 
     assert response.status == 200
     spec = JSON.decode!(response.resp_body)["flow"]
-    assert spec["source"] == source
+    assert spec["flow_definition"] == source
     assert spec["source_digest"] == "digest"
     assert spec["revision"] == 1
 
@@ -153,7 +159,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
 
     for error <- [{:error, :unavailable}, :raise, :exit] do
       result = request(path, "full-key", revision_source: source, summary_rows: error) |> detail()
-      assert result["source"] == source
+      assert result["flow_definition"] == source
       refute Map.has_key?(result, "voice_summaries")
     end
   end

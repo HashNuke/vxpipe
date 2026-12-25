@@ -9,12 +9,28 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
   @operator "/api/platform/tenants/#{@tenant}/flows"
   @tenant_path "/api/tenants/#{@tenant}/flows"
 
+  test "only a single canonical flow definition reaches the writer" do
+    for {method, path} <- [{:post, @tenant_path}, {:put, @tenant_path <> "/existing"}],
+        body <- [
+          %{},
+          %{"source" => %{}},
+          %{"flow_spec" => %{}},
+          %{"flow_definition" => []},
+          %{"flow_definition" => %{}, "source" => %{}},
+          %{"flow_definition" => %{}, "flow_spec" => %{}}
+        ] do
+      assert request(method, path, "tenant-key", body).status == 400
+    end
+
+    refute_received {:save, _, _, _, _, _, _, _}
+  end
+
   test "routes create, update and publish with the authenticated principal and safe responses" do
     for {path, key, kind} <- [
           {@operator, "operator-key", InstallationOperator},
           {@tenant_path, "tenant-key", Principal}
         ] do
-      created = request(:post, path, key, %{"source" => %{"name" => "Example"}})
+      created = request(:post, path, key, %{"flow_definition" => %{"name" => "Example"}})
       assert created.status == 201
       assert_receive {:save, author, @tenant, %{"name" => "Example"}, nil, %{}, nil, nil}
       assert is_struct(author, kind)
@@ -22,12 +38,12 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
       refute created.resp_body =~ "must-not-echo"
       assert get_resp_header(created, "cache-control") == ["no-store"]
 
-      assert request(:put, path <> "/existing", key, %{"source" => %{}}).status == 201
+      assert request(:put, path <> "/existing", key, %{"flow_definition" => %{}}).status == 201
       assert_receive {:save, ^author, @tenant, %{}, "existing", %{}, nil, nil}
 
       renamed =
         request(:put, path <> "/existing", key, %{
-          "source" => %{},
+          "flow_definition" => %{},
           "participant_renames" => %{"helper" => "aide"}
         })
 
@@ -49,7 +65,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
           {@tenant_path, "calls-only", 403},
           {String.replace(@tenant_path, @tenant, "BBBBBBBBBBBBBBBB"), "tenant-key", 401}
         ] do
-      assert request(:post, path, key, %{"source" => %{}}).status == status
+      assert request(:post, path, key, %{"flow_definition" => %{}}).status == status
     end
 
     refute_received {:save, _, _, _, _, _, _, _}
@@ -58,12 +74,12 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
 
   test "participant renames ride with the save and malformed renames are rejected" do
     for body <- [
-          %{"source" => %{}, "voice_summaries" => %{}},
-          %{"source" => %{}, "participant_renames" => []},
-          %{"source" => %{}, "participant_renames" => %{"a b" => "c"}},
-          %{"source" => %{}, "participant_renames" => %{"a" => "b", "c" => 1}},
-          %{"source" => %{}, "participant_renames" => %{"a" => "x", "b" => "x"}},
-          %{"source" => %{}, "participant_renames" => %{"a" => "b"}, "extra" => true}
+          %{"flow_definition" => %{}, "voice_summaries" => %{}},
+          %{"flow_definition" => %{}, "participant_renames" => []},
+          %{"flow_definition" => %{}, "participant_renames" => %{"a b" => "c"}},
+          %{"flow_definition" => %{}, "participant_renames" => %{"a" => "b", "c" => 1}},
+          %{"flow_definition" => %{}, "participant_renames" => %{"a" => "x", "b" => "x"}},
+          %{"flow_definition" => %{}, "participant_renames" => %{"a" => "b"}, "extra" => true}
         ] do
       assert request(:post, @tenant_path, "tenant-key", body).status == 400
     end
@@ -73,7 +89,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
     big = Map.new(1..51, fn index -> {"from#{index}", "to#{index}"} end)
 
     assert request(:put, @tenant_path <> "/existing", "tenant-key", %{
-             "source" => %{},
+             "flow_definition" => %{},
              "participant_renames" => big
            }).status == 201
 
@@ -82,8 +98,8 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
 
   test "input cannot inject authority or options, and publication needs a positive revision" do
     for body <- [
-          %{"source" => %{}, "service_authoring_owner" => "platform"},
-          %{"source" => [], "authority" => "operator"},
+          %{"flow_definition" => %{}, "service_authoring_owner" => "platform"},
+          %{"flow_definition" => [], "authority" => "operator"},
           %{}
         ] do
       assert request(:post, @tenant_path, "tenant-key", body).status == 400
@@ -99,11 +115,11 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
     end
 
     assert request(:post, @operator <> "/existing/revisions/1/publish", "operator-key", %{
-             "source" => %{}
+             "flow_definition" => %{}
            }).status == 400
 
     assert request(:put, @operator <> "/" <> String.duplicate("a", 129), "operator-key", %{
-             "source" => %{}
+             "flow_definition" => %{}
            }).status == 400
 
     refute_received {:save, _, _, _, _, _, _, _}
@@ -116,7 +132,9 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
         details: %{"private" => "do-not-echo"}
       )
 
-    response = request(:post, @tenant_path, "tenant-key", %{"source" => %{}}, {:error, error})
+    response =
+      request(:post, @tenant_path, "tenant-key", %{"flow_definition" => %{}}, {:error, error})
+
     assert response.status == 403
     assert JSON.decode!(response.resp_body)["error"]["code"] == "provider_service_forbidden"
     refute response.resp_body =~ "private"
@@ -149,7 +167,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
   end
 
   test "backend failures become a safe unavailable response" do
-    response = request(:post, @operator, "operator-key", %{"source" => %{}}, :crash)
+    response = request(:post, @operator, "operator-key", %{"flow_definition" => %{}}, :crash)
     assert response.status == 503
 
     assert JSON.decode!(response.resp_body) == %{
@@ -199,7 +217,9 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
       assert error.details["path"] == path
 
       for {method, route} <- [{:post, @tenant_path}, {:put, @tenant_path <> "/existing"}] do
-        response = request(method, route, "tenant-key", %{"source" => source}, {:error, error})
+        response =
+          request(method, route, "tenant-key", %{"flow_definition" => source}, {:error, error})
+
         assert response.status == 422
 
         assert JSON.decode!(response.resp_body) == %{
@@ -223,7 +243,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
           {:private_flow_material, 422, "private_flow_material"}
         ] do
       for {route, body} <- [
-            {@tenant_path, %{"source" => %{}}},
+            {@tenant_path, %{"flow_definition" => %{}}},
             {@tenant_path <> "/existing/revisions/1/publish", %{}}
           ] do
         response = request(:post, route, "tenant-key", body, {:error, failure})
@@ -311,7 +331,8 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
       inserted_at: DateTime.utc_now()
     }
 
-    saved = request(:post, @tenant_path, "tenant-key", %{"source" => %{}}, {:ok, revision})
+    saved =
+      request(:post, @tenant_path, "tenant-key", %{"flow_definition" => %{}}, {:ok, revision})
 
     assert [
              %{
@@ -366,7 +387,13 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
                Vxpipe.CallEngine.Flow.new(source, resource_id: "test", revision: 1)
 
       response =
-        request(:post, @tenant_path, "tenant-key", %{"source" => source}, {:error, error})
+        request(
+          :post,
+          @tenant_path,
+          "tenant-key",
+          %{"flow_definition" => source},
+          {:error, error}
+        )
 
       assert response.status == 422
       assert is_list(JSON.decode!(response.resp_body)["error"]["path"])
@@ -378,7 +405,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
   test "browser response hooks survive input and authoring failures" do
     for {body, result, status} <- [
           {%{}, nil, 400},
-          {%{"source" => %{}}, {:error, :revision_conflict}, 409}
+          {%{"flow_definition" => %{}}, {:error, :revision_conflict}, 409}
         ] do
       response = request(:post, @tenant_path, nil, body, result, {__MODULE__, []})
       assert response.status == status

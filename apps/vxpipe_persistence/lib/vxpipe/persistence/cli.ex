@@ -91,7 +91,7 @@ defmodule Vxpipe.Persistence.CLI do
 
     if include_source? do
       summary
-      |> Map.put("source", revision.source)
+      |> Map.put("flow_definition", revision.source)
       |> Map.put("compiled_metadata", revision.compiled_metadata)
     else
       summary

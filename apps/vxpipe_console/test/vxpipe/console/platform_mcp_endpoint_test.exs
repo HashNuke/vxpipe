@@ -313,7 +313,8 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       source = Map.put(spec_source(), "name", "Second revision")
 
       updated =
-        rest_write(secret, :put, base <> "/" <> id, %{source: source}) |> json_response(201)
+        rest_write(secret, :put, base <> "/" <> id, %{flow_definition: source})
+        |> json_response(201)
 
       assert updated["flow"]["revision"] == 2
 
@@ -330,9 +331,8 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       assert mcp ==
                read
                |> Map.take(
-                 ~w(flow_id revision latest_revision published_revision publication validation_errors)
+                 ~w(flow_id revision latest_revision published_revision publication validation_errors flow_definition)
                )
-               |> Map.put("flow_definition", read["source"])
 
       assert mcp["flow_definition"] == source
       assert mcp["published_revision"] == nil
@@ -355,7 +355,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
              } = publication["structuredContent"]
 
       historical = rest(secret, base <> "/" <> id <> "?revision=1") |> json_response(200)
-      assert historical["flow"]["source"] == spec_source()
+      assert historical["flow"]["flow_definition"] == spec_source()
       assert historical["flow"]["latest_revision"] == 2
       assert historical["flow"]["published_revision"] == 1
 
@@ -397,7 +397,9 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
 
       assert rest(secret, base <> "/" <> foreign_spec.flow_id).status == 404
 
-      assert rest_write(secret, :put, base <> "/" <> foreign_spec.flow_id, %{source: source}).status ==
+      assert rest_write(secret, :put, base <> "/" <> foreign_spec.flow_id, %{
+               flow_definition: source
+             }).status ==
                404
     end
 

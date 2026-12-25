@@ -135,6 +135,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
 
       result =
         Map.take(flow, [
+          :flow_definition,
           :flow_id,
           :revision,
           :latest_revision,
@@ -144,7 +145,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
           :validation_errors
         ])
 
-      {:ok, Map.put(result, :flow_definition, flow.source)}
+      {:ok, result}
     end
   end
 
