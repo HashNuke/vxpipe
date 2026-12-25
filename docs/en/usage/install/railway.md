@@ -5,10 +5,16 @@ sidebar:
   order: 2
 ---
 
-Use one VxPipe container, a PostgreSQL service with a persistent volume and
-a private [Railway Bucket](https://docs.railway.com/storage-buckets). Keep
-all three in the same project and environment. Live calls belong to one
-process, so start with one replica.
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/NQUh1I)
+
+The template provisions VxPipe, PostgreSQL with persistent storage and a
+private [Railway Bucket](https://docs.railway.com/storage-buckets). Choose a
+bucket region near your services and select **Deploy**. Start with one VxPipe
+replica because live calls belong to one process.
+
+Once deployment finishes, [back up your installation keys](#first-deployment-secrets)
+and [create your first Superadmin](#create-the-first-superadmin). The template
+already configures the services and variables described below.
 
 ## Optional resource limits
 

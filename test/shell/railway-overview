@@ -16,14 +16,14 @@ class OverviewTest(unittest.TestCase):
     def setUp(self):
         self.sync = runpy.run_path(str(root / "bin/railway-overview"))["sync"]
         self.template = {
-            "id": "owned", "code": "4BJW0k", "name": "VxPipe", "status": "PUBLISHED",
+            "id": "owned", "code": "NQUh1I", "name": "VxPipe", "status": "PUBLISHED",
             "publishingAllowance": {"__typename": "TemplatePublishingAllowance"},
             "category": "AI/ML", "description": "Voice agents", "image": "logo",
             "demoProjectId": "demo", "readme": "old", "serializedConfig": copy.deepcopy(config),
         }
         self.api = Mock(side_effect=[
             {"template": self.template},
-            {"templatePublish": {"code": "4BJW0k", "status": "PUBLISHED"}},
+            {"templatePublish": {"code": "NQUh1I", "status": "PUBLISHED"}},
         ])
 
     def test_only_updates_overview_on_matching_published_template(self):
@@ -35,6 +35,11 @@ class OverviewTest(unittest.TestCase):
             "category": "AI/ML", "description": "Voice agents", "image": "logo",
             "demoProjectId": "demo", "readme": (root / "deploy/railway/README.md").read_text(),
         })
+
+    def test_deploy_button_matches_the_managed_template(self):
+        guide = (root / "docs/en/usage/install/railway.md").read_text()
+        code = self.template["code"]
+        self.assertIn(f"](https://railway.com/deploy/{code})", guide)
 
     def test_check_is_read_only(self):
         self.sync(self.api, version, False)
