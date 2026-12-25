@@ -49,15 +49,13 @@
           "isOptional": false
         },
         "VXPIPE_SETUP_TOKEN": {
+          "description": "Copy this into Local setup proof, then remove it after creating the first Superadmin.",
           "defaultValue": "${{secret(48, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\")}}",
           "isOptional": false
         },
-        "VXPIPE_CREDENTIAL_KEY_ID": {
-          "defaultValue": "primary",
-          "isOptional": false
-        },
-        "VXPIPE_CREDENTIAL_KEYS": {
-          "defaultValue": "{\"primary\":\"${{secret(42, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/\")}}${{secret(1, \"AEIMQUYcgkosw048\")}}=\"}",
+        "VXPIPE_ENCRYPTION_KEY": {
+          "defaultValue": "${{secret(64, \"0123456789abcdef\")}}",
+          "description": "Back up this installation key separately from PostgreSQL before sealing. Losing it makes stored credentials unreadable.",
           "isOptional": false
         },
         "VXPIPE_S3_URL_STYLE": {

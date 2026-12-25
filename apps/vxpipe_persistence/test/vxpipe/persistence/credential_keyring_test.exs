@@ -6,11 +6,10 @@ defmodule Vxpipe.Persistence.CredentialKeyringTest do
   test "loads an explicitly versioned keyring without exposing keys through Inspect" do
     key = :crypto.strong_rand_bytes(32)
     encoded = JSON.encode!(%{"v1" => Base.encode64(key)})
-    assert {:ok, keyring} = CredentialKeyring.from_config("v1", encoded)
+    assert {:ok, keyring} = CredentialKeyring.from_envelope("v1", encoded)
     assert {:ok, "v1", ^key} = CredentialKeyring.current(keyring)
     refute inspect(keyring) =~ Base.encode64(key)
     refute inspect(keyring) =~ inspect(key)
-    assert {:ok, nil} = CredentialKeyring.from_config(nil, nil)
   end
 
   test "partial, malformed or invalid keys fail with safe errors and no default key" do
@@ -24,7 +23,7 @@ defmodule Vxpipe.Persistence.CredentialKeyringTest do
           {"v1", JSON.encode!(%{"v1" => Base.encode64("short")})},
           {"v1", JSON.encode!(%{"v1" => 42})}
         ] do
-      assert {:error, :invalid_credential_keyring} = CredentialKeyring.from_config(id, encoded)
+      assert {:error, :invalid_credential_keyring} = CredentialKeyring.from_envelope(id, encoded)
     end
   end
 end

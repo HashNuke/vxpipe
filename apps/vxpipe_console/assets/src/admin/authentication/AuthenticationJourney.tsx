@@ -1,3 +1,4 @@
+import { errorMessage } from "./authenticationApi";
 import { AccessStatus } from "./AccessStatus";
 import { accountStatus, passwordChangedNotice } from "./accountMessages";
 import { authenticationFixture } from "./authenticationFixture";
@@ -33,6 +34,7 @@ export function AuthenticationJourney({
   saveBehavior = "success",
   followLocation = true,
   initialPublicUrl = "https://calls.example.test",
+  setupProof,
   connectionsScenario = "connected",
   diagnosticsScenario,
   renderFrame,
@@ -44,6 +46,7 @@ export function AuthenticationJourney({
   saveBehavior?: "success" | "failure" | "pending";
   followLocation?: boolean;
   initialPublicUrl?: string;
+  setupProof?: string;
   connectionsScenario?: ConnectionsScenario;
   diagnosticsScenario?: DiagnosticsScenario;
   renderFrame: (children: ReactNode, path: string, session: { user?: User; role?: Role; navigate: (path: string) => void; logout: () => void }) => ReactNode;
@@ -126,11 +129,13 @@ export function AuthenticationJourney({
         initialPublicUrl={publicUrl}
         mode={setup ? "setup" : recover ? "recover" : "login"}
         completed={setup && users.length > 0}
-        onSubmit={async (email, password, _proof, url) => {
+        proofRequired={setup && !!setupProof}
+        onSubmit={async (email, password, proof, url) => {
           const error = await result();
           if (error) return { error };
           if (!password) return { error: "Enter your password." };
           if (setup) {
+            if (setupProof && proof !== setupProof) return { error: errorMessage(403, "invalid_proof") };
             const owner: User = {
               id: crypto.randomUUID(),
               email,

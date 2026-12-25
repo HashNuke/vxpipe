@@ -56,6 +56,17 @@ defmodule Vxpipe.Identity.BootstrapPolicyTest do
     assert {:ok, _} = Bootstrap.complete_with_proof(upgrade, "good-proof", email, password, password)
   end
 
+  test "a missing production token fails closed only for pending first setup" do
+    fresh = Map.put(deps(PendingFirstRun), :setup_token_digest, :missing)
+    upgrade = Map.put(deps(PendingOperator), :setup_token_digest, :missing)
+    email = "owner@example.test"
+    password = "correct horse 15!"
+    assert {:error, :unavailable} = Bootstrap.status(fresh)
+    assert {:error, :unavailable} = Bootstrap.complete_first_run(fresh, email, password, password)
+    assert {:error, :unavailable} = Bootstrap.complete_with_proof(fresh, "anything", email, password, password)
+    assert {:ok, _} = Bootstrap.complete_with_proof(upgrade, "good-proof", email, password, password)
+  end
+
   test "fresh install may complete first run without proof" do
     assert {:ok, :pending_first_run} = Bootstrap.status(deps(PendingFirstRun))
     assert {:ok, %{token: token}} = Bootstrap.complete_first_run(deps(PendingFirstRun), "root@example.com", "correct horse 15!", "correct horse 15!")

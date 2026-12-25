@@ -70,7 +70,7 @@ FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872
 COPY --from=tools /runtime/ /
 LABEL org.opencontainers.image.source="https://github.com/vxpipe/vxpipe"
 WORKDIR /app
-ENV LANG=C.UTF-8 RELEASE_TMP=/tmp RELEASE_DISTRIBUTION=none
+ENV LANG=C.UTF-8 ERL_CRASH_DUMP=/dev/null RELEASE_TMP=/tmp RELEASE_DISTRIBUTION=none
 COPY LICENSE NOTICE ./
 COPY --from=builder /app/_build/prod/rel/vxpipe/ ./
 USER 65532:65532

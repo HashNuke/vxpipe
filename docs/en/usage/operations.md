@@ -25,12 +25,11 @@ live in [`config/config.exs`](../../../config/config.exs).
 | `VXPIPE_DB_URL` or `DATABASE_URL` | PostgreSQL URL. Required for hosted tenant operation. `VXPIPE_DB_URL` wins. |
 | `VXPIPE_DB_POOL_SIZE` or `DB_POOL_SIZE` | Positive pool size; default `10`. The prefixed value wins, including over `pool_size` in the URL. |
 | `VXPIPE_PROXY_MODE` | Defaults to `loopback`. Use [managed](install/railway.md#configure-the-public-url) only behind a trusted proxy that replaces `X-Forwarded-Proto` and `X-Real-IP`. |
-| `VXPIPE_SETUP_TOKEN` | Optional random first-account proof of at least 32 bytes without surrounding whitespace. Set before exposing a fresh database. |
+| `VXPIPE_SETUP_TOKEN` | Required for fresh production setup. Use a random proof of at least 32 bytes without surrounding whitespace. Set before exposing a fresh database. |
 | `APP_HOST` | Public hostname, without scheme/path. Required in production. Non-loopback hosts advertise HTTPS; TLS is terminated by the hosting proxy. |
 | `PORT` | Internal HTTP port; default `4000`. Public production hosts bind on all IPv4 interfaces. |
 | `SECRET_KEY_BASE` | Stable random signing secret, at least 64 bytes. Required in production and for a non-loopback development listener. |
-| `VXPIPE_CREDENTIAL_KEY_ID` | ID of the active credential encryption key. |
-| `VXPIPE_CREDENTIAL_KEYS` | JSON object mapping immutable key IDs to base64-encoded 32-byte random keys. Include older keys while stored data still needs them. |
+| `VXPIPE_ENCRYPTION_KEY` | 32 random bytes encoded as 64 hex characters. Generate once with `openssl rand -hex 32`. |
 | `VXPIPE_ROOM_SAMPLE_RATE` | Internal mono PCM rate for newly prepared rooms. Set `16000` for 16 kHz (default) or `48000` for 48 kHz. Both use 20 ms frames. To roll back, set `48000` and restart the release. Previously prepared calls and recordings retain their original format. |
 | `VXPIPE_WRITE_TELEPHONY_CONNECTION_TYPES` | Leave unset during a rolling upgrade. After all readers support connection types, set to `true` and restart writers to pin the connection type and configuration revision in new call plans. Unsetting it restores legacy writes. Keep compatible readers for existing extended plans. |
 | `TELEPHONY_HOST` | Optional explicit HTTPS callback/media origin, including a mount prefix when needed. Overrides the Installation URL for telephony. |
@@ -52,17 +51,11 @@ For Cloudflare R2, set `AWS_ENDPOINT_URL_S3` to
 `STORAGE_BUCKET` to the bucket name. Use the bucket's R2 S3 access key and secret.
 The endpoint is the account's S3 API URL, without a bucket path.
 
-Set both encryption variables before creating a tenant or migrating an
-existing installation. The migration generates a signing key for each
-tenant and encrypts the private key with this keyring. New tenants get a
-key in the same transaction that creates the tenant. If the encryption
-key is unavailable, tenant creation or backfill fails. Configure receivers
-for [asymmetric webhook verification](integrations.md#upgrading-from-shared-signing-secrets)
-before accepting data requests. Drain calls and pause tenant creation on
-older versions during the migration.
-
-Never replace key bytes under an existing ID. Back up the keyring separately
-from PostgreSQL. Losing it makes encrypted credentials unrecoverable.
+Use the same installation key on every replica. On first startup VxPipe
+creates a data key and stores it encrypted in PostgreSQL. Tenant webhook
+signing keys and saved credentials use these data keys. A missing or
+incorrect installation key prevents database-backed startup. A new key
+cannot open an existing database. Keep a separate protected backup.
 
 Empty database settings are treated as absent. Invalid selected values fail
 startup instead of silently using a lower-priority alias. Development/test
@@ -148,39 +141,51 @@ failure needs reconnect; queue retries cannot grant missing access. Queue
 concurrency is per node. Configure expiry/cadence in application settings, not
 new environment variables.
 
-## Rotate the installation encryption key
+## Rotate data keys
 
-This changes encryption at rest. External API keys, tenant webhook public
-keys and signing versions stay the same.
+Keep the installation key stable. Data-key rotation changes encryption at
+rest and preserves external API keys, webhook public keys and signing versions.
 
-1. Add the new key to every reader while retaining the old active write key.
-2. Switch every writer to the new key ID, retaining both decrypt keys. Restart
-   instances whose repository context captured the old keyring.
-3. Drain operations that captured old key material, including in-flight OAuth
-   renewal. Then run bounded batches from the trusted source host:
+Run the following inside the release container with its existing environment.
+The commands use PostgreSQL directly. Keep the JSON events in a protected
+operator log. They include key IDs and counts. A failure exits nonzero.
 
-```shell
-mix vxpipe.provider_credential.reencrypt --batch-size 100
-mix vxpipe.mcp_credential.reencrypt --batch-size 100
-mix vxpipe.webhook_key.reencrypt --batch-size 100
-mix vxpipe.mcp_oauth.prune --batch-size 100
-```
+1. Back up PostgreSQL. Confirm all replicas are on the same release and
+   installation key. Run `bin/keys verify` and `bin/keys status`. Record the
+   current `active` ID as `OLD_ID`.
+2. Run `bin/keys rotate OLD_ID` once, substituting that ID. A stale ID is
+   rejected. After an interrupted command check status before retrying.
+   Readers refresh within five seconds or on a miss. PostgreSQL rejects
+   stale encrypted writes. Retry those operations after refresh.
+3. Preview counts with `bin/keys reencrypt --dry-run`. Run
+   `bin/keys reencrypt 100` repeatedly. Each transaction processes at most
+   the requested size (1–500) per group of providers, MCP connections,
+   webhook keys and SIP logins. Locked rows are skipped and remain counted.
+   Retry failed batches after correcting errors. A zero processed count
+   alone does not mean all rows were updated.
+4. Run `bin/keys prune 100` to remove claimed or expired OAuth attempts.
+   Allow pending authorizations to complete or expire. Check status again.
+   Every table must show zero references to the old ID. Investigate any
+   residual destination credentials before continuing.
+5. Drain outstanding work that used the old key. Run `bin/keys verify`,
+   then `bin/keys retire OLD_ID`. Active and referenced keys cannot be
+   retired. Run verification again and back up the new state. At most
+   32 data keys may coexist.
 
-4. Repeat until provider, MCP and tenant webhook stores each report an empty
-   `remaining_by_key`. Inspect the prune command's `pending_by_key`.
-   Retain old keys until pending OAuth attempts are
-   claimed or expired and removed. A zero count from one store is insufficient.
-5. Remove the old key only after all writers/operations have switched, then
-   restart and verify credential reads with the new key alone.
+For an unreadable keyring, stop and check the database and installation
+key against the matching protected backups. Restore both into isolation
+and run `bin/keys verify` before reopening traffic. Never clear the key
+table or generate a replacement key for an existing database.
 
-Re-encryption includes revoked rows and preserves identity/version/status. A
-failed batch commits no partial replacement. Never change bytes under an existing
-key ID. Packaged equivalents of these Mix commands remain delivery work.
+There is no in-place installation key replacement command. If the root
+leaks, isolate the installation, rotate upstream credentials and webhook
+trust, and provision a clean installation with independent secrets.
+Rotating data keys alone cannot protect previously exposed backups.
 
 ## Backup, restart and retention
 
-Back up PostgreSQL, object storage and the keyring through their respective host
-mechanisms. Keep the keyring recoverable separately from database backups. A
+Back up PostgreSQL, object storage and the installation key through their respective host
+mechanisms. Keep the installation key recoverable separately from database backups. A
 restore drill must verify decryption and artifact access as well as table recovery.
 There is no packaged automated backup/restore procedure yet.
 

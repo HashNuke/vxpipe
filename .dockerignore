@@ -11,6 +11,7 @@
 !config/runtime.exs
 !bin/patch-hex-diagnostics
 !rel/overlays/bin/migrate
+!rel/overlays/bin/keys
 !apps/*/mix.exs
 !apps/*/lib/**/*.ex
 !apps/vxpipe_agent_runtime/priv/prompts/*.md

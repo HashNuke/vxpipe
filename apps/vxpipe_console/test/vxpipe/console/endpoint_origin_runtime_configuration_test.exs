@@ -46,6 +46,17 @@ defmodule Vxpipe.Console.EndpointOriginRuntimeConfigurationTest do
     %{runtime: runtime}
   end
 
+  test "missing production setup token disables fresh setup on every host", %{runtime: runtime} do
+    System.put_env("SECRET_KEY_BASE", String.duplicate("s", 64))
+    System.put_env("DATABASE_URL", "postgres://localhost/app")
+
+    for host <- ["selfhost.example.test", "voice.up.railway.app"] do
+      System.put_env("APP_HOST", host)
+      config = Config.Reader.read!(runtime, env: :prod)
+      assert get_in(config, [:vxpipe_identity, :dependencies, :setup_token_digest]) == :missing
+    end
+  end
+
   test "managed ingress, setup and bucket settings are selected explicitly", %{runtime: runtime} do
     System.put_env(%{
       "APP_HOST" => "Voice.example.test",

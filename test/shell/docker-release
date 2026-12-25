@@ -9,6 +9,7 @@ hardening=(--read-only --tmpfs /tmp:rw,noexec,nosuid,nodev --cap-drop ALL --secu
 docker run --rm "${hardening[@]}" --entrypoint sh "$image" -ec '
   test "$(id -u)" = 65532
   test -x bin/migrate
+  test -x bin/keys
   test -x bin/vxpipe
   test -x lib/vxpipe_gateway-"$1"/priv/sip_g722
   test -f lib/vxpipe_gateway-"$1"/priv/bundlex/nif/speech_opus_decoder.so
@@ -58,12 +59,14 @@ for attempt in {1..60}; do
   sleep 1
 done
 export DATABASE_URL="postgres://postgres:$POSTGRES_PASSWORD@db/postgres"
-export APP_HOST=smoke.example.test PORT=4000 VXPIPE_CREDENTIAL_KEY_ID=primary
+export APP_HOST=smoke.example.test PORT=4000
 SECRET_KEY_BASE=$(openssl rand -hex 32)
 export SECRET_KEY_BASE
-export VXPIPE_CREDENTIAL_KEYS="{\"primary\":\"$(openssl rand -base64 32)\"}"
+VXPIPE_ENCRYPTION_KEY=$(openssl rand -hex 32)
+VXPIPE_SETUP_TOKEN=$(openssl rand -hex 32)
+export VXPIPE_ENCRYPTION_KEY VXPIPE_SETUP_TOKEN
 options=("${hardening[@]}" --network "$network" -e DATABASE_URL -e APP_HOST -e PORT -e SECRET_KEY_BASE
-  -e VXPIPE_CREDENTIAL_KEY_ID -e VXPIPE_CREDENTIAL_KEYS)
+  -e VXPIPE_ENCRYPTION_KEY -e VXPIPE_SETUP_TOKEN)
 docker run --rm "${options[@]}" --entrypoint /app/bin/vxpipe "$image" eval '
   :utf8 = :file.native_name_encoding()
   [:g722, :pcmu] = Vxpipe.Gateway.Telephony.SIP.G722.capabilities(%{}, [:telnyx])
@@ -100,4 +103,6 @@ page=$(curl -kfs --retry 8 --retry-all-errors --retry-delay 1 --max-time 5 "$ori
 [[ $page =~ /assets/admin-[a-f0-9]+\.js ]] || { echo "Missing Console script" >&2; exit 1; }
 curl -kfsS --max-time 10 "$origin${BASH_REMATCH[0]}" >/dev/null
 echo "$image passed native inference, migrations, health and HTTPS Console checks"
-python3 test/shell/railway-template.py "$image" "${hardening[@]}" --network "$network"
+docker exec "$db" createdb -U postgres railway
+export DATABASE_URL="postgres://postgres:$POSTGRES_PASSWORD@db/railway"
+SMOKE_POSTGRES="$db" python3 test/shell/railway-template.py "$image" "${hardening[@]}" --network "$network"

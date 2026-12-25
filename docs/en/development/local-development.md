@@ -20,7 +20,13 @@ bin/dev
 
 Run setup in each checkout/worktree. It fetches the locked dependencies, builds assets,
 creates local secrets and migrates isolated development and test databases.
-Rerunning preserves existing local configuration and data.
+Fresh checkouts generate one `VXPIPE_ENCRYPTION_KEY` in `.env`. Keep it with
+your local secrets. Rerunning setup preserves the entire file. When replacing
+an older checkout that uses `VXPIPE_CREDENTIAL_KEYS`, use a fresh worktree and
+its isolated database. Keep the old database and its original keys together
+if you need that data. Changing the key cannot convert an existing database.
+Use `bin/dev` to load the file or export the settings before starting Mix.
+If `.env` goes missing after setup, restore it from backup before rerunning.
 Use `bin/setup --with-lynx` when working on the formal verification lane.
 
 Setup prints Console and Storybook URLs. `bin/dev` loads the checkout's `.env` and

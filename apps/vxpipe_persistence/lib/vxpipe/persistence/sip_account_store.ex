@@ -191,7 +191,8 @@ defmodule Vxpipe.Persistence.SIPAccountStore do
     end
   end
 
-  defp identity(tenant, row) do
+  @doc false
+  def identity(tenant, row) do
     %ProviderCredential{
       id: row.public_id,
       version: row.version,

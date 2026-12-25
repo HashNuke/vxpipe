@@ -7,6 +7,29 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Setup: Story = { args: { initialPath: "/auth/setup" } };
+export const ProtectedSetup: Story = {
+  args: { initialPath: "/auth/setup", setupProof: "fixture-proof", theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /Continue/ }));
+    await userEvent.type(canvas.getByLabelText("Email"), "owner@example.test");
+    for (const label of ["Password", "Confirm password"]) {
+      await userEvent.type(canvas.getByLabelText(label), "an example passphrase");
+    }
+    const proof = canvas.getByLabelText("Local setup proof");
+    const submit = canvas.getByRole("button", { name: /Create Superadmin account/ });
+    await userEvent.type(proof, "incorrect");
+    await userEvent.click(submit);
+    await canvas.findByText("Your role does not allow this action.");
+    await userEvent.clear(proof);
+    for (const label of ["Password", "Confirm password"]) {
+      await userEvent.type(canvas.getByLabelText(label), "an example passphrase");
+    }
+    await userEvent.type(proof, "fixture-proof");
+    await userEvent.click(submit);
+    await canvas.findByRole("heading", { name: /Installation/ });
+  },
+};
 export const SuperadminStep: Story = { args: { initialPath: "/auth/setup" }, play: async ({ canvasElement }) => {
   await userEvent.click(within(canvasElement).getByRole("button", { name: /Continue/ }));
 } };

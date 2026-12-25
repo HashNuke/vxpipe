@@ -8,7 +8,7 @@ mkdir "$work/input"
 if [[ -f .dockerignore ]]; then cp .dockerignore "$work/input/"; fi
 required=(VERSION apps/vxpipe_gateway/c_src/vxpipe_gateway/speech_opus_decoder.c
   apps/vxpipe_gateway/native/g722/Cargo.lock apps/vxpipe_console/assets/src/admin/setupCatalog.json
-  apps/vxpipe_call_engine/priv/speech/silero_v6.2.3.onnx rel/overlays/bin/migrate)
+  apps/vxpipe_call_engine/priv/speech/silero_v6.2.3.onnx rel/overlays/bin/migrate rel/overlays/bin/keys)
 excluded=(.env .aws/credentials .git/config .vxpipe/backup.sql _build/prod/rel/vxpipe/bin/vxpipe
   deps/plug/mix.exs erl_crash.dump apps/vxpipe_console/assets/.env.local
   apps/vxpipe_console/assets/node_modules/pkg/index.js apps/vxpipe_console/priv/static/assets/app.js

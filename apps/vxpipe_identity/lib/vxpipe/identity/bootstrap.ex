@@ -1,6 +1,6 @@
 defmodule Vxpipe.Identity.Bootstrap do
   @moduledoc """
-  First-Superadmin setup. Fresh installs can require a deployment token. Upgraded
+  First-Superadmin setup. Production installs require a deployment token. Upgraded
   databases require a trusted single-use local setup proof consumed atomically.
   """
 
@@ -13,9 +13,7 @@ defmodule Vxpipe.Identity.Bootstrap do
 
     case installations.fetch() do
       {:ok, %{setup_completed_at: nil, mode: :first_run}} ->
-        if deps[:setup_token_digest],
-          do: {:ok, :pending_operator_proof},
-          else: {:ok, :pending_first_run}
+        first_run_status(deps[:setup_token_digest])
 
       {:ok, %{setup_completed_at: nil, mode: :operator_required}} ->
         {:ok, :pending_operator_proof}
@@ -30,6 +28,11 @@ defmodule Vxpipe.Identity.Bootstrap do
         error
     end
   end
+
+  @doc false
+  def first_run_status(:missing), do: {:error, :unavailable}
+  def first_run_status(nil), do: {:ok, :pending_first_run}
+  def first_run_status(_digest), do: {:ok, :pending_operator_proof}
 
   @spec complete_first_run(map(), String.t(), String.t(), String.t(), map()) ::
           {:ok, %{token: String.t(), user: map()}} | {:error, term()}
@@ -93,6 +96,19 @@ defmodule Vxpipe.Identity.Bootstrap do
 
       error ->
         error
+    end
+  end
+
+  defp setup_operation(installations, :missing, action) do
+    case installations.fetch() do
+      {:ok, %{setup_completed_at: nil, mode: :operator_required}} ->
+        setup_operation(installations, nil, action)
+
+      {:ok, %{setup_completed_at: %DateTime{}}} ->
+        {:error, :already_completed}
+
+      _ ->
+        {:error, :unavailable}
     end
   end
 
