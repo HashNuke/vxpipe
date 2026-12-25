@@ -12,11 +12,25 @@ process, so start with one replica.
 
 ## Optional resource limits
 
-After deployment, open each service’s **Settings → Deploy → Replica Limits**.
-For a small installation, start with 1 vCPU for VxPipe, 0.5 vCPU for Postgres
-and 1 GB of RAM for each. The hosted template leaves these settings at Railway’s
-defaults. Monitor CPU and memory during concurrent calls before reducing them.
-See [Railway’s replica limits](https://docs.railway.com/pricing/cost-control#replica-limits).
+Railway uses your plan’s default limits when you deploy the template. You can
+change the maximum CPU and memory available to each replica after deployment.
+For a small installation, try these starting limits.
+
+| Service | CPU | Memory |
+| --- | ---: | ---: |
+| VxPipe | 1 vCPU | 1 GB |
+| Postgres | 0.5 vCPU | 1 GB |
+
+1. Let active calls finish before applying changes. A redeployment interrupts calls.
+2. Open **VxPipe → Settings → Deploy → Replica Limits** in your Railway project.
+   Set the CPU and memory limits, then repeat for **Postgres**.
+3. Review and deploy the staged changes. Confirm both services are healthy
+   and reopen **Replica Limits** on each service to verify the saved values.
+4. Check each service’s **Metrics** tab during typical call traffic, including
+   concurrent calls. Raise the limits if usage regularly approaches the cap.
+
+See [Railway’s replica limits](https://docs.railway.com/pricing/cost-control#replica-limits)
+and [service metrics](https://docs.railway.com/observability/metrics).
 
 ## Choose a region
 
