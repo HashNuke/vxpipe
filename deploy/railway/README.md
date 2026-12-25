@@ -4,15 +4,25 @@
 
 ## About Hosting VxPipe
 
-This template provisions VxPipe, PostgreSQL and a private storage bucket for call details and recordings. Railway automatically configures networking, database connections and installation secrets.
-
-Start with a single VxPipe replica.
+Railway connects VxPipe to its database and storage, sets up HTTPS and generates installation secrets.
 
 ## Common Use Cases
 
 - AI receptionists and customer support
 - Automating handling and making phone calls
 - Website voice assistants
+
+## Why Deploy VxPipe on Railway?
+
+You can deploy from the official VxPipe image without building it or managing a server.
+
+## Dependencies for VxPipe
+
+The template includes PostgreSQL for application data and a private bucket for recordings. Start with one VxPipe replica.
+
+### Deployment Dependencies
+
+You can create your account without provider credentials. Add [provider credentials](https://vxpipe.com/en/docs/usage/integrations/) when you’re ready to make calls.
 
 ## After Deployment
 
@@ -27,5 +37,4 @@ Start with a single VxPipe replica.
 ## Documentation
 
 - [Railway installation and configuration](https://vxpipe.com/en/docs/usage/install/railway/)
-- [Integrations and credentials](https://vxpipe.com/en/docs/usage/integrations/)
 - [Backups and recovery](https://vxpipe.com/en/docs/usage/operations/#backup-restart-and-retention)

@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/NQUh1I)
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/vxpipe)
 
 The template provisions VxPipe, PostgreSQL with persistent storage and a
 private [Railway Bucket](https://docs.railway.com/storage-buckets). Choose a

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import runpy
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 root = Path(__file__).resolve().parents[2]
 config = json.loads((root / "deploy/railway/template.json").read_text())
@@ -16,15 +16,24 @@ class OverviewTest(unittest.TestCase):
     def setUp(self):
         self.sync = runpy.run_path(str(root / "bin/railway-overview"))["sync"]
         self.template = {
-            "id": "owned", "code": "NQUh1I", "name": "VxPipe", "status": "PUBLISHED",
+            "id": "owned", "code": "vxpipe", "name": "VxPipe", "status": "PUBLISHED",
             "publishingAllowance": {"__typename": "TemplatePublishingAllowance"},
             "category": "AI/ML", "description": "Voice agents", "image": "logo",
             "demoProjectId": "demo", "readme": "old", "serializedConfig": copy.deepcopy(config),
         }
         self.api = Mock(side_effect=[
             {"template": self.template},
-            {"templatePublish": {"code": "NQUh1I", "status": "PUBLISHED"}},
+            {"templatePublish": {"code": "vxpipe", "status": "PUBLISHED"}},
         ])
+
+    @patch.dict("os.environ", RAILWAY_API_TOKEN="test-token")
+    @patch("urllib.request.urlopen")
+    def test_identifies_the_release_client_to_railway(self, urlopen):
+        graphql = runpy.run_path(str(root / "bin/railway-overview"))["graphql"]
+        urlopen.return_value.__enter__.return_value.read.return_value = b'{"data":{"ok":true}}'
+        graphql("{ __typename }", {})
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_header("User-agent"), "VxPipe-Railway-Overview/1.0")
 
     def test_only_updates_overview_on_matching_published_template(self):
         self.sync(self.api, version, True)
