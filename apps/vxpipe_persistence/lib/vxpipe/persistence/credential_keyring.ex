@@ -9,17 +9,7 @@ defmodule Vxpipe.Persistence.CredentialKeyring do
 
   @spec new(term(), term()) :: {:ok, t()} | {:error, :invalid_credential_keyring}
   def new(current_key_id, keys) when is_map(keys) and not is_struct(keys) do
-    build(current_key_id, keys, 32)
-  end
-
-  def new(_id, _keys), do: {:error, :invalid_credential_keyring}
-
-  # One spare slot lets a full legacy ring rotate before its first retirement.
-  def managed(id, keys) when is_map(keys) and not is_struct(keys), do: build(id, keys, 33)
-  def managed(_, _), do: {:error, :invalid_credential_keyring}
-
-  defp build(current_key_id, keys, limit) do
-    if map_size(keys) in 1..limit//1 and Map.has_key?(keys, current_key_id) and
+    if map_size(keys) in 1..32 and Map.has_key?(keys, current_key_id) and
          Enum.all?(keys, fn {id, key} ->
            valid_id?(id) and is_binary(key) and byte_size(key) == 32
          end) do
@@ -29,27 +19,20 @@ defmodule Vxpipe.Persistence.CredentialKeyring do
     end
   end
 
-  @spec from_config(term(), term()) :: {:ok, t() | nil} | {:error, :invalid_credential_keyring}
-  def from_config(nil, nil), do: {:ok, nil}
+  def new(_id, _keys), do: {:error, :invalid_credential_keyring}
 
-  def from_config(id, encoded)
+  def from_envelope(id, encoded)
       when is_binary(id) and is_binary(encoded) and byte_size(encoded) <= 16_384 do
-    decode(id, encoded, 32)
-  end
-
-  def from_config(_id, _encoded), do: {:error, :invalid_credential_keyring}
-
-  def from_envelope(id, encoded), do: decode(id, encoded, 33)
-
-  defp decode(id, encoded, limit) do
-    with {keys, :ok, ""} when is_map(keys) and map_size(keys) in 1..limit//1 <-
+    with {keys, :ok, ""} when is_map(keys) and map_size(keys) in 1..32 <-
            JSON.decode(encoded, :ok, object_finish: &unique_keys/2),
          {:ok, keys} <- decode_keys(keys) do
-      build(id, keys, limit)
+      new(id, keys)
     else
       _invalid -> {:error, :invalid_credential_keyring}
     end
   end
+
+  def from_envelope(_, _), do: {:error, :invalid_credential_keyring}
 
   defp unique_keys(pairs, acc) do
     keys = Map.new(pairs)

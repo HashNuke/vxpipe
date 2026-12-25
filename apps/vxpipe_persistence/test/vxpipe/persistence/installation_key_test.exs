@@ -50,13 +50,13 @@ defmodule Vxpipe.Persistence.InstallationKeyTest do
              InstallationKey.wrap(root, put_elem(context, 2, "one"), ring)
   end
 
-  test "legacy settings reject duplicate IDs even with different JSON escapes" do
+  test "envelopes reject duplicate IDs even with different JSON escapes" do
     value = Base.encode64(:crypto.strong_rand_bytes(32))
     encoded = ~s({"a":"#{value}","\\u0061":"#{value}"})
-    assert {:error, :invalid_credential_keyring} = CredentialKeyring.from_config("a", encoded)
+    assert {:error, :invalid_credential_keyring} = CredentialKeyring.from_envelope("a", encoded)
   end
 
-  test "a full import has a single rotation slot and invalid rings cannot be persisted" do
+  test "invalid or oversized rings cannot be persisted" do
     keys = Map.new(1..32, fn n -> {Integer.to_string(n), :crypto.strong_rand_bytes(32)} end)
     {:ok, root} = InstallationKey.parse(Base.encode16(:crypto.strong_rand_bytes(32)))
     {:ok, ring} = CredentialKeyring.new("1", keys)
@@ -75,11 +75,7 @@ defmodule Vxpipe.Persistence.InstallationKeyTest do
                InstallationKey.wrap(root, context, %{ring | keys: invalid})
     end
 
-    {:ok, expanded} =
-      CredentialKeyring.managed("33", Map.put(keys, "33", :crypto.strong_rand_bytes(32)))
-
-    next = {"installation", 3, "33"}
-    assert {:ok, blob} = InstallationKey.wrap(root, next, expanded)
-    assert {:ok, ^expanded} = InstallationKey.unwrap(root, next, blob)
+    assert {:error, :invalid_credential_keyring} =
+             CredentialKeyring.new("33", Map.put(keys, "33", :crypto.strong_rand_bytes(32)))
   end
 end

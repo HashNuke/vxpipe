@@ -8,52 +8,27 @@ defmodule Vxpipe.Persistence.InstallationKeyStore do
   def initialize(repo, root) do
     locked(repo, root, fn
       nil, true ->
-        if KeyInventory.fresh?(repo), do: generate(%{}), else: {:error, :key_import_required}
+        if KeyInventory.fresh?(repo), do: generate(%{}), else: {:error, :uninitialized_keyring}
 
       nil, false ->
-        {:error, :key_import_required}
+        {:error, :uninitialized_keyring}
 
       ring, _ ->
         {:ok, ring}
-    end)
-  end
-
-  def adopt(repo, root) do
-    locked(repo, root, fn
-      nil, _ ->
-        if MapSet.size(KeyInventory.referenced(repo)) == 0,
-          do: generate(%{}),
-          else: {:error, :key_import_required}
-
-      ring, _ ->
-        {:ok, ring}
-    end)
-  end
-
-  def import_legacy(repo, root, %CredentialKeyring{} = legacy) do
-    locked(repo, root, fn
-      current, _ when is_nil(current) or current == legacy ->
-        with :ok <- validate_references(repo, legacy),
-             :ok <- Vxpipe.Persistence.LegacyKeyImport.verify(repo, legacy) do
-          {:ok, legacy}
-        end
-
-      _, _ ->
-        {:error, :key_import_conflict}
     end)
   end
 
   def load(repo, root) do
     with {:ok, _state, ring} <- read(repo, root, "") do
-      if ring, do: {:ok, ring}, else: {:error, :key_import_required}
+      if ring, do: {:ok, ring}, else: {:error, :uninitialized_keyring}
     end
   end
 
   def rotate(repo, root, expected) do
     locked(repo, root, fn
-      nil, _ -> {:error, :key_import_required}
+      nil, _ -> {:error, :uninitialized_keyring}
       %{current_key_id: id}, _ when id != expected -> {:error, :stale_key_id}
-      %{keys: keys}, _ when map_size(keys) >= 33 -> {:error, :keyring_full}
+      %{keys: keys}, _ when map_size(keys) >= 32 -> {:error, :keyring_full}
       ring, _ -> generate(ring.keys)
     end)
   end
@@ -61,7 +36,7 @@ defmodule Vxpipe.Persistence.InstallationKeyStore do
   def retire(repo, root, id) do
     locked(repo, root, fn
       nil, _ ->
-        {:error, :key_import_required}
+        {:error, :uninitialized_keyring}
 
       ring, _ ->
         with :ok <-
@@ -70,7 +45,7 @@ defmodule Vxpipe.Persistence.InstallationKeyStore do
                  Map.has_key?(ring.keys, id),
                  MapSet.member?(KeyInventory.referenced(repo), id)
                ) do
-          CredentialKeyring.managed(ring.current_key_id, Map.delete(ring.keys, id))
+          CredentialKeyring.new(ring.current_key_id, Map.delete(ring.keys, id))
         end
     end)
   end
@@ -86,7 +61,7 @@ defmodule Vxpipe.Persistence.InstallationKeyStore do
 
     if Map.has_key?(keys, id),
       do: {:error, :duplicate_key_id},
-      else: CredentialKeyring.managed(id, Map.put(keys, id, :crypto.strong_rand_bytes(32)))
+      else: CredentialKeyring.new(id, Map.put(keys, id, :crypto.strong_rand_bytes(32)))
   end
 
   defp locked(repo, root, operation) do

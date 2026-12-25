@@ -28,7 +28,7 @@ defmodule Vxpipe.Persistence.InstallationKey do
         {_, _, id} = context,
         %CredentialKeyring{current_key_id: id} = ring
       ) do
-    with {:ok, _} <- CredentialKeyring.managed(id, ring.keys),
+    with {:ok, _} <- CredentialKeyring.new(id, ring.keys),
          false <- root in Map.values(ring.keys) do
       nonce = :crypto.strong_rand_bytes(12)
       payload = JSON.encode!(Map.new(ring.keys, fn {id, key} -> {id, Base.encode64(key)} end))

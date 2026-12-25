@@ -168,7 +168,7 @@ def main(image, *options):
            "eval", common + """
              true = repo.exists?(Vxpipe.Persistence.Schema.TenantWebhookKey)
              {:ok, :ok} = repo.transaction(fn ->
-               Vxpipe.Persistence.LegacyKeyImport.verify(repo, ring)
+               Vxpipe.Persistence.CredentialVerification.verify(repo, ring)
              end)
              :ok
            end)

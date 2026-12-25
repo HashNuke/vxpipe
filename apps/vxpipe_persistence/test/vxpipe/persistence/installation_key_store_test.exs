@@ -25,10 +25,10 @@ defmodule Vxpipe.Persistence.InstallationKeyStoreTest do
     assert {:error, :missing_installation_key_state} = InstallationKeyStore.initialize(Repo, root)
   end
 
-  test "a populated installation requires an explicit upgrade", %{root: root} do
+  test "a populated installation never receives a replacement keyring", %{root: root} do
     Repo.query!("UPDATE authentication_installations SET bootstrap_mode = 'operator_required'")
-    assert {:error, :key_import_required} = InstallationKeyStore.initialize(Repo, root)
-    assert {:error, :key_import_required} = InstallationKeyStore.load(Repo, root)
+    assert {:error, :uninitialized_keyring} = InstallationKeyStore.initialize(Repo, root)
+    assert {:error, :uninitialized_keyring} = InstallationKeyStore.load(Repo, root)
   end
 
   test "the inventory covers all credential key ID columns and installs database guards" do
@@ -83,10 +83,10 @@ defmodule Vxpipe.Persistence.InstallationKeyStoreTest do
              Repo.query(insert, [tenant.id, old])
   end
 
-  test "legacy classification survives cleanup", %{root: root} do
+  test "populated classification survives cleanup", %{root: root} do
     Repo.query!("DELETE FROM installation_keys")
     Repo.query!("INSERT INTO installation_keys (fresh) VALUES (false)")
-    assert {:error, :key_import_required} = InstallationKeyStore.initialize(Repo, root)
+    assert {:error, :uninitialized_keyring} = InstallationKeyStore.initialize(Repo, root)
   end
 
   test "an initialized database cannot revert to uninitialized state", %{root: root} do

@@ -1,5 +1,5 @@
-defmodule Vxpipe.Persistence.LegacyKeyImport do
-  @moduledoc "Authenticates existing envelopes during an offline import without rewriting records."
+defmodule Vxpipe.Persistence.CredentialVerification do
+  @moduledoc "Authenticates existing envelopes during restore checks without rewriting records."
   import Ecto.Query
 
   alias Vxpipe.Persistence.{
@@ -41,7 +41,7 @@ defmodule Vxpipe.Persistence.LegacyKeyImport do
         :ok
 
       true ->
-        {:error, :legacy_authentication_failed}
+        {:error, :credential_verification_failed}
     end
   end
 
