@@ -3,6 +3,14 @@
 This template deploys VxPipe, PostgreSQL and a private bucket for call details
 and recordings. Railway generates the setup token and encryption keys.
 
+## Common Use Cases
+
+- AI receptionists and customer support
+- Automating handling and making phone calls
+- Website voice assistants
+
+## Installation
+
 1. Choose a bucket region close to your services and click **Deploy**.
 2. Once deployment finishes, open **VxPipe → Variables** in Railway.
    Save `VXPIPE_ENCRYPTION_KEY` and `SECRET_KEY_BASE` in a password manager.
