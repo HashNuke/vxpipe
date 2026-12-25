@@ -90,7 +90,14 @@ defmodule Vxpipe.Gateway.AudioQuality.PlayoutTest do
     codec = if transport == :webrtc, do: :opus, else: :pcmu
 
     quality_options = [
-      open: fn _room -> {:ok, parent} end,
+      open: fn _room ->
+        # A round trip from the observer to the sink orders the monitor signal
+        # before teardown. Otherwise a fast shutdown can yield :noproc.
+        {:monitors, [process: sink]} = Process.info(self(), :monitors)
+        _ = :sys.get_state(sink)
+        send(parent, {:observing, sink})
+        {:ok, parent}
+      end,
       publish: fn pid, sample ->
         send(pid, {:sample, sample})
         :ok
@@ -122,7 +129,7 @@ defmodule Vxpipe.Gateway.AudioQuality.PlayoutTest do
               send_rtp: fn _, _, _ -> :ok end
             ]
 
-        {start_supervised!({AudioEgress, opts}), AudioEgress}
+        {start_observed_sink(AudioEgress, opts), AudioEgress}
       else
         opts =
           options ++
@@ -132,7 +139,7 @@ defmodule Vxpipe.Gateway.AudioQuality.PlayoutTest do
               pipeline_options: [test_observer: self()]
             ]
 
-        sink = start_supervised!({AudioOutput, opts})
+        sink = start_observed_sink(AudioOutput, opts)
         assert :ok = AudioOutput.start_pipeline(sink)
         assert_receive {:test_audio_output_pipeline_started, id, _, ^sink}
         send(sink, {:vxpipe_audio_output_pipeline_ready, id})
@@ -140,6 +147,12 @@ defmodule Vxpipe.Gateway.AudioQuality.PlayoutTest do
       end
 
     {sink, clock, leg, module}
+  end
+
+  defp start_observed_sink(module, opts) do
+    sink = start_supervised!({module, opts})
+    assert_receive {:observing, ^sink}
+    sink
   end
 
   defp advance(sink, clock, now) do
