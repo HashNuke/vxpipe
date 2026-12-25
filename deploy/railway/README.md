@@ -1,7 +1,12 @@
-# Install VxPipe on Railway
+# Deploy and Host VxPipe with Railway
 
-This template deploys VxPipe, PostgreSQL and a private bucket for call details
-and recordings. Railway generates the setup token and encryption keys.
+[VxPipe](https://vxpipe.com) is an open-source voice agent platform for building and running AI-powered phone and browser conversations.
+
+## About Hosting VxPipe
+
+This template provisions VxPipe, PostgreSQL and a private storage bucket for call details and recordings. Railway automatically configures networking, database connections and installation secrets.
+
+Start with a single VxPipe replica.
 
 ## Common Use Cases
 
@@ -9,16 +14,18 @@ and recordings. Railway generates the setup token and encryption keys.
 - Automating handling and making phone calls
 - Website voice assistants
 
-## Installation
+## After Deployment
 
-1. Choose a bucket region close to your services and click **Deploy**.
-2. Once deployment finishes, open **VxPipe → Variables** in Railway.
-   Save `VXPIPE_ENCRYPTION_KEY` and `SECRET_KEY_BASE` in a password manager.
-   **Losing the encryption key makes saved credentials unreadable.**
-3. Copy `VXPIPE_SETUP_TOKEN`. Open `/auth/setup` on your VxPipe public domain,
-   confirm the URL and select **Continue**.
-4. Enter your email and password, paste the token into **Setup token** and
-   create your Superadmin account.
-5. Remove only `VXPIPE_SETUP_TOKEN` from Railway, redeploy VxPipe and sign in.
+1. Open **VxPipe → Variables** in Railway.
+2. Back up `VXPIPE_ENCRYPTION_KEY` and `SECRET_KEY_BASE` securely.
+3. Copy `VXPIPE_SETUP_TOKEN`.
+4. Open your VxPipe domain and complete the initial account setup using this token.
+5. Remove only `VXPIPE_SETUP_TOKEN` and deploy the staged changes.
 
-[Railway installation guide](https://vxpipe.com/en/docs/usage/install/railway/) · [Backups and recovery](https://vxpipe.com/en/docs/usage/operations/#backup-restart-and-retention)
+**Keep your encryption key safe.** Losing it makes stored credentials unreadable.
+
+## Documentation
+
+- [Railway installation and configuration](https://vxpipe.com/en/docs/usage/install/railway/)
+- [Integrations and credentials](https://vxpipe.com/en/docs/usage/integrations/)
+- [Backups and recovery](https://vxpipe.com/en/docs/usage/operations/#backup-restart-and-retention)
