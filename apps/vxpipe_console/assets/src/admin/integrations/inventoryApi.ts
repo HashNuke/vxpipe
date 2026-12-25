@@ -61,6 +61,13 @@ export function parseMcpConnection(value: unknown, tenantKey: string | null, all
     generation: value.generation, status: value.status as McpConnection["status"], toolCount: value.tool_count, canEdit: value.can_edit };
 }
 
+function storedLogo(value: Record<string, unknown>) {
+  const { asset_key: key, asset_format: format } = value;
+  if (typeof key !== "string" || key !== value.id || !/^[a-z][a-z0-9-]{0,63}$/.test(key) ||
+    typeof format !== "string" || !["png", "jpg", "ico", "gif", "svg", "webp"].includes(format)) return undefined;
+  return `https://storage.vxpipe.com/icons/${key}/logo.${format}`;
+}
+
 function entry(value: unknown, tenantKey: string | null): IntegrationEntry {
   if (!object(value) || !text(value.id, 128) || !text(value.name, 200) || !["provider", "mcp"].includes(String(value.kind)) ||
     !Array.isArray(value.connections) || typeof value.can_connect !== "boolean" || !object(value.connection)) throw invalid();
@@ -77,7 +84,7 @@ function entry(value: unknown, tenantKey: string | null): IntegrationEntry {
     provider: value.kind === "provider" ? value.connection.provider_id as SetupProviderId : undefined,
     capabilities: capabilities.map(value => value === "sts" ? "s2s" : value) as SetupProvider["capabilities"],
     summary: text(value.summary, 200) ? value.summary : "",
-    logoUrl: text(value.logo_url) && value.logo_url.startsWith("https://") ? value.logo_url : undefined,
+    logoUrl: storedLogo(value),
     connections: value.connections.map(connection), canConnect: value.can_connect,
     listing: !endpointSetup && value.kind === "mcp" ? parseListing(value) : undefined };
 }

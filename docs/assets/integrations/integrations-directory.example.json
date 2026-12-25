@@ -14,7 +14,8 @@
       "revision": 1,
       "name": "Example Calendar",
       "summary": "Appointment availability and bookings",
-      "logo_url": "https://directory.example.test/logos/example-calendar.png",
+      "asset_key": "example-calendar",
+      "asset_format": "png",
       "category_ids": [
         "calendar"
       ],

@@ -7,7 +7,8 @@ type RemoteIntegrationInfo = {
   revision: number;
   name: string;
   summary?: string;
-  logo_url?: string;
+  asset_key?: string;
+  asset_format?: string;
   category_ids: string[];
   documentation_url?: string;
   setup_url?: string;

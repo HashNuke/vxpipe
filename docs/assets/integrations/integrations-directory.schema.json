@@ -259,11 +259,12 @@
           "minLength": 1,
           "maxLength": 200
         },
-        "logo_url": {
+        "asset_key": {
           "type": "string",
-          "format": "uri",
-          "pattern": "^https://",
-          "maxLength": 2048
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "asset_format": {
+          "enum": ["png", "jpg", "ico", "gif", "svg", "webp"]
         },
         "category_ids": {
           "type": "array",
@@ -544,11 +545,12 @@
           "minLength": 1,
           "maxLength": 200
         },
-        "logo_url": {
+        "asset_key": {
           "type": "string",
-          "format": "uri",
-          "pattern": "^https://",
-          "maxLength": 2048
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "asset_format": {
+          "enum": ["png", "jpg", "ico", "gif", "svg", "webp"]
         },
         "category_ids": {
           "type": "array",
