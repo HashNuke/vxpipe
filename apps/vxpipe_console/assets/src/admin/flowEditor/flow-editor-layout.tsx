@@ -28,7 +28,7 @@ export function FlowEditorLayout({ document, selectedNodeId, issues, onConnect, 
     renderCanvas={({ arrangement, onSelectNode, onSelectEdge }) =>
       <FlowCanvas key={arrangement} {...{ document, selectedNodeId, issues, onConnect, onSelectNode, onSelectEdge }} />}
     renderHeader={({ arrange, openSettings }) =>
-      <FlowEditorHeader {...header} flowName={document.flowDefinition.name} readOnly={document.readOnly}
+      <FlowEditorHeader {...header} flowName={document.source.name} readOnly={document.readOnly}
         toolbar={<FlowEditorToolbar onAddNode={onAddNode} onArrangeNodes={arrange} onOpenCallSettings={openSettings}
           settingsIssues={issues?.$settings ?? 0} readOnly={document.readOnly || header.loading || header.saving || header.publishing} />} />} />;
 }

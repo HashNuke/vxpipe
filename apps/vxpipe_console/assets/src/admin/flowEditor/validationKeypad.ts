@@ -2,7 +2,7 @@ import { keypadKeys, keypadRows, transferIssue, variableIssue } from "./keypad-a
 import { keypadPressers, transferAllowlist } from "./participant-fields";
 import { Fields, type ObjectValue } from "./validationFields";
 
-export function validateKeypad(fields: Fields, flowDefinition: ObjectValue, participants: ObjectValue, owner: string, item: ObjectValue) {
+export function validateKeypad(fields: Fields, source: ObjectValue, participants: ObjectValue, owner: string, item: ObjectValue) {
   const rows = item.keypad_actions;
   if (rows === undefined) return;
   const path = ["participants", owner, "keypad_actions"];
@@ -29,7 +29,7 @@ export function validateKeypad(fields: Fields, flowDefinition: ObjectValue, part
       const reason = transferIssue(participants, owner, target, allowlist);
       if (reason) fields.issue(location, reason);
     } else if (row.type === "variable" && item.type === "agent" && fields.identifier(row.section, [...rowPath, "section"])) {
-      const issue = variableIssue(flowDefinition.call_variables, item, row.section, row.path);
+      const issue = variableIssue(source.call_variables, item, row.section, row.path);
       if (issue) fields.issue([...rowPath, issue.field], issue.reason);
     }
   });

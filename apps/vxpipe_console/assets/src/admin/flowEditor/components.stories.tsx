@@ -99,7 +99,7 @@ export const CanvasShell: Story = {
 };
 
 const invalid = pageSnapshot("invalid").document;
-agent(invalid.flowDefinition, "intake").first_message = { mode: "fixed_text", text: "" };
+agent(invalid.source, "intake").first_message = { mode: "fixed_text", text: "" };
 
 export const CanvasIssues: Story = {
   decorators: editor.decorators,

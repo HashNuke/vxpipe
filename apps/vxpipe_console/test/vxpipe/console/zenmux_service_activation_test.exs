@@ -1,7 +1,7 @@
 defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
   use ExUnit.Case, async: false
 
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler, PlanStartup}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, PlanStartup}
   alias Vxpipe.Calls.{Administration, ProviderCredentials, ProviderCredentialSource}
 
   alias Vxpipe.Persistence.{
@@ -51,9 +51,9 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
     assert {:ok, reopened} =
              Vxpipe.Calls.fetch_flow(tenant.key, draft.flow_id, draft.revision, options)
 
-    assert reopened.flow_definition["conversation_languages"] == ["cmn-Hans-CN", "en-US"]
+    assert reopened.source["conversation_languages"] == ["cmn-Hans-CN", "en-US"]
 
-    assert get_in(reopened.flow_definition, [
+    assert get_in(reopened.source, [
              "defaults",
              "capabilities",
              "text_to_speech",
@@ -70,7 +70,7 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
              )
 
     assert {:ok, spec} =
-             FlowDefinition.new(publication.flow_definition,
+             Flow.new(publication.source,
                resource_id: publication.flow_id,
                revision: publication.revision
              )
@@ -85,7 +85,7 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
                actor_id: "operator-test"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     opening = plan.participants["__entry__"].capabilities.text_to_speech
     assert opening.provider == "zenmux" and opening.credential_name == "voice"
@@ -143,7 +143,7 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
 
   defp source do
     %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Zenmux voice",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,

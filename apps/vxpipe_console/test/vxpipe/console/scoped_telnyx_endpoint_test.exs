@@ -141,7 +141,7 @@ defmodule Vxpipe.Console.ScopedTelnyxEndpointTest do
 
   defp publish_route(tenant, number, options) do
     source = %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Phone route",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,

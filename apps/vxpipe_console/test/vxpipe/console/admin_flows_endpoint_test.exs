@@ -261,7 +261,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
         assert published["flow"]["published"]
         assert {:ok, revision} = Vxpipe.Calls.fetch_flow(tenant.key, id, 1)
         assert revision.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
-        assert revision.flow_definition == source
+        assert revision.source == source
         refute inspect(published) =~ "synthetic-editor-private-marker"
 
         for invalid <- [
@@ -342,9 +342,10 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
         assert result["flow"]["revision"] == 1
         assert result["flow"]["published"] == false
         refute Map.has_key?(result["flow"], "flow_definition")
+        refute Map.has_key?(result["flow"], "source")
         id = result["flow"]["flow_id"]
         assert {:ok, stored} = Vxpipe.Calls.fetch_flow(tenant.key, id, 1)
-        assert stored.flow_definition == source
+        assert stored.source == source
       end
     end
 
@@ -419,6 +420,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       assert legacy["flow"]["latest_revision"] == 1
       assert legacy["flow"]["published_revision"] == nil
       refute Map.has_key?(created["flow"], "flow_definition")
+      refute Map.has_key?(created["flow"], "source")
     end
 
     test "canonical browser writes enforce CSRF and explicit credentials never fall back", %{
@@ -454,6 +456,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
       created = write(auth, :post, path, %{"flow_definition" => source})
       first = json_response(created, 201)["flow"]
       assert first["revision"] == 1
+      refute Map.has_key?(first, "source")
       assert first["flow_definition"] == source
       assert first["validation_errors"] == []
       assert [%{"participant_ref" => "caller", "published" => false}] = first["routes"]
@@ -854,7 +857,7 @@ defmodule Vxpipe.Console.AdminFlowsEndpointTest do
 
   defp editor_source do
     %{
-      "schema_version" => Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      "schema_version" => Vxpipe.CallEngine.Flow.schema_version(),
       "name" => "Editor spec",
       "incoming_call" => %{"caller" => "caller", "handled_by" => "assistant"},
       "defaults" => %{

@@ -3,12 +3,7 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
 
   import ExUnit.Assertions
 
-  alias Vxpipe.CallEngine.{
-    FlowDefinition,
-    CallInvocation,
-    FlowDefinitionCompiler,
-    TestCallStartup
-  }
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler, TestCallStartup}
 
   def flow(options \\ []) do
     morse_tts = %{provider: "morse", model: "morse", options: %{sample_rate: 48_000}}
@@ -80,7 +75,7 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
         else: participants
 
     %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{model_type: "llm", capabilities: defaults_capabilities},
       wait_sounds: Keyword.get(options, :wait_sounds),
@@ -92,7 +87,7 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
 
   def start(room_id, options \\ []) do
     assert {:ok, flow} =
-             FlowDefinition.new(flow(options), resource_id: "turn-flow", revision: 1)
+             Flow.new(flow(options), resource_id: "turn-flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -108,7 +103,7 @@ defmodule Vxpipe.CallEngine.TestTurnCall do
              )
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: Keyword.get(options, :host_tools, %{})
              })
 

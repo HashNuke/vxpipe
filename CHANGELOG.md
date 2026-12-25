@@ -47,14 +47,11 @@
 
 ### Changed
 
-- **Breaking** HTTP clients must send `flow_definition` when saving a flow
-  and read `flow.flow_definition` on detail requests. The old `source` field
-  is rejected. Platform MCP already uses `flow_definition`. The portable
-  document, IDs and revisions are unchanged.
-- Use `flow_definition` in the embedded `trusted_call` options and when reading
-  the output of `mix vxpipe.flow.show`.
-- In Elixir, replace `Vxpipe.CallEngine.Flow` and `FlowCompiler` with
-  `Vxpipe.CallEngine.FlowDefinition` and `FlowDefinitionCompiler`.
+- **Breaking** Send the JSON flow definition as `flow_definition` in HTTP
+  requests and read it from `flow.flow_definition` in detail responses.
+  `mix vxpipe.flow.show` also returns `flow_definition`. HTTP rejects the old
+  `source` field. Platform MCP already uses `flow_definition`. Flow IDs,
+  revisions and the portable document schema are unchanged.
 - Incoming flows now reject dialed or transfer-only staff as the first handler
   during validation. Select an agent or a human configured to receive new calls.
   Transfers to dialed staff still work.

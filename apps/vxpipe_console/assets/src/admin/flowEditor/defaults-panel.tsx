@@ -24,7 +24,7 @@ export function DefaultsPanel(props: DefaultsPanelProps) {
   const { document, catalog, issues, onChange } = props;
   const credentialNames = useContext(CredentialNamesContext);
   const client = useContext(ModelCatalogClientContext);
-  const mode = defaultAgentModelMode(document.flowDefinition);
+  const mode = defaultAgentModelMode(document.source);
   const current = useRef(props);
   const credentialsRef = useRef(credentialNames);
   const clientRef = useRef(client);
@@ -42,7 +42,7 @@ export function DefaultsPanel(props: DefaultsPanelProps) {
     const latest = () => current.current;
     const activeClient = clientRef.current;
     const missing = agentModelKinds[next].filter((kind) =>
-      !latest().document.flowDefinition.defaults?.capabilities?.[kind] &&
+      !latest().document.source.defaults?.capabilities?.[kind] &&
       !Object.values(latest().catalog[kind] ?? {}).some((models) => models.some((model) => model.default)));
     if (latest().document.readOnly) return;
     if (!missing.length || !activeClient) {
@@ -61,7 +61,7 @@ export function DefaultsPanel(props: DefaultsPanelProps) {
       const updates = await Promise.all(missing.map(async (kind) =>
         [kind, await firstProviderModels(activeClient, kind, (models) => models.some((model) => model.default), controller.signal)] as const));
       if (controller.signal.aborted || latest().document.readOnly) return;
-      if (defaultAgentModelMode(latest().document.flowDefinition) !== next) return;
+      if (defaultAgentModelMode(latest().document.source) !== next) return;
       const merged = { ...latest().catalog, ...Object.fromEntries(updates) } as ModelCatalog;
       latest().onChange(setDefaultAgentModelMode(latest().document, next, merged, credentialsRef.current));
     } catch {
@@ -74,7 +74,7 @@ export function DefaultsPanel(props: DefaultsPanelProps) {
 
   function field(kind: DefaultModelKind) {
     return (
-      <CapabilityFields conversationLanguages={document.flowDefinition.conversation_languages} kind={kind} path={["defaults", "capabilities", kind]} value={document.flowDefinition.defaults?.capabilities?.[kind]}
+      <CapabilityFields conversationLanguages={document.source.conversation_languages} kind={kind} path={["defaults", "capabilities", kind]} value={document.source.defaults?.capabilities?.[kind]}
         onChange={(selection) => onChange(setCapability(document, null, kind, selection))} catalog={catalog}
         issues={issues} disabled={document.readOnly} defaultLabel={kind === "speech_to_text" ? "Not configured" : "Choose provider"}
         defaultDisabled={kind !== "speech_to_text"} />

@@ -16,9 +16,9 @@ function sortedKeys(value: unknown): unknown {
 
 export function publicationFixture(state: PublicationState) {
   const { document } = pageSnapshot("default");
-  const intake = agent(document.flowDefinition, "intake");
+  const intake = agent(document.source, "intake");
   intake.prompt = "Welcome the caller and help them schedule a new patient appointment. Ask for their preferred date, time and contact details.";
-  let published = state === "draft" ? undefined : stringifySourceJson(sortedKeys(document.flowDefinition));
+  let published = state === "draft" ? undefined : stringifySourceJson(sortedKeys(document.source));
   if (state === "unpublished") intake.prompt += " Confirm their preferred appointment time before finishing.";
   let publication: FlowPublication = {
     version: published ? 6 : null,
@@ -33,18 +33,18 @@ export function publicationFixture(state: PublicationState) {
     document, saved: { flowId: "appointments", revision: 10, publishedRevision: publication.revision, publication },
   };
   const execute: ExecuteEditorRequest = async request => {
-    const flowDefinition = stringifySourceJson(sortedKeys(request.flowDefinition));
+    const source = stringifySourceJson(sortedKeys(request.source));
     const now = new Date().toISOString();
     if (request.action === "save") {
-      publication = { ...publication, draftSavedAt: now, unpublishedChanges: !!published && published !== flowDefinition };
+      publication = { ...publication, draftSavedAt: now, unpublishedChanges: !!published && published !== source };
       saved = {
-        document: { ...document, flowDefinition: request.flowDefinition },
+        document: { ...document, source: request.source },
         saved: { ...saved.saved, revision: saved.saved.revision + 1, publication },
       };
       return { status: 201, ...saved.saved };
     }
-    if (flowDefinition !== published) {
-      published = flowDefinition;
+    if (source !== published) {
+      published = source;
       const version = (publication.version ?? 0) + 1;
       publication = {
         ...publication, version, revision: saved.saved.revision, unpublishedChanges: false,

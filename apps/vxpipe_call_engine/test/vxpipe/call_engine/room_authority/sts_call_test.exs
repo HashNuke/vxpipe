@@ -1,13 +1,7 @@
 defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
   use ExUnit.Case, async: false
 
-  alias Vxpipe.CallEngine.{
-    CallInvocation,
-    FlowDefinition,
-    FlowDefinitionCompiler,
-    ParticipantCapabilitySupervisor
-  }
-
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, ParticipantCapabilitySupervisor}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestCallStartup, TestTransferConnection}
@@ -483,7 +477,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
 
   defp compile_plan do
     source = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{model_type: "speech_to_speech", capabilities: %{}},
@@ -503,7 +497,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
       }
     }
 
-    assert {:ok, spec} = FlowDefinition.new(source, resource_id: "sts-room", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "sts-room", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -512,7 +506,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSCallTest do
                actor_id: "actor-sts-room"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 end

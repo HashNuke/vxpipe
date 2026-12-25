@@ -20,7 +20,7 @@ defmodule Vxpipe.Persistence.Test.DataRequestRegistration do
         flow_id: flow.id,
         revision: 1,
         schema_version: "20260912.01",
-        flow_definition: %{},
+        source: %{},
         source_digest: String.duplicate("a", 64),
         compiled_metadata: %{},
         validation_errors: []

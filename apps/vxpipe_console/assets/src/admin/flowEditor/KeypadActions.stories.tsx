@@ -38,8 +38,8 @@ function fixture(state: State) {
   }
   const document: SourceDocument = {
     readOnly: state === "readOnly",
-    flowDefinition: { ...editorStoryFixture.flowDefinition,
-      participants: { ...editorStoryFixture.flowDefinition.participants, intake: agent,
+    source: { ...editorStoryFixture.source,
+      participants: { ...editorStoryFixture.source.participants, intake: agent,
         billing: { type: "agent", prompt: "Help the caller with billing questions. Ask for the invoice reference and confirm the amount before discussing payment options.", name: "Billing" }, dispatch: { type: "agent", prompt: "Help the caller with dispatch requests. Confirm the delivery address and preferred time before arranging a pickup.", name: "Dispatch" },
         specialist: { type: "human", name: "Front desk", connection: { service: storyTelnyx.key, mode: "dial", admission: "transfer", number: "+15550001000" } } },
       call_variables: { sections: {
@@ -52,7 +52,7 @@ function fixture(state: State) {
     },
   };
   if (state === "human" || state === "humanAdd") {
-    document.flowDefinition.participants.specialist!.keypad_actions = {
+    document.source.participants.specialist!.keypad_actions = {
       self: {
         "9": { type: "transfer", participant: "intake" },
       },
@@ -63,10 +63,10 @@ function fixture(state: State) {
     };
   }
   if (state === "humanNoTargets") {
-    for (const [key, participant] of Object.entries(document.flowDefinition.participants)) {
-      if (participant.type === "agent") delete document.flowDefinition.participants[key];
+    for (const [key, participant] of Object.entries(document.source.participants)) {
+      if (participant.type === "agent") delete document.source.participants[key];
     }
-    document.flowDefinition.incoming_call = { ...document.flowDefinition.incoming_call!, handled_by: "specialist" };
+    document.source.incoming_call = { ...document.source.incoming_call!, handled_by: "specialist" };
   }
   return document;
 }

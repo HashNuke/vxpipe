@@ -11,38 +11,38 @@ import type { InspectorProps, ToolCatalog } from "./inspectorTypes";
 import { useIssueField } from "./issue-context";
 
 export function AgentPromptPanel({ document, onChange, issues, participantKey, catalog }: InspectorProps & { participantKey: string; catalog?: ToolCatalog }) {
-  const target = agent(document.flowDefinition, participantKey);
-  const outgoingHandler = document.flowDefinition.outgoing_call?.handled_by === participantKey;
+  const target = agent(document.source, participantKey);
+  const outgoingHandler = document.source.outgoing_call?.handled_by === participantKey;
   const defaultMode = outgoingHandler ? "agent_speaks_first" : "wait_for_input";
   const firstMessage = target.first_message;
   const savedMode = firstMessage?.mode;
   const mode = savedMode === "generated" ? "agent_speaks_first" : savedMode === "fixed" ? "fixed_text" : savedMode;
   const configured = Array.isArray(target.transfers) ? target.transfers : [];
   const transferOptions: TransferOption[] = configured
-    .filter((ref) => ref !== participantKey && isTransferDestination(document.flowDefinition, ref))
+    .filter((ref) => ref !== participantKey && isTransferDestination(document.source, ref))
     .map((ref) => {
-      const participant = document.flowDefinition.participants[ref];
+      const participant = document.source.participants[ref];
       return {
         ref,
-        label: effectiveParticipantName(document.flowDefinition, ref),
+        label: effectiveParticipantName(document.source, ref),
         kind: participant?.type === "agent" ? "agent" : "human",
       };
     });
 
-  const sections = document.flowDefinition.call_variables?.sections ?? {};
+  const sections = document.source.call_variables?.sections ?? {};
   const grants = target.variable_permissions ?? {};
   const variableOptions: VariableOption[] = Object.entries(sections).flatMap(([section, value]) => {
     if (!Object.hasOwn(grants, section) || !grants[section]?.includes("read")) return [];
     return Object.keys(value.schema.properties ?? {}).map((field) => ({ section, field }));
   });
 
-  const toolOptions = promptToolOptions(document.flowDefinition, participantKey, catalog);
+  const toolOptions = promptToolOptions(document.source, participantKey, catalog);
 
   const getDisplayLabel = (mention: PromptMention) => {
     if (mention.kind === "variable") return mention.text;
     if (mention.kind === "tool") return `@${promptToolLabel(mention.tool_ref, mention.target, catalog)}`;
-    if (!Object.hasOwn(document.flowDefinition.participants, mention.participant_ref)) return mention.text;
-    return `@${effectiveParticipantName(document.flowDefinition, mention.participant_ref)}`;
+    if (!Object.hasOwn(document.source.participants, mention.participant_ref)) return mention.text;
+    return `@${effectiveParticipantName(document.source, mention.participant_ref)}`;
   };
 
   return <AgentPromptPanelView participantKey={participantKey} issues={issues} readOnly={document.readOnly}
@@ -53,8 +53,8 @@ export function AgentPromptPanel({ document, onChange, issues, participantKey, c
     prompt={{
       value: target.prompt, mentions: target.prompt_mentions ?? [],
       transferOptions, toolOptions, variableOptions, getDisplayLabel,
-      onCommit: (prompt, mentions) => onChange(editSource(document, (flowDefinition) => {
-          const next = agent(flowDefinition, participantKey);
+      onCommit: (prompt, mentions) => onChange(editSource(document, (source) => {
+          const next = agent(source, participantKey);
           next.prompt = prompt;
           if (mentions.length) next.prompt_mentions = mentions;
           else delete next.prompt_mentions;

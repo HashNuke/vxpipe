@@ -8,8 +8,8 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    FlowDefinition,
-    FlowDefinitionCompiler,
+    Flow,
+    FlowCompiler,
     TestCallStartup,
     TestCollectingArchiveWriter,
     TestSelectiveAgentRuntimeModelProvider,
@@ -200,7 +200,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
       end
 
     assert {:ok, flow} =
-             FlowDefinition.new(source, resource_id: "transfer-guardrails", revision: 1)
+             Flow.new(source, resource_id: "transfer-guardrails", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -211,7 +211,7 @@ defmodule Vxpipe.CallEngine.TransferGuardrailRoomTest do
                room_id: unique_id("room")
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 

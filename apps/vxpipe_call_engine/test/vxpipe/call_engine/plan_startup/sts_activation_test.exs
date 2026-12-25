@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler, PlanStartup}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, PlanStartup}
   alias Vxpipe.Providers.MorseCode.STSSession
   alias Vxpipe.Providers.MorseCode.DuplexSTSSession
   alias Vxpipe.Providers.OpenAI.GPTLiveSession
@@ -298,7 +298,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
 
   defp compile_result(agent_caps, tools \\ %{}) do
     source = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       name: "STS activation",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{model_type: "speech_to_speech", capabilities: %{}},
@@ -318,7 +318,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
       }
     }
 
-    with {:ok, flow} <- FlowDefinition.new(source, resource_id: "sts", revision: 1),
+    with {:ok, flow} <- Flow.new(source, resource_id: "sts", revision: 1),
          {:ok, invocation} <-
            CallInvocation.new(
              %{flow: %{id: "sts", revision: 1}, transport: %{type: "web"}},
@@ -326,7 +326,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.STSActivationTest do
              actor_id: "operator-sts"
            ),
          {:ok, plan} <-
-           FlowDefinitionCompiler.compile(flow, invocation, %{
+           FlowCompiler.compile(flow, invocation, %{
              host_tools: %{
                "test_agent_tool" => Vxpipe.CallEngine.TestAgentTool,
                "echo_context" => Vxpipe.CallEngine.STSContextTool

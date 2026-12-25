@@ -3,7 +3,7 @@ defmodule Vxpipe.CallEngine.Tool.TenantTimezoneTest do
 
   alias Vxpipe.CallEngine.TenantTimezone
   alias Vxpipe.CallEngine.Tool.{Context, CurrentTime, PlatformCatalog}
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
   alias Vxpipe.CallEngine.Command.SendText
   alias Vxpipe.CallEngine.Room.Snapshot
 
@@ -111,7 +111,7 @@ defmodule Vxpipe.CallEngine.Tool.TenantTimezoneTest do
 
   test "call invocation pins tenant timezone into resolved plan" do
     flow_input = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{
         model_type: "llm",
@@ -140,7 +140,7 @@ defmodule Vxpipe.CallEngine.Tool.TenantTimezoneTest do
       limits: %{max_duration_ms: 60_000}
     }
 
-    assert {:ok, flow} = FlowDefinition.new(flow_input, resource_id: "tz-flow", revision: 1)
+    assert {:ok, flow} = Flow.new(flow_input, resource_id: "tz-flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -157,7 +157,7 @@ defmodule Vxpipe.CallEngine.Tool.TenantTimezoneTest do
              )
 
     assert invocation.tenant_timezone == "Asia/Kolkata"
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     assert plan.tenant_timezone == "Asia/Kolkata"
 
     snapshot = Snapshot.new(plan, "inc-tz", start_command_id: "cmd-tz")

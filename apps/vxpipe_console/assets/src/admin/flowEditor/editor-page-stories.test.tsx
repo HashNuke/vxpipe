@@ -62,8 +62,8 @@ test.each(["standalone", "journey"])("%s editor offers incoming connections with
 });
 
 test("the human-only keypad story does not change the handler for other stories", () => {
-  expect(HumanNoDestinations.args?.initialDocument?.flowDefinition.incoming_call?.handled_by).toBe("specialist");
-  expect(HumanDataTab.args?.initialDocument?.flowDefinition.incoming_call?.handled_by).toBe("intake");
+  expect(HumanNoDestinations.args?.initialDocument?.source.incoming_call?.handled_by).toBe("specialist");
+  expect(HumanDataTab.args?.initialDocument?.source.incoming_call?.handled_by).toBe("intake");
 });
 
 test("front desk shows its configured transfer provider", async () => {

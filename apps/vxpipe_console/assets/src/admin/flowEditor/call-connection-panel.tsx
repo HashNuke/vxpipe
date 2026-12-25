@@ -14,15 +14,15 @@ export function CallConnectionPanel({ lookups, catalog, ...props }: InspectorPro
   catalog: ModelCatalog;
 }) {
   const { document, onChange, issues } = props;
-  const { flowDefinition, readOnly } = document;
-  const key = flowDefinition.incoming_call?.caller ?? flowDefinition.outgoing_call?.callee ?? flowDefinition.entry_caller;
-  if (!key || !Object.hasOwn(flowDefinition.participants, key)) return <CallConnectionPanelView />;
+  const { source, readOnly } = document;
+  const key = source.incoming_call?.caller ?? source.outgoing_call?.callee ?? source.entry_caller;
+  if (!key || !Object.hasOwn(source.participants, key)) return <CallConnectionPanelView />;
   return <CallConnectionPanelView fields={{
-    name: <ParticipantNameField label={flowDefinition.outgoing_call ? "Callee name" : "Caller name"} document={document} onChange={onChange} issues={issues} participantKey={key} />,
+    name: <ParticipantNameField label={source.outgoing_call ? "Callee name" : "Caller name"} document={document} onChange={onChange} issues={issues} participantKey={key} />,
     handler: <EntryHandlerField {...props} />,
     connection: <ParticipantConnection {...props} participantKey={key} lookups={lookups} />,
-    ring: flowDefinition.outgoing_call && {
-      timeout: flowDefinition.outgoing_call.ring_timeout_ms,
+    ring: source.outgoing_call && {
+      timeout: source.outgoing_call.ring_timeout_ms,
       disabled: readOnly,
       issues,
       onChange: value => onChange(editSource(document, draft => {

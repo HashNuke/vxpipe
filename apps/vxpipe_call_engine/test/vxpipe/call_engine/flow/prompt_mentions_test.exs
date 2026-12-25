@@ -3,8 +3,8 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
 
   import Vxpipe.CallEngine.Test.PromptMentionFixtures
   alias Vxpipe.CallEngine.Error
-  alias Vxpipe.CallEngine.FlowDefinition
-  alias Vxpipe.CallEngine.FlowDefinitionCompiler
+  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowCompiler
 
   test "rejects unsorted, overlapping, and out-of-bounds ranges" do
     base_prompt = "Transfer to @Billing desk and {{case.status}}."
@@ -33,7 +33,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     unsorted = variable_flow_input(base_prompt, [variable, participant])
 
     assert {:error, %Error{code: :invalid_flow, details: %{"path" => path}}} =
-             FlowDefinition.new(unsorted, resource_id: "support", revision: 1)
+             Flow.new(unsorted, resource_id: "support", revision: 1)
 
     assert path == ["participants", "reception", "prompt_mentions", "1"]
 
@@ -42,16 +42,13 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     overlapping = variable_flow_input(base_prompt, [participant, overlapping_variable])
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(overlapping, resource_id: "support", revision: 1)
+             Flow.new(overlapping, resource_id: "support", revision: 1)
 
     # out of bounds
     oob = [%{participant | "end" => byte_size(base_prompt) + 10}]
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(variable_flow_input(base_prompt, oob),
-               resource_id: "support",
-               revision: 1
-             )
+             Flow.new(variable_flow_input(base_prompt, oob), resource_id: "support", revision: 1)
   end
 
   test "rejects slice mismatch, split character boundary, and missing leading @ " do
@@ -69,7 +66,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     ]
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
+             Flow.new(
                flow_input()
                |> put_in([:participants, "reception", :prompt], prompt)
                |> put_in([:participants, "reception", :prompt_mentions], mismatch)
@@ -92,7 +89,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     ]
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
+             Flow.new(
                flow_input()
                |> put_in([:participants, "reception", :prompt], split_prompt)
                |> put_in([:participants, "reception", :prompt_mentions], split)
@@ -116,7 +113,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     ]
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
+             Flow.new(
                flow_input()
                |> put_in([:participants, "reception", :prompt], no_at_prompt)
                |> put_in([:participants, "reception", :prompt_mentions], no_at)
@@ -156,7 +153,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
             %Error{
               code: :invalid_flow,
               details: %{"path" => ["participants", "reception", "prompt_mentions", "0"]}
-            }} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+            }} = Flow.new(input, resource_id: "support", revision: 1)
   end
 
   test "rejects unknown variable, missing grant, and text/section mismatch" do
@@ -178,16 +175,14 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
 
     # unknown field
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
-               variable_flow_input(prompt, base.("{{case.unknown}}", "case", "unknown")),
+             Flow.new(variable_flow_input(prompt, base.("{{case.unknown}}", "case", "unknown")),
                resource_id: "support",
                revision: 1
              )
 
     # text does not match section/field
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
-               variable_flow_input(prompt, base.("{{case.unknown}}", "case", "status")),
+             Flow.new(variable_flow_input(prompt, base.("{{case.unknown}}", "case", "status")),
                resource_id: "support",
                revision: 1
              )
@@ -197,7 +192,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     {s2, l2} = mention_range(prompt2, "{{missing.status}}")
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
+             Flow.new(
                variable_flow_input(prompt2, [
                  %{
                    "start" => s2,
@@ -227,7 +222,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
       |> put_in([:participants, "reception", :variable_permissions], %{})
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(no_grant_input, resource_id: "support", revision: 1)
+             Flow.new(no_grant_input, resource_id: "support", revision: 1)
   end
 
   test "rejects bindings in fenced code, inline code, escaped triggers, link urls, and email" do
@@ -236,7 +231,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     {fs, fl} = mention_range(fenced, "@Billing desk")
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
+             Flow.new(
                flow_input()
                |> put_in([:participants, "reception", :prompt], fenced)
                |> put_in([:participants, "reception", :prompt_mentions], [
@@ -263,7 +258,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     {is, il} = mention_range(inline, "@Billing desk")
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
+             Flow.new(
                flow_input()
                |> put_in([:participants, "reception", :prompt], inline)
                |> put_in([:participants, "reception", :prompt_mentions], [
@@ -290,7 +285,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     {es, el} = mention_range(escaped, "@Billing desk")
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
+             Flow.new(
                flow_input()
                |> put_in([:participants, "reception", :prompt], escaped)
                |> put_in([:participants, "reception", :prompt_mentions], [
@@ -317,7 +312,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     {ls, ll} = mention_range(linked, "@Billing")
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
+             Flow.new(
                flow_input()
                |> put_in([:participants, "reception", :prompt], linked)
                |> put_in([:participants, "reception", :prompt_mentions], [
@@ -344,7 +339,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     {ms, ml} = mention_range(email, "@example")
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
+             Flow.new(
                flow_input()
                |> put_in([:participants, "reception", :prompt], email)
                |> put_in([:participants, "reception", :prompt_mentions], [
@@ -370,7 +365,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
   test "rejects malformed shapes, human mentions, and historical versions" do
     # not a list
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
+             Flow.new(
                put_in(flow_input(), [:participants, "reception", :prompt_mentions], %{}),
                resource_id: "support",
                revision: 1
@@ -381,7 +376,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     {s, l} = mention_range(prompt, "@Billing desk")
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
+             Flow.new(
                flow_input()
                |> put_in([:participants, "reception", :prompt], prompt)
                |> put_in([:participants, "reception", :prompt_mentions], [
@@ -405,7 +400,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
 
     # human must not carry mentions
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(
+             Flow.new(
                put_in(flow_input(), [:participants, "caller", :prompt_mentions], [
                  %{
                    "start" => 0,
@@ -440,7 +435,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
       |> put_in([:participants, "billing"], %{type: "agent", prompt: "Help.", transfers: []})
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(historical, resource_id: "support", revision: 1)
+             Flow.new(historical, resource_id: "support", revision: 1)
   end
 
   test "empty quoted field returns error instead of crashing" do
@@ -459,10 +454,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     ]
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(variable_flow_input(prompt, mentions),
-               resource_id: "support",
-               revision: 1
-             )
+             Flow.new(variable_flow_input(prompt, mentions), resource_id: "support", revision: 1)
 
     # Compiler lane must also return error, not crash.
     participant = %{
@@ -513,10 +505,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     ]
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(variable_flow_input(prompt, mentions),
-               resource_id: "support",
-               revision: 1
-             )
+             Flow.new(variable_flow_input(prompt, mentions), resource_id: "support", revision: 1)
   end
 
   test "null and empty field attributes are rejected" do
@@ -536,7 +525,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
       ]
 
       assert {:error, %Error{code: :invalid_flow}} =
-               FlowDefinition.new(variable_flow_input(prompt, mentions),
+               Flow.new(variable_flow_input(prompt, mentions),
                  resource_id: "support",
                  revision: 1
                )
@@ -549,7 +538,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
       |> put_in([:participants, "reception", :prompt_mentions], nil)
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(input, resource_id: "support", revision: 1)
+             Flow.new(input, resource_id: "support", revision: 1)
   end
 
   test "historical 20261004.01 schema rejects prompt_mentions field" do
@@ -559,7 +548,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
       |> put_in([:participants, "reception", :prompt_mentions], [])
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(input, resource_id: "support", revision: 1)
+             Flow.new(input, resource_id: "support", revision: 1)
   end
 
   test "binding inside second inline code span is rejected" do
@@ -582,7 +571,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
       |> put_in([:participants, "billing"], %{type: "agent", prompt: "Help.", transfers: []})
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(input, resource_id: "support", revision: 1)
+             Flow.new(input, resource_id: "support", revision: 1)
   end
 
   test "variable binding text must use exact canonical spelling" do
@@ -602,7 +591,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
       ]
 
       assert {:error, %Error{code: :invalid_flow}} =
-               FlowDefinition.new(variable_flow_input(prompt, mentions),
+               Flow.new(variable_flow_input(prompt, mentions),
                  resource_id: "support",
                  revision: 1
                ),
@@ -628,7 +617,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     ]
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(variable_flow_input(dot_prompt, dot_mentions, [long]),
+             Flow.new(variable_flow_input(dot_prompt, dot_mentions, [long]),
                resource_id: "support",
                revision: 1
              )
@@ -649,10 +638,10 @@ defmodule Vxpipe.CallEngine.Flow.PromptMentionsTest do
     ]
 
     input = variable_flow_input(bracket_prompt, bracket_mentions, [long])
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
 
     assert plan.participants["reception"].prompt == "Value case[\"#{long}\"]."
   end

@@ -59,17 +59,17 @@ function Editor({ mistral = false, slowCatalog = false, retrySummary = false }: 
   </div>;
 }
 function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary: boolean): EditorFetch {
-  const flowDefinition = newFlow(modelCatalogFixture, { direction: "incoming" }).flowDefinition;
-  flowDefinition.name = "Reception voice settings";
-  if (flowDefinition.participants.assistant?.type === "agent") flowDefinition.participants.assistant.prompt = "Help callers book an appointment.";
+  const source = newFlow(modelCatalogFixture, { direction: "incoming" }).source;
+  source.name = "Reception voice settings";
+  if (source.participants.assistant?.type === "agent") source.participants.assistant.prompt = "Help callers book an appointment.";
   const selection = mistral ? { provider: "mistral", model: "voxtral-mini-tts-3-0", credential_name: "office", options: {voice: "voice_447"} } : { provider: "elevenlabs", model: "eleven_flash_v2_5", credential_name: "office", options: { voice: "saved-private-voice" } };
   if (mistral) {
-    flowDefinition.conversation_languages = ["fr"];
-    if (flowDefinition.participants.assistant?.type === "agent") flowDefinition.participants.assistant.prompt = "Help callers book an appointment. Confirm the date, time, and type of appointment, then read the details back to the caller.";
+    source.conversation_languages = ["fr"];
+    if (source.participants.assistant?.type === "agent") source.participants.assistant.prompt = "Help callers book an appointment. Confirm the date, time, and type of appointment, then read the details back to the caller.";
   }
-  flowDefinition.defaults!.capabilities!.text_to_speech = selection;
-  flowDefinition.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome to our office" } };
-  let saved = { flow_definition: flowDefinition, flow_id: "reception", revision: 1, latest_revision: 1, published_revision: 1 };
+  source.defaults!.capabilities!.text_to_speech = selection;
+  source.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome to our office" } };
+  let saved = { flow_definition: source, flow_id: "reception", revision: 1, latest_revision: 1, published_revision: 1 };
   const storageKey = "storybook-mistral-reception-draft-v2";
   const previous = mistral && sessionStorage.getItem(storageKey);
   if (previous) saved = JSON.parse(previous);

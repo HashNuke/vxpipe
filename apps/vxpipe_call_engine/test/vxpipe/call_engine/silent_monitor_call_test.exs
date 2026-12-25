@@ -4,10 +4,10 @@ defmodule Vxpipe.CallEngine.SilentMonitorCallTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    FlowDefinition,
+    Flow,
     CallInvocation,
     ConnectionAttachment,
-    FlowDefinitionCompiler
+    FlowCompiler
   }
 
   alias Vxpipe.CallEngine.Command.{AttachConnection, JoinParticipant}
@@ -91,7 +91,7 @@ defmodule Vxpipe.CallEngine.SilentMonitorCallTest do
     room_id = unique_id("room-silent-monitor")
 
     input = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{model_type: "llm", capabilities: %{}},
       call_variables: %{sections: %{}},
@@ -104,7 +104,7 @@ defmodule Vxpipe.CallEngine.SilentMonitorCallTest do
     }
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: resource_id, revision: 1)
+             Flow.new(input, resource_id: resource_id, revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -120,7 +120,7 @@ defmodule Vxpipe.CallEngine.SilentMonitorCallTest do
              )
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

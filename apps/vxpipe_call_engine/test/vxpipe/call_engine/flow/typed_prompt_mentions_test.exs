@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
   use ExUnit.Case, async: true
 
   import Vxpipe.CallEngine.Test.PromptMentionFixtures
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
   alias Vxpipe.CallEngine.AgentRuntime.ToolDescriptors
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.RemoteMCP.{CatalogStore, Integration, IntegrationCatalog}
@@ -32,9 +32,9 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "reception", :transfers], ["p5"])
       |> put_in([:participants, "p5"], %{type: "agent", prompt: "Help.", transfers: []})
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
     assert [%{syntax: "qualified"}] = flow.participants["reception"].prompt_mentions
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
     assert plan.participants["reception"].prompt == "Use p5 now."
 
     # token mismatch fails
@@ -57,7 +57,7 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "p5"], %{type: "agent", prompt: "Help.", transfers: []})
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(bad_input, resource_id: "support", revision: 1)
+             Flow.new(bad_input, resource_id: "support", revision: 1)
 
     _ = bad_text
   end
@@ -87,8 +87,8 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "billing"], %{type: "agent", prompt: "Help.", transfers: []})
       |> put_in([:participants, "p5"], %{type: "agent", prompt: "Other.", transfers: []})
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
     # Legacy compiles to its bound ref (billing), not the token suffix.
     assert plan.participants["reception"].prompt == "Use billing now."
   end
@@ -117,8 +117,8 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "reception", :transfers], [long_ref])
       |> put_in([:participants, long_ref], %{type: "agent", prompt: "Help.", transfers: []})
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
     assert plan.participants["reception"].prompt == "Hi #{long_ref}!"
 
     # Repeated occurrences compile each time
@@ -157,11 +157,8 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "reception", :transfers], ["p5"])
       |> put_in([:participants, "p5"], %{type: "agent", prompt: "Help.", transfers: []})
 
-    assert {:ok, rep_flow} = FlowDefinition.new(rep_input, resource_id: "support", revision: 1)
-
-    assert {:ok, rep_plan} =
-             FlowDefinitionCompiler.compile(rep_flow, invocation(), %{host_tools: %{}})
-
+    assert {:ok, rep_flow} = Flow.new(rep_input, resource_id: "support", revision: 1)
+    assert {:ok, rep_plan} = FlowCompiler.compile(rep_flow, invocation(), %{host_tools: %{}})
     assert rep_plan.participants["reception"].prompt == "Use p5 and p5."
 
     # Emoji offsets are UTF-8 bytes
@@ -186,12 +183,8 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "reception", :transfers], ["p5"])
       |> put_in([:participants, "p5"], %{type: "agent", prompt: "Help.", transfers: []})
 
-    assert {:ok, emoji_flow} =
-             FlowDefinition.new(emoji_input, resource_id: "support", revision: 1)
-
-    assert {:ok, emoji_plan} =
-             FlowDefinitionCompiler.compile(emoji_flow, invocation(), %{host_tools: %{}})
-
+    assert {:ok, emoji_flow} = Flow.new(emoji_input, resource_id: "support", revision: 1)
+    assert {:ok, emoji_plan} = FlowCompiler.compile(emoji_flow, invocation(), %{host_tools: %{}})
     assert emoji_plan.participants["reception"].prompt == "Hi 👋 p5!"
 
     # CRLF prompt with qualified token
@@ -216,11 +209,8 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "reception", :transfers], ["p5"])
       |> put_in([:participants, "p5"], %{type: "agent", prompt: "Help.", transfers: []})
 
-    assert {:ok, crlf_flow} = FlowDefinition.new(crlf_input, resource_id: "support", revision: 1)
-
-    assert {:ok, crlf_plan} =
-             FlowDefinitionCompiler.compile(crlf_flow, invocation(), %{host_tools: %{}})
-
+    assert {:ok, crlf_flow} = Flow.new(crlf_input, resource_id: "support", revision: 1)
+    assert {:ok, crlf_plan} = FlowCompiler.compile(crlf_flow, invocation(), %{host_tools: %{}})
     assert crlf_plan.participants["reception"].prompt == "Line1\r\nUse p5 now."
 
     # Overlapping ranges rejected
@@ -251,7 +241,7 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "p5"], %{type: "agent", prompt: "Help.", transfers: []})
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(overlap_input, resource_id: "support", revision: 1)
+             Flow.new(overlap_input, resource_id: "support", revision: 1)
 
     # Malformed direct JSON: bad kind, bad syntax, bad target
     for bad <- [
@@ -288,7 +278,7 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
         |> put_in([:participants, "billing"], %{type: "agent", prompt: "Help.", transfers: []})
 
       assert {:error, %Error{code: :invalid_flow}} =
-               FlowDefinition.new(bad_input, resource_id: "support", revision: 1)
+               Flow.new(bad_input, resource_id: "support", revision: 1)
     end
   end
 
@@ -313,7 +303,7 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "p5"], %{type: "agent", prompt: "Help.", transfers: []})
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(historical, resource_id: "support", revision: 1)
+             Flow.new(historical, resource_id: "support", revision: 1)
   end
 
   # Effective tool identity
@@ -341,10 +331,10 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
         "test_agent_tool" => %{type: "host", tool: "test_agent_tool"}
       })
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
 
     registries = %{host_tools: %{"test_agent_tool" => Vxpipe.CallEngine.TestAgentTool}}
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries)
     assert plan.participants["reception"].prompt == "Use test_agent_tool now."
     assert {:ok, descriptors} = ToolDescriptors.compile(plan.participants["reception"].tools)
     assert Enum.any?(descriptors, &(&1.name == "test_agent_tool"))
@@ -373,8 +363,8 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
         "leave" => %{type: "platform", tool: "hangup"}
       })
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
     assert plan.participants["reception"].prompt == "Hang up with leave now."
 
     assert {:ok, descriptors} = ToolDescriptors.compile(plan.participants["reception"].tools)
@@ -410,8 +400,8 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "reception", :prompt], prompt)
       |> put_in([:participants, "reception", :prompt_mentions], mentions)
 
-    assert {:ok, validated} = FlowDefinition.new(input, resource_id: "support", revision: 7)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(validated, remote.invocation, registries)
+    assert {:ok, validated} = Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(validated, remote.invocation, registries)
     assert plan.participants["reception"].prompt == "Use records__lookup_customer now."
 
     assert {:ok, descriptors} =
@@ -443,11 +433,8 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "reception", :transfers], ["billing"])
       |> put_in([:participants, "billing"], %{type: "agent", prompt: "Help.", transfers: []})
 
-    assert {:ok, t_flow} = FlowDefinition.new(t_input, resource_id: "support", revision: 1)
-
-    assert {:ok, t_plan} =
-             FlowDefinitionCompiler.compile(t_flow, invocation(), %{host_tools: %{}})
-
+    assert {:ok, t_flow} = Flow.new(t_input, resource_id: "support", revision: 1)
+    assert {:ok, t_plan} = FlowCompiler.compile(t_flow, invocation(), %{host_tools: %{}})
     assert t_plan.participants["reception"].prompt == "Use transfer now."
 
     assert {:ok, [transfer_desc]} =
@@ -475,11 +462,8 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "reception", :prompt_mentions], v_mentions)
       |> put_in([:participants, "reception", :transfers], [])
 
-    assert {:ok, v_flow} = FlowDefinition.new(v_input, resource_id: "support", revision: 1)
-
-    assert {:ok, v_plan} =
-             FlowDefinitionCompiler.compile(v_flow, invocation(), %{host_tools: %{}})
-
+    assert {:ok, v_flow} = Flow.new(v_input, resource_id: "support", revision: 1)
+    assert {:ok, v_plan} = FlowCompiler.compile(v_flow, invocation(), %{host_tools: %{}})
     assert v_plan.participants["reception"].prompt == "Check read_variables now."
 
     # Mentioning alone never enables: no transfers but transfer mention
@@ -491,7 +475,7 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "billing"], %{type: "agent", prompt: "Help.", transfers: []})
 
     assert {:error, %Error{code: :invalid_flow, details: %{"path" => path}}} =
-             FlowDefinition.new(stale_transfer, resource_id: "support", revision: 1)
+             Flow.new(stale_transfer, resource_id: "support", revision: 1)
 
     assert path == ["participants", "reception", "prompt_mentions", "0"]
   end
@@ -519,7 +503,7 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "reception", :tools], %{})
 
     assert {:error, %Error{details: %{"path" => path}}} =
-             FlowDefinition.new(removed, resource_id: "support", revision: 1)
+             Flow.new(removed, resource_id: "support", revision: 1)
 
     assert path == ["participants", "reception", "prompt_mentions", "0"]
 
@@ -547,7 +531,7 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       })
 
     assert {:error, %Error{details: %{"path" => rpath}}} =
-             FlowDefinition.new(retargeted, resource_id: "support", revision: 1)
+             Flow.new(retargeted, resource_id: "support", revision: 1)
 
     assert rpath == ["participants", "reception", "prompt_mentions", "0"]
 
@@ -574,7 +558,7 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "billing"], %{type: "agent", prompt: "Help.", transfers: []})
 
     assert {:error, %Error{details: %{"path" => tpath}}} =
-             FlowDefinition.new(lost, resource_id: "support", revision: 1)
+             Flow.new(lost, resource_id: "support", revision: 1)
 
     assert tpath == ["participants", "reception", "prompt_mentions", "0"]
 
@@ -599,7 +583,7 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "reception", :transfers], [])
 
     assert {:error, %Error{details: %{"path" => vpath}}} =
-             FlowDefinition.new(revoked, resource_id: "support", revision: 1)
+             Flow.new(revoked, resource_id: "support", revision: 1)
 
     assert vpath == ["participants", "reception", "prompt_mentions", "0"]
   end
@@ -630,8 +614,8 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
         "leave" => %{type: "platform", tool: "hangup"}
       })
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
     assert plan.participants["reception"].prompt == "Use leave now."
 
     # Forge the stored mention target to a different underlying tool.
@@ -645,7 +629,7 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
     }
 
     assert {:error, %Error{code: :flow_resolution_failed, details: %{"path" => path}}} =
-             FlowDefinitionCompiler.compile(forged_flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(forged_flow, invocation(), %{host_tools: %{}})
 
     assert path == ["participants", "reception", "prompt_mentions", "0"]
   end
@@ -679,8 +663,8 @@ defmodule Vxpipe.CallEngine.Flow.TypedPromptMentionsTest do
       |> put_in([:participants, "reception", :prompt_mentions], mentions)
       |> put_in([:participants, "reception", :transfers], ["billing"])
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
     assert plan.participants["reception"].prompt == "Use transfer and read_variables."
 
     reception = plan.participants["reception"]

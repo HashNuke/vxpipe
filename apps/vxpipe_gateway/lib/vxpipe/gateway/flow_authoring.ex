@@ -21,7 +21,7 @@ defmodule Vxpipe.Gateway.FlowAuthoring do
         options,
         author,
         tenant,
-        flow_definition,
+        source,
         id,
         renames \\ %{},
         base_revision \\ nil,
@@ -48,7 +48,7 @@ defmodule Vxpipe.Gateway.FlowAuthoring do
         _ -> Keyword.delete(options, :prompt_mentions_version)
       end
 
-    Calls.save_authorized_flow(author, tenant, flow_definition, options)
+    Calls.save_authorized_flow(author, tenant, source, options)
   end
 
   def publish(options, author, tenant, id, revision),

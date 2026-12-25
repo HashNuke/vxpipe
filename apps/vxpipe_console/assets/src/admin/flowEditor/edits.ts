@@ -1,46 +1,46 @@
 import type { CatalogCapability } from "../modelCatalog";
 import { guardrailsSchemaVersion, editSource } from "./editSource";
-import type { AgentParticipant, FlowDefinition, CapabilitySelection, FirstMessage, MediaPolicy, Participant, SourceDocument, ToolSelection, WaitSounds } from "./types";
+import type { AgentParticipant, FlowSource, CapabilitySelection, FirstMessage, MediaPolicy, Participant, SourceDocument, ToolSelection, WaitSounds } from "./types";
 
-export function participant(flowDefinition: FlowDefinition, key: string): Participant {
-  if (!Object.hasOwn(flowDefinition.participants, key)) throw new Error("That agent no longer exists.");
-  const value = flowDefinition.participants[key]!;
+export function participant(source: FlowSource, key: string): Participant {
+  if (!Object.hasOwn(source.participants, key)) throw new Error("That agent no longer exists.");
+  const value = source.participants[key]!;
   if (key === "__entry__" || value.type === "entry") throw new Error("Choose an AI or human agent.");
   return value;
 }
 
-export function agent(flowDefinition: FlowDefinition, key: string): AgentParticipant {
-  const value = participant(flowDefinition, key);
+export function agent(source: FlowSource, key: string): AgentParticipant {
+  const value = participant(source, key);
   if (value.type !== "agent") throw new Error("Choose an AI agent.");
   return value;
 }
 
 export function setCapability(document: SourceDocument, key: string | null, kind: CatalogCapability, selection: CapabilitySelection | undefined): SourceDocument {
-  return editSource(document, (flowDefinition) => {
-    if (key === null && kind === "decisions" && selection) flowDefinition.schema_version = guardrailsSchemaVersion;
-    const owner = key === null ? (flowDefinition.defaults ??= {}) : participant(flowDefinition, key);
+  return editSource(document, (source) => {
+    if (key === null && kind === "decisions" && selection) source.schema_version = guardrailsSchemaVersion;
+    const owner = key === null ? (source.defaults ??= {}) : participant(source, key);
     const capabilities = owner.capabilities ??= {};
     if (selection === undefined) delete capabilities[kind];
     else capabilities[kind] = structuredClone(selection);
     if (!Object.keys(capabilities).length) delete owner.capabilities;
-    if (flowDefinition.defaults && !Object.keys(flowDefinition.defaults).length) delete flowDefinition.defaults;
+    if (source.defaults && !Object.keys(source.defaults).length) delete source.defaults;
   });
 }
 
 export function setFirstMessage(document: SourceDocument, key: string, value: FirstMessage | undefined): SourceDocument {
-  return editSource(document, (flowDefinition) => {
-    const target = agent(flowDefinition, key);
+  return editSource(document, (source) => {
+    const target = agent(source, key);
     if (value === undefined) delete target.first_message;
     else target.first_message = structuredClone(value);
   });
 }
 
 export function setTools(document: SourceDocument, key: string, tools: Record<string, ToolSelection>): SourceDocument {
-  return editSource(document, (flowDefinition) => {
-    const target = agent(flowDefinition, key);
+  return editSource(document, (source) => {
+    const target = agent(source, key);
     const removed = Object.keys(target.tools ?? {}).filter((name) => !Object.hasOwn(tools, name));
     target.tools = structuredClone(tools);
-    const visibility = flowDefinition.tool_visibility_overrides;
+    const visibility = source.tool_visibility_overrides;
     if (visibility && Object.hasOwn(visibility, key)) {
       for (const name of removed) delete visibility[key]![name];
     }
@@ -48,19 +48,19 @@ export function setTools(document: SourceDocument, key: string, tools: Record<st
 }
 
 export function setWaitSounds(document: SourceDocument, value: WaitSounds | undefined): SourceDocument {
-  return editSource(document, (flowDefinition) => {
-    if (value === undefined) delete flowDefinition.wait_sounds;
-    else flowDefinition.wait_sounds = structuredClone(value);
+  return editSource(document, (source) => {
+    if (value === undefined) delete source.wait_sounds;
+    else source.wait_sounds = structuredClone(value);
   });
 }
 
 export function setMediaPolicy(document: SourceDocument, key: string | null, value: MediaPolicy | undefined): SourceDocument {
-  return editSource(document, (flowDefinition) => {
+  return editSource(document, (source) => {
     if (key === null) {
-      if (value === undefined) delete flowDefinition.media_policy;
-      else flowDefinition.media_policy = structuredClone(value);
+      if (value === undefined) delete source.media_policy;
+      else source.media_policy = structuredClone(value);
     } else {
-      const target = participant(flowDefinition, key);
+      const target = participant(source, key);
       if (value === undefined) delete target.while_present;
       else target.while_present = structuredClone(value);
     }

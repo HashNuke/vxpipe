@@ -2,9 +2,9 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
   @moduledoc false
 
   alias Vxpipe.CallEngine.{
-    FlowDefinition,
+    Flow,
     CallInvocation,
-    FlowDefinitionCompiler
+    FlowCompiler
   }
 
   import ExUnit.Assertions
@@ -24,9 +24,9 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
 
   def compile_plan(provider \\ :telnyx, overrides \\ []) do
     {:ok, flow} =
-      FlowDefinition.new(
+      Flow.new(
         %{
-          schema_version: FlowDefinition.schema_version(),
+          schema_version: Flow.schema_version(),
           wait_sounds: %{call_setup: nil},
           incoming_call: %{caller: "caller", handled_by: "reception"},
           defaults: %{
@@ -102,7 +102,7 @@ defmodule Vxpipe.Gateway.PhoneTransferScenario do
       )
 
     {:ok, plan} =
-      FlowDefinitionCompiler.compile(flow, invocation, %{
+      FlowCompiler.compile(flow, invocation, %{
         host_tools: %{}
       })
 

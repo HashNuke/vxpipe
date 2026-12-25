@@ -58,24 +58,13 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
     end)
   end
 
-  defp input({:save, nil}, %{"flow_definition" => flow_definition} = body) do
-    if valid_create_body?(body) do
-      {:ok, :save,
-       [
-         flow_definition,
-         nil,
-         Map.get(body, "participant_renames", %{}),
-         nil,
-         Map.get(body, "prompt_mentions_version")
-       ], 201}
-    else
-      {:error, :invalid_request}
-    end
-  end
-
-  defp input({:save, id}, %{"flow_definition" => flow_definition} = body)
-       when is_binary(id) do
-    if valid_id?(id) and valid_update_body?(body) do
+  defp input({:save, id}, body) when is_map(body) do
+    with true <- is_nil(id) or valid_id?(id),
+         true <- valid_metadata?(body, id),
+         {:ok, flow_definition} <-
+           definition(
+             Map.drop(body, ~w(participant_renames base_revision prompt_mentions_version))
+           ) do
       {:ok, :save,
        [
          flow_definition,
@@ -85,7 +74,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
          Map.get(body, "prompt_mentions_version")
        ], 201}
     else
-      {:error, :invalid_request}
+      _invalid -> {:error, :invalid_request}
     end
   end
 
@@ -101,34 +90,19 @@ defmodule Vxpipe.Gateway.HTTP.FlowWrites do
   defp input(_operation, _body), do: {:error, :invalid_request}
 
   @doc false
-  def definition_allowed?(object?, extra_keys?), do: object? and not extra_keys?
+  def definition(%{"flow_definition" => value} = body) when map_size(body) == 1 and is_map(value),
+    do: {:ok, value}
 
-  defp valid_create_body?(%{"flow_definition" => flow_definition} = body) do
-    keys = Map.keys(body) -- ["flow_definition", "participant_renames", "prompt_mentions_version"]
+  def definition(_body), do: :error
 
-    definition_allowed?(is_map(flow_definition), keys != []) and
-      (not is_map_key(body, "participant_renames") or
-         valid_renames_input?(body["participant_renames"])) and
+  defp valid_metadata?(body, id) do
+    (not is_map_key(body, "participant_renames") or
+       valid_renames_input?(body["participant_renames"])) and
+      (not is_map_key(body, "base_revision") or
+         (not is_nil(id) and valid_base_revision?(body["base_revision"]))) and
       (not is_map_key(body, "prompt_mentions_version") or
          valid_mentions_version?(body["prompt_mentions_version"]))
   end
-
-  defp valid_create_body?(_body), do: false
-
-  defp valid_update_body?(%{"flow_definition" => flow_definition} = body) do
-    keys =
-      Map.keys(body) --
-        ["flow_definition", "participant_renames", "base_revision", "prompt_mentions_version"]
-
-    definition_allowed?(is_map(flow_definition), keys != []) and
-      (not is_map_key(body, "participant_renames") or
-         valid_renames_input?(body["participant_renames"])) and
-      (not is_map_key(body, "base_revision") or valid_base_revision?(body["base_revision"])) and
-      (not is_map_key(body, "prompt_mentions_version") or
-         valid_mentions_version?(body["prompt_mentions_version"]))
-  end
-
-  defp valid_update_body?(_body), do: false
 
   defp valid_renames_input?(renames) when is_map(renames) do
     MapSet.size(MapSet.new(Map.values(renames))) == map_size(renames) and

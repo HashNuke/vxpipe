@@ -3,16 +3,16 @@ import { editorFixture } from "./editorFixtures";
 import { validateSource } from "./validation";
 import { backendIssue, backendIssues, issueCounts, mergeBackendIssues, mergeIssues, retainBackendIssue } from "./issues";
 import type { SourceIssue } from "./types";
-const flowDefinition = editorFixture.flowDefinition;
+const source = editorFixture.source;
 const prompt: SourceIssue = { code: "invalid_flow", path: ["participants", "intake", "prompt"], reason: "Prompt is required" };
 
 test("counts place entry, settings and participant issues on their node and tab", () => {
   const issues = [prompt, { ...prompt, path: ["participants", "caller", "connection", "service"] }, { ...prompt, path: ["defaults", "capabilities", "text_to_speech"] }, { ...prompt, path: ["future_field"] }];
-  expect(issueCounts(flowDefinition, issues)).toEqual({ nodes: { intake: 1, $entry: 1, $settings: 2 }, tabs: { intake: { prompt: 1 }, $settings: { connection: 1, defaults: 1 } } });
+  expect(issueCounts(source, issues)).toEqual({ nodes: { intake: 1, $entry: 1, $settings: 2 }, tabs: { intake: { prompt: 1 }, $settings: { connection: 1, defaults: 1 } } });
 });
 test("an entry error fixed in whole-call JSON also marks the Entry node", () => {
   const issue = { ...prompt, path: ["participants", "caller", "description"] };
-  expect(issueCounts(flowDefinition, [issue]).nodes.$entry).toBe(1);
+  expect(issueCounts(source, [issue]).nodes.$entry).toBe(1);
 });
 
 test("a repeated backend issue appears once, while distinct reasons remain", () => {
@@ -20,26 +20,26 @@ test("a repeated backend issue appears once, while distinct reasons remain", () 
   expect(mergeIssues([prompt], { ...prompt, reason: "Policy rejected this prompt" })).length(2);
 });
 test("backend field errors survive unrelated edits and clear when their value changes", () => {
-  const next = structuredClone(flowDefinition); next.name = "Renamed";
-  expect(retainBackendIssue(prompt, flowDefinition, next)).toEqual(prompt);
+  const next = structuredClone(source); next.name = "Renamed";
+  expect(retainBackendIssue(prompt, source, next)).toEqual(prompt);
   next.participants.intake = { type: "agent", prompt: "Help the caller" };
-  expect(retainBackendIssue(prompt, flowDefinition, next)).toBeUndefined();
+  expect(retainBackendIssue(prompt, source, next)).toBeUndefined();
 });
 test("editing inside an errored collection clears it, and unknown paths persist", () => {
-  const next = structuredClone(flowDefinition); delete next.participants.intake;
-  expect(retainBackendIssue({ ...prompt, path: ["participants"] }, flowDefinition, next)).toBeUndefined();
+  const next = structuredClone(source); delete next.participants.intake;
+  expect(retainBackendIssue({ ...prompt, path: ["participants"] }, source, next)).toBeUndefined();
   const unknown = { ...prompt, path: ["future_field"] };
-  expect(retainBackendIssue(unknown, flowDefinition, next)).toEqual(unknown);
+  expect(retainBackendIssue(unknown, source, next)).toEqual(unknown);
 });
 test("field error state excludes network, permission, conflict and malformed-request outcomes", () => {
   for (const code of ["authoring_forbidden", "revision_conflict", "flow_not_found", "invalid_request", "flow_authoring_unavailable"]) {
-    expect(backendIssue(flowDefinition, { status: 403, error: { ...prompt, code } })).toBeUndefined();
+    expect(backendIssue(source, { status: 403, error: { ...prompt, code } })).toBeUndefined();
   }
-  expect(backendIssue(flowDefinition, { status: 422, error: prompt })).toEqual(prompt);
-  expect(backendIssue(flowDefinition, { status: 401, error: prompt })).toBeUndefined();
+  expect(backendIssue(source, { status: 422, error: prompt })).toEqual(prompt);
+  expect(backendIssue(source, { status: 401, error: prompt })).toBeUndefined();
 });
 test("private-material errors never display the backend reason or source value", () => {
-  const issue = backendIssue(flowDefinition, { status: 422, error: { code: "private_flow_material", path: prompt.path, reason: "secret-value" } });
+  const issue = backendIssue(source, { status: 422, error: { code: "private_flow_material", path: prompt.path, reason: "secret-value" } });
   expect(issue?.reason).toBe("Remove credentials or secrets from Agent intake › Prompt");
   expect(JSON.stringify(issue)).not.toContain("secret-value");
 });
@@ -48,7 +48,7 @@ test("a rejected publish exposes every recognized draft issue with its field pat
   const missing: SourceIssue = { code: "missing_model_selection", path: ["defaults", "capabilities", "text_to_speech"], reason: "agent requires text_to_speech for agent replies." };
   const entry: SourceIssue = { code: "missing_model_selection", path: ["participants", "__entry__", "opening"], reason: "__entry__ needs an opening voice." };
   const result = { status: 409, error: { code: "flow_not_publishable", path: missing.path, reason: missing.reason, validationErrors: [missing, entry] } };
-  expect(backendIssues(flowDefinition, result)).toEqual([missing, entry]);
+  expect(backendIssues(source, result)).toEqual([missing, entry]);
   expect(mergeBackendIssues([prompt], [missing, entry])).toEqual([prompt, missing, entry]);
   expect(mergeBackendIssues([missing], [missing, entry])).toEqual([missing, entry]);
 });
@@ -72,8 +72,8 @@ test("merging keeps distinct client consumers alongside retained backend consume
 
 test("partial correction retains only still-applicable consumers", () => {
   const ttsPath = ["defaults", "capabilities", "text_to_speech"];
-  const before = structuredClone(flowDefinition);
-  const next = structuredClone(flowDefinition);
+  const before = structuredClone(source);
+  const next = structuredClone(source);
   const retained = (reason: string) => ({ code: "missing_model_selection", path: ttsPath, reason });
   const backendA = retained("aaa requires text_to_speech for agent replies.");
   const backendB = retained("bbb requires text_to_speech for agent replies.");
@@ -95,17 +95,17 @@ test("draft retention follows client applicability while single-field failures k
   const service: SourceIssue = { code: "provider_credential_unavailable", path: ["defaults", "capabilities", "model_inference"], reason: "No usable google credential" };
   const matchingClient: SourceIssue = { code: "missing_model_selection", path: ttsPath, reason: "intake requires text_to_speech for agent replies." };
   const otherConsumer: SourceIssue = { code: "missing_model_selection", path: ttsPath, reason: "bbb requires text_to_speech for agent replies." };
-  expect(retainBackendIssue(draft, flowDefinition, flowDefinition, [matchingClient])).toEqual(draft);
-  expect(retainBackendIssue(draft, flowDefinition, flowDefinition, [otherConsumer])).toBeUndefined();
-  expect(retainBackendIssue(draft, flowDefinition, flowDefinition, [])).toBeUndefined();
-  const next = structuredClone(flowDefinition); next.name = "Renamed";
-  expect(retainBackendIssue(service, flowDefinition, next)).toEqual(service);
+  expect(retainBackendIssue(draft, source, source, [matchingClient])).toEqual(draft);
+  expect(retainBackendIssue(draft, source, source, [otherConsumer])).toBeUndefined();
+  expect(retainBackendIssue(draft, source, source, [])).toBeUndefined();
+  const next = structuredClone(source); next.name = "Renamed";
+  expect(retainBackendIssue(service, source, next)).toEqual(service);
   next.participants.intake = { type: "agent", prompt: "Help the caller" };
-  expect(retainBackendIssue(service, flowDefinition, next)).toEqual(service);
+  expect(retainBackendIssue(service, source, next)).toEqual(service);
 });
 
 test("an Entry opening draft deduplicates on code, path and reason", () => {
-  const doc = structuredClone(flowDefinition);
+  const doc = structuredClone(source);
   (doc.participants as Record<string, unknown>).__entry__ = { type: "entry", opening: { type: "text", text: "Welcome." } };
   if (doc.defaults?.capabilities) delete doc.defaults.capabilities.text_to_speech;
   const client = validateSource(doc).filter((issue) => JSON.stringify(issue.path) === JSON.stringify(["participants", "__entry__", "opening"]));

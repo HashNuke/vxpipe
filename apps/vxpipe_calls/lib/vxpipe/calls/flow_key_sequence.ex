@@ -6,40 +6,40 @@ defmodule Vxpipe.Calls.FlowKeySequence do
 
   @counter "participant_key_sequence"
 
-  def watermark(flow_definition), do: flow_definition[@counter]
+  def watermark(source), do: source[@counter]
 
-  def occupied(flow_definition),
-    do: MapSet.new(ParticipantKeySequence.occupied_numbers(flow_definition["participants"]))
+  def occupied(source),
+    do: MapSet.new(ParticipantKeySequence.occupied_numbers(source["participants"]))
 
-  def floor(flow_definition),
-    do: max(watermark(flow_definition) || 0, ParticipantKeySequence.max_occupied(flow_definition["participants"]))
+  def floor(source),
+    do: max(watermark(source) || 0, ParticipantKeySequence.max_occupied(source["participants"]))
 
-  def prepare(flow_definition, options, %{
+  def prepare(source, options, %{
         predecessor_source: prior,
         predecessor_revision: revision,
         history_high: floor
       }) do
     previous = prior || %{}
     base = Keyword.fetch(options, :base_revision)
-    flow_definition = retain_counter(flow_definition, previous)
+    source = retain_counter(source, previous)
 
     with :ok <- validate_base(base, revision),
          {:ok, counter} <-
            ParticipantKeySequence.from_optional(
-             Map.fetch(flow_definition, @counter),
-             flow_definition["participants"]
+             Map.fetch(source, @counter),
+             source["participants"]
            ),
          :ok <- monotonic(counter, floor),
-         :ok <- check_new_refs(flow_definition, previous, floor),
-         :ok <- protect_numbered_edits(flow_definition, previous, revision, base) do
-      {:ok, flow_definition}
+         :ok <- check_new_refs(source, previous, floor),
+         :ok <- protect_numbered_edits(source, previous, revision, base) do
+      {:ok, source}
     end
   end
 
-  defp retain_counter(flow_definition, previous) do
+  defp retain_counter(source, previous) do
     case Map.fetch(previous, @counter) do
-      {:ok, counter} -> Map.put_new(flow_definition, @counter, counter)
-      :error -> flow_definition
+      {:ok, counter} -> Map.put_new(source, @counter, counter)
+      :error -> source
     end
   end
 
@@ -55,8 +55,8 @@ defmodule Vxpipe.Calls.FlowKeySequence do
 
   defp monotonic(_counter, _floor), do: :ok
 
-  defp check_new_refs(flow_definition, previous, floor) do
-    new_refs = MapSet.difference(occupied(flow_definition), occupied(previous))
+  defp check_new_refs(source, previous, floor) do
+    new_refs = MapSet.difference(occupied(source), occupied(previous))
 
     case Enum.min(new_refs, fn -> nil end) do
       number when is_integer(number) and number <= floor ->
@@ -67,9 +67,9 @@ defmodule Vxpipe.Calls.FlowKeySequence do
     end
   end
 
-  defp protect_numbered_edits(flow_definition, previous, revision, :error) when is_integer(revision) do
-    if watermark(flow_definition) != watermark(previous) or
-         numbered_participants(flow_definition) !== numbered_participants(previous),
+  defp protect_numbered_edits(source, previous, revision, :error) when is_integer(revision) do
+    if watermark(source) != watermark(previous) or
+         numbered_participants(source) !== numbered_participants(previous),
        do: {:error, :revision_conflict},
        else: :ok
   end

@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
   alias Vxpipe.CallEngine.Flow.CapabilityRequirements
 
   test "inherited and explicit agent types resolve only the active response path" do
@@ -16,7 +16,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
 
       agent = if mode, do: Map.put(agent, :model_type, mode), else: agent
       source = put_in(source, [:participants, "agent"], agent)
-      assert {:ok, flow} = FlowDefinition.new(source, resource_id: "flow", revision: 1)
+      assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
       assert flow.participants["agent"].capabilities.speech_to_speech.model == "morse-duplex"
 
       assert {:ok, invocation} =
@@ -25,7 +25,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
                  actor_id: "actor"
                )
 
-      assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+      assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
       caps = plan.participants["agent"].capabilities
 
       if mode == "speech_to_speech" do
@@ -43,7 +43,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
     source =
       update_in(flow_source(), [:defaults, :capabilities], &Map.delete(&1, :text_to_speech))
 
-    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "flow", revision: 1)
+    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
     uses = CapabilityRequirements.consumers(flow)
 
     assert Enum.any?(
@@ -73,7 +73,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
     source =
       update_in(flow_source(), [:defaults, :capabilities], &Map.delete(&1, :text_to_speech))
 
-    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "flow", revision: 1)
+    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
@@ -82,10 +82,10 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
              )
 
     assert {:error, %{details: %{"path" => ["defaults", "capabilities", "text_to_speech"]}}} =
-             FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+             FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
 
-    assert {:ok, complete} = FlowDefinition.new(flow_source(), resource_id: "flow", revision: 1)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(complete, invocation, %{host_tools: %{}})
+    assert {:ok, complete} = Flow.new(flow_source(), resource_id: "flow", revision: 1)
+    assert {:ok, plan} = FlowCompiler.compile(complete, invocation, %{host_tools: %{}})
     agent = plan.participants["agent"]
     incomplete = %{agent | capabilities: %{agent.capabilities | text_to_speech: nil}}
     plan = %{plan | participants: Map.put(plan.participants, "agent", incomplete)}
@@ -102,7 +102,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
         model: "fixture"
       })
 
-    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "flow", revision: 1)
+    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
     assert flow.default_capabilities.decisions.model == "fixture"
 
     assert {:ok, invocation} =
@@ -111,13 +111,13 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
                actor_id: "a"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     assert is_nil(plan.decisions)
   end
 
   test "a supplied native plan rejects turn guardrails even if it supplies Decisions" do
     source = put_in(flow_source(), [:defaults, :model_type], "speech_to_speech")
-    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "flow", revision: 1)
+    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
@@ -125,7 +125,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
                actor_id: "a"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
 
     guarded_source =
       flow_source()
@@ -136,7 +136,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
       })
       |> put_in([:defaults, :capabilities, :decisions], %{provider: "fixture", model: "fixture"})
 
-    assert {:ok, guarded} = FlowDefinition.new(guarded_source, resource_id: "flow", revision: 1)
+    assert {:ok, guarded} = Flow.new(guarded_source, resource_id: "flow", revision: 1)
     actor = %{plan.participants["agent"] | guardrails: guarded.participants["agent"].guardrails}
 
     plan = %{
@@ -151,7 +151,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
   end
 
   test "idle continuation shares the text path even when the idle tool is absent" do
-    assert {:ok, flow} = FlowDefinition.new(flow_source(), resource_id: "flow", revision: 1)
+    assert {:ok, flow} = Flow.new(flow_source(), resource_id: "flow", revision: 1)
     uses = CapabilityRequirements.consumers(flow)
 
     assert for(
@@ -178,7 +178,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
           {"staff", [["defaults", "capabilities", "text_to_speech"]]}
         ] do
       input = put_in(source, [:participants, "agent", :transfers], [target])
-      assert {:ok, flow} = FlowDefinition.new(input, resource_id: "flow", revision: 1)
+      assert {:ok, flow} = Flow.new(input, resource_id: "flow", revision: 1)
 
       assert for(
                %{owner: "agent", purpose: :transfer_recovery, status: :shared} = use <-
@@ -189,7 +189,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
   end
 
   test "a supplied plan may only start the effective response family" do
-    assert {:ok, flow} = FlowDefinition.new(flow_source(), resource_id: "flow", revision: 1)
+    assert {:ok, flow} = Flow.new(flow_source(), resource_id: "flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
@@ -197,7 +197,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
                actor_id: "a"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     agent = plan.participants["agent"]
 
     capabilities = %{
@@ -237,7 +237,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
     }
 
     source = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       defaults: %{model_type: "llm", capabilities: %{}},
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       participants: %{
@@ -254,7 +254,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
           {put_in(source, [:participants, "staff", :capabilities], %{text_to_speech: voice}),
            ["participants", "staff", "capabilities", "text_to_speech"]}
         ] do
-      assert {:ok, flow} = FlowDefinition.new(input, resource_id: "flow", revision: 1)
+      assert {:ok, flow} = Flow.new(input, resource_id: "flow", revision: 1)
 
       assert [[%{owner: "staff", purpose: :staff_briefing, status: :required, path: ^path}]] =
                CapabilityRequirements.credential_groups(flow)
@@ -265,7 +265,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
                  actor_id: "a"
                )
 
-      assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+      assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
       assert plan.participants["staff"].capabilities.text_to_speech.credential_name == "briefing"
 
       for key <- ["caller", "receiver", "__entry__"],
@@ -289,7 +289,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
       })
       |> put_in([:defaults, :capabilities, :text_to_speech], voice)
 
-    assert {:ok, flow} = FlowDefinition.new(outgoing, resource_id: "flow", revision: 1)
+    assert {:ok, flow} = Flow.new(outgoing, resource_id: "flow", revision: 1)
 
     assert [[%{owner: "staff", purpose: :staff_briefing}]] =
              CapabilityRequirements.credential_groups(flow)
@@ -302,7 +302,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
         connection: %{service: "web", mode: "receive", admission: "transfer"}
       })
 
-    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "flow", revision: 1)
+    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(%{flow: %{id: "flow", revision: 1}, transport: %{type: "web"}},
@@ -310,7 +310,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
                actor_id: "a"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     staff = plan.participants["staff"]
     incomplete = %{staff | capabilities: %{staff.capabilities | text_to_speech: nil}}
     plan = %{plan | participants: Map.put(plan.participants, "staff", incomplete)}
@@ -322,7 +322,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
 
   defp flow_source do
     %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "agent"},
       defaults: %{
         model_type: "llm",
@@ -347,7 +347,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
     source =
       update_in(flow_source(), [:defaults, :capabilities], &Map.delete(&1, :speech_to_text))
 
-    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "flow", revision: 1)
+    assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
     uses = CapabilityRequirements.consumers(flow)
 
     assert Enum.any?(
@@ -378,7 +378,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
              )
 
     assert {:error, %{details: %{"path" => ["defaults", "capabilities", "speech_to_text"]}}} =
-             FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+             FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
   end
 
   test "caller STT requirement follows effective STS turn control" do
@@ -395,7 +395,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
           options: %{turn_control: turn_control}
         })
 
-      assert {:ok, flow} = FlowDefinition.new(source, resource_id: "flow", revision: 1)
+      assert {:ok, flow} = Flow.new(source, resource_id: "flow", revision: 1)
 
       missing = CapabilityRequirements.missing_models(flow)
 
@@ -421,7 +421,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
         options: %{turn_control: "provider"}
       })
 
-    assert {:ok, flow} = FlowDefinition.new(provider_source, resource_id: "flow", revision: 1)
+    assert {:ok, flow} = Flow.new(provider_source, resource_id: "flow", revision: 1)
     assert CapabilityRequirements.missing_models(flow) == []
 
     assert {:ok, invocation} =
@@ -430,7 +430,7 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
                actor_id: "actor"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     assert plan.participants["caller"].capabilities.speech_to_text.provider == "morse"
 
     staff_source =
@@ -442,12 +442,10 @@ defmodule Vxpipe.CallEngine.Flow.ModelConsumersTest do
         capabilities: %{speech_to_text: %{provider: "morse", model: "morse"}}
       })
 
-    assert {:ok, staff_flow} = FlowDefinition.new(staff_source, resource_id: "flow", revision: 1)
+    assert {:ok, staff_flow} = Flow.new(staff_source, resource_id: "flow", revision: 1)
     assert CapabilityRequirements.missing_models(staff_flow) == []
 
-    assert {:ok, staff_plan} =
-             FlowDefinitionCompiler.compile(staff_flow, invocation, %{host_tools: %{}})
-
+    assert {:ok, staff_plan} = FlowCompiler.compile(staff_flow, invocation, %{host_tools: %{}})
     assert is_nil(staff_plan.participants["caller"].capabilities.speech_to_text)
     assert staff_plan.participants["staff"].capabilities.speech_to_text.provider == "morse"
   end

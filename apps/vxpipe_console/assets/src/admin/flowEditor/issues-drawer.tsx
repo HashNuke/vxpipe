@@ -2,14 +2,14 @@ import { useRef } from "react";
 import { Button } from "../components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet";
 import { locateIssue } from "./errorPresentation";
-import type { FlowDefinition, SourceIssue } from "./types";
-export function IssuesDrawer({ open, onOpenChange, flowDefinition, issues, onShow }: { open: boolean; onOpenChange: (open: boolean) => void; flowDefinition: FlowDefinition; issues: SourceIssue[]; onShow: (issue: SourceIssue) => void }) {
+import type { FlowSource, SourceIssue } from "./types";
+export function IssuesDrawer({ open, onOpenChange, source, issues, onShow }: { open: boolean; onOpenChange: (open: boolean) => void; source: FlowSource; issues: SourceIssue[]; onShow: (issue: SourceIssue) => void }) {
   const showing = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
   return <Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="w-full overflow-auto sm:max-w-lg" onOpenAutoFocus={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }} onCloseAutoFocus={(event) => { event.preventDefault(); if (!showing.current) opener.current?.focus(); showing.current = false; }}>
     <SheetHeader><SheetTitle>Flow issues</SheetTitle><SheetDescription>Choose Show to open the relevant settings.</SheetDescription></SheetHeader>
     <div className="space-y-3 px-4 pb-4">{issues.map((issue, index) => {
-      const location = locateIssue(flowDefinition, issue.path);
+      const location = locateIssue(source, issue.path);
       const label = location?.label;
       return <section key={index} className="space-y-2 rounded-md border p-3">
       <h3 className="wrap-anywhere text-sm font-medium">{label ?? "Flow"}</h3>

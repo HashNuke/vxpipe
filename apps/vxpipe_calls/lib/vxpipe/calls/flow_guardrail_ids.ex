@@ -8,12 +8,12 @@ defmodule Vxpipe.Calls.FlowGuardrailIds do
   def supported?(%{"schema_version" => "20261128.01"}), do: true
   def supported?(_), do: false
 
-  def has_guardrail_questions?(flow_definition), do: rows(flow_definition) != []
+  def has_guardrail_questions?(source), do: rows(source) != []
 
-  def known_ids(flow_definition) do
-    owners = Map.new(people(flow_definition), fn {ref, _} -> {ref, MapSet.new()} end)
+  def known_ids(source) do
+    owners = Map.new(people(source), fn {ref, _} -> {ref, MapSet.new()} end)
 
-    Enum.reduce(rows(flow_definition), owners, fn
+    Enum.reduce(rows(source), owners, fn
       %{owner: owner, id: {:ok, id}}, acc when is_binary(id) ->
         Map.update!(acc, owner, &MapSet.put(&1, id))
 
@@ -22,42 +22,42 @@ defmodule Vxpipe.Calls.FlowGuardrailIds do
     end)
   end
 
-  def assign_new(flow_definition, generator) do
-    questions = rows(flow_definition)
+  def assign_new(source, generator) do
+    questions = rows(source)
 
     case Enum.find(questions, &(&1.id != :error)) do
-      nil -> allocate(flow_definition, questions, %{}, generator)
+      nil -> allocate(source, questions, %{}, generator)
       row -> invalid(row, "must not include an ID on creation; IDs are assigned by the backend")
     end
   end
 
-  def assign_update(flow_definition, known, generator) do
-    questions = rows(flow_definition)
+  def assign_update(source, known, generator) do
+    questions = rows(source)
 
-    with :ok <- verify(flow_definition, questions, known) do
-      allocate(flow_definition, questions, known, generator)
+    with :ok <- verify(source, questions, known) do
+      allocate(source, questions, known, generator)
     end
   end
 
   # New IDs were already assigned before the conflicting insert. Only the IDs
   # supplied by the caller must survive in the newly winning predecessor.
-  def verify_persisted(flow_definition, winning, original) do
+  def verify_persisted(source, winning, original) do
     original_ids = all_ids(original)
     winning_ids = all_ids(winning)
 
     {existing, generated} =
-      Enum.split_with(rows(flow_definition), fn %{id: {:ok, id}} -> MapSet.member?(original_ids, id) end)
+      Enum.split_with(rows(source), fn %{id: {:ok, id}} -> MapSet.member?(original_ids, id) end)
 
     case Enum.find(generated, fn %{id: {:ok, id}} -> MapSet.member?(winning_ids, id) end) do
-      nil -> verify(flow_definition, existing, winning)
+      nil -> verify(source, existing, winning)
       row -> invalid(row, "conflicts with a question assigned by another save")
     end
   end
 
   # Leave malformed participants, event lists and questions intact for the
   # flow validator. Both validation and assignment visit the same paths.
-  defp rows(flow_definition) do
-    for {owner, %{"guardrails" => guardrails}} <- Enum.sort(people(flow_definition)),
+  defp rows(source) do
+    for {owner, %{"guardrails" => guardrails}} <- Enum.sort(people(source)),
         is_map(guardrails),
         event <- @events,
         list = Map.get(guardrails, event),
@@ -71,7 +71,7 @@ defmodule Vxpipe.Calls.FlowGuardrailIds do
   defp people(%{"participants" => participants}) when is_map(participants), do: participants
   defp people(_), do: %{}
 
-  defp verify(flow_definition, questions, known) do
+  defp verify(source, questions, known) do
     # A one-to-one rename may retain IDs. An existing owner's incoming IDs
     # can never establish ownership for a second participant.
     owners =
@@ -91,7 +91,7 @@ defmodule Vxpipe.Calls.FlowGuardrailIds do
       moves
       |> Enum.uniq()
       |> Enum.filter(fn {previous, current} ->
-        not Map.has_key?(people(flow_definition), previous) and not Map.has_key?(known, current)
+        not Map.has_key?(people(source), previous) and not Map.has_key?(known, current)
       end)
 
     destinations = Enum.group_by(Enum.uniq(moves), &elem(&1, 0), &elem(&1, 1))
@@ -127,13 +127,13 @@ defmodule Vxpipe.Calls.FlowGuardrailIds do
     end
   end
 
-  defp allocate(flow_definition, questions, known, generator) do
+  defp allocate(source, questions, known, generator) do
     {assigned, _used} =
-      Enum.reduce(questions, {flow_definition, all_ids(known)}, fn
-        %{id: :error} = row, {flow_definition, used} ->
+      Enum.reduce(questions, {source, all_ids(known)}, fn
+        %{id: :error} = row, {source, used} ->
           id = fresh_id(generator, used)
           path = ["participants", row.owner, "guardrails", row.event, Access.at(row.index), "id"]
-          {put_in(flow_definition, path, id), MapSet.put(used, id)}
+          {put_in(source, path, id), MapSet.put(used, id)}
 
         _, state ->
           state

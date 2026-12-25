@@ -1,7 +1,7 @@
 defmodule Vxpipe.Providers.Twilio.MediaSessionTest do
   use ExUnit.Case, async: false
 
-  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
   alias Vxpipe.CallEngine.Media.AudioOutputFrame
   alias Vxpipe.CallEngine.Telephony.{Event, MediaPacket, Submission}
   alias Vxpipe.Calls.{PreparedCall, TelephonyAdmissionClaim}
@@ -214,7 +214,7 @@ defmodule Vxpipe.Providers.Twilio.MediaSessionTest do
 
   defp compile_plan do
     flow_input = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
@@ -248,7 +248,7 @@ defmodule Vxpipe.Providers.Twilio.MediaSessionTest do
     }
 
     assert {:ok, flow} =
-             FlowDefinition.new(flow_input,
+             Flow.new(flow_input,
                resource_id: unique_id("flow"),
                revision: 1
              )
@@ -270,7 +270,7 @@ defmodule Vxpipe.Providers.Twilio.MediaSessionTest do
       host_tools: %{}
     }
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
     plan
   end
 

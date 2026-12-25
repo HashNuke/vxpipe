@@ -15,8 +15,8 @@ afterEach(cleanup);
 const transfer = (participant: string) => ({ type: "transfer", participant });
 const menu = { type: "entry", keypad_actions: { caller: { "0": transfer("specialist") } } };
 function fixture(entry?: object) {
-  const flowDefinition = structuredClone(editorFixture.flowDefinition);
-  return parseSource(JSON.stringify({ ...flowDefinition, schema_version: "20261128.01", participants: { ...flowDefinition.participants, ...(entry && { __entry__: entry }) } }));
+  const source = structuredClone(editorFixture.source);
+  return parseSource(JSON.stringify({ ...source, schema_version: "20261128.01", participants: { ...source.participants, ...(entry && { __entry__: entry }) } }));
 }
 function Harness({ initial = fixture(), tab, issues }: { initial?: ReturnType<typeof fixture>; tab?: CallSettingsTab; issues?: SourceIssue[] }) {
   const [document, onChange] = useState(initial);
@@ -32,12 +32,12 @@ async function choose(label: string, option: string) {
 test("internal Entry is excluded from graph, destination and handler choices and participant allocation", async () => {
   const doc = fixture(menu);
   expect(projectGraph(doc).nodes.map(node => node.participantKey)).not.toContain("__entry__");
-  expect(isTransferDestination(doc.flowDefinition, "__entry__")).toBe(false);
+  expect(isTransferDestination(doc.source, "__entry__")).toBe(false);
   expect(keypadOptions(doc, "__entry__").transfers.map(t => t.label)).toEqual(["intake", "specialist"]);
   expect(keypadOptions(doc, "intake").transfers.map(t => t.label)).toEqual(["specialist"]);
   const added = addParticipantWithDefaults(doc, "agent");
   expect(added.key).toBe("p1");
-  expect(added.document.flowDefinition.participants.__entry__).toEqual(menu);
+  expect(added.document.source.participants.__entry__).toEqual(menu);
   render(<Harness initial={doc} />);
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Handled by" }), { key: "ArrowDown" });
   expect(await screen.findByRole("option", { name: "intake" })).toBeVisible();
@@ -94,9 +94,9 @@ test("Record during Entry inherits by default and retains its denial through cal
 
 test("renaming rewrites an Entry target and deleting flags its retained keypad row in Connection", () => {
   const renamed = renameParticipant(fixture(menu), "specialist", "billing");
-  expect(renamed.flowDefinition.participants.__entry__?.keypad_actions?.caller?.["0"]).toEqual(transfer("billing"));
+  expect(renamed.source.participants.__entry__?.keypad_actions?.caller?.["0"]).toEqual(transfer("billing"));
   const doc = removeParticipant(renamed, "billing");
-  const issues = validateSource(doc.flowDefinition);
+  const issues = validateSource(doc.source);
   render(<Harness initial={doc} issues={issues} />);
   expect(screen.getByRole("tab", { name: /^Connection/ })).toHaveAttribute("aria-description", "1 issue");
   expect(within(screen.getByRole("region", { name: "Keypad" })).getByText("Missing agent.")).toBeVisible();
@@ -104,7 +104,7 @@ test("renaming rewrites an Entry target and deleting flags its retained keypad r
 
 test("Entry recording issues appear at the Media checkbox", () => {
   const doc = fixture(menu);
-  doc.flowDefinition.media_policy = { record_audio: true };
+  doc.source.media_policy = { record_audio: true };
   const path = ["participants", "__entry__", "while_present", "record_audio"];
   render(<Harness initial={doc} tab="media" issues={[{ path, reason: "Invalid recording choice", code: "invalid_flow" }]} />);
   expect(screen.getByRole("tab", { name: /^Media/ })).toHaveAttribute("aria-description", "1 issue");
@@ -116,7 +116,7 @@ test("using Entry controls on an editable draft saves Entry under its supported 
   await choose("Record audio", "On");
   fireEvent.click(screen.getByLabelText("Record during Entry"));
   const doc = parseSource(screen.getByTestId("source").textContent!);
-  expect(validateSource(doc.flowDefinition).filter(issue => issue.path[1] === "__entry__")).toEqual([]);
+  expect(validateSource(doc.source).filter(issue => issue.path[1] === "__entry__")).toEqual([]);
 });
 
 test("clearing the menu preserves the separate recording preference", () => {
@@ -134,7 +134,7 @@ test("author key edits cannot allocate the internal Entry key", () => {
 
 test("clearing the recording override prunes an Entry that only has an empty caller menu", () => {
   const doc = fixture({ type: "entry", keypad_actions: { caller: {} }, while_present: { record_audio: false } });
-  doc.flowDefinition.media_policy = { record_audio: true };
+  doc.source.media_policy = { record_audio: true };
   render(<Harness initial={doc} tab="media" />);
   fireEvent.click(screen.getByLabelText("Record during Entry"));
   expect(saved()).toBeUndefined();

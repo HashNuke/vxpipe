@@ -1,6 +1,6 @@
 defmodule Vxpipe.Console.Test.MorseRestartProbe do
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.Diagnostics.{AgentRuntimeModelProvider, ModelFixture}
   alias Vxpipe.CallEngine.Event.{AgentTurnCompleted, ParticipantTranscription, TextOutput}
@@ -50,7 +50,7 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
         revision: publication.revision,
         service: service.id,
         version: service.version,
-        digest: digest(publication.flow_definition)
+        digest: digest(publication.source)
       })
     )
 
@@ -85,7 +85,7 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
     {:ok, publication} =
       Vxpipe.Calls.fetch_flow(pin["tenant"], pin["id"], pin["revision"], options)
 
-    true = digest(publication.flow_definition) == pin["digest"]
+    true = digest(publication.source) == pin["digest"]
     {:ok, probe} = CredentialValidation.request(service.auth_kind, service.payload)
     {:ok, %{status: 200}} = Req.get(probe ++ [retry: false, max_redirects: 0])
 
@@ -131,7 +131,7 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
       Application.put_env(:vxpipe_call_engine, Vxpipe.CallEngine.Application, settings)
 
       {:ok, spec} =
-        FlowDefinition.new(publication.flow_definition,
+        Flow.new(publication.source,
           resource_id: publication.flow_id,
           revision: publication.revision
         )
@@ -146,7 +146,7 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
           actor_id: "restart-fixture"
         )
 
-      {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
+      {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
       {:ok, room} =
         Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,
@@ -312,7 +312,7 @@ defmodule Vxpipe.Console.Test.MorseRestartProbe do
 
   defp source do
     %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Morse persisted restart",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,

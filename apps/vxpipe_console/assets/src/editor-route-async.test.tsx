@@ -5,10 +5,10 @@ import { modelCatalogFixture } from "./admin/modelCatalogFixtures";
 import { newFlow } from "./admin/flowEditor/seed";
 import type { FlowCanvasProps } from "./admin/flowEditor/flow-canvas";
 
-vi.mock("./admin/flowEditor/flow-canvas", () => ({ FlowCanvas: ({ document, onSelectNode }: FlowCanvasProps) => <div>Flow canvas<button onClick={() => onSelectNode(document.flowDefinition.incoming_call?.handled_by ?? null)}>Select assistant</button></div> }));
+vi.mock("./admin/flowEditor/flow-canvas", () => ({ FlowCanvas: ({ document, onSelectNode }: FlowCanvasProps) => <div>Flow canvas<button onClick={() => onSelectNode(document.source.incoming_call?.handled_by ?? null)}>Select assistant</button></div> }));
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/admin"); });
 
-const source = { ...newFlow(modelCatalogFixture, { direction: "incoming" }).flowDefinition, name: "Original" };
+const source = { ...newFlow(modelCatalogFixture, { direction: "incoming" }).source, name: "Original" };
 const stored = { flow_id: "1c94f0f7-05d5-4919-a7d5-01d7250e4caf", revision: 2, latest_revision: 2, published_revision: 1, flow_definition: source };
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 

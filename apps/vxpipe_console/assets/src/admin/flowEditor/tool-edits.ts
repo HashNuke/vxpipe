@@ -24,7 +24,7 @@ export function addTools(document: SourceDocument, participantKey: string, selec
 }
 
 export function setTool(document: SourceDocument, participantKey: string, previous: string | undefined, name: string, selection: ToolSelection): SourceDocument {
-  return editSource(document, (flowDefinition) => {
+  return editSource(document, (source) => {
     if (selection.type === "mcp" && name !== previous) {
       const issue = registeredToolNameIssue(name);
       if (issue) throw new Error(issue);
@@ -35,7 +35,7 @@ export function setTool(document: SourceDocument, participantKey: string, previo
     if (reservedNames.has(previous ?? "")) throw new Error("That key is reserved for a platform tool.");
     if (selection.type === "host" && name !== selection.tool) throw new Error("Host tools must use their registered name as the local key.");
     if (selection.type === "mcp") requireIdentifier(selection.integration ?? "");
-    const target = agent(flowDefinition, participantKey);
+    const target = agent(source, participantKey);
     const tools = target.tools ?? {};
     if (previous !== undefined && !Object.hasOwn(tools, previous)) throw new Error("That tool no longer exists.");
     if (previous !== name && Object.hasOwn(tools, name)) throw new Error("That tool key already exists.");
@@ -44,7 +44,7 @@ export function setTool(document: SourceDocument, participantKey: string, previo
       ...Object.entries(tools).filter(([key]) => key !== previous),
       [name, structuredClone(selection)],
     ]);
-    const overrides = flowDefinition.tool_visibility_overrides;
+    const overrides = source.tool_visibility_overrides;
     const visibility = overrides && Object.hasOwn(overrides, participantKey) ? overrides[participantKey] : undefined;
     if (previous !== undefined && previous !== name && visibility && Object.hasOwn(visibility, previous)) {
       overrides![participantKey] = Object.fromEntries(Object.entries(visibility).filter(([key]) => key !== name).map(([key, value]) => [key === previous ? name : key, value]));

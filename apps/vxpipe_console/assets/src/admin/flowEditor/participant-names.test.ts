@@ -5,9 +5,9 @@ import {
   nextParticipantKey,
   uniqueParticipantName,
 } from "./participant-names";
-import type { FlowDefinition } from "./types";
+import type { FlowSource } from "./types";
 
-function flowDefinition(participants: FlowDefinition["participants"], sequence?: number): FlowDefinition {
+function source(participants: FlowSource["participants"], sequence?: number): FlowSource {
   return {
     schema_version: "20261128.01",
     defaults: { model_type: "llm", capabilities: {
@@ -22,7 +22,7 @@ function flowDefinition(participants: FlowDefinition["participants"], sequence?:
 }
 
 test("effective names fall back to the ref and stay identifiable when dangling", () => {
-  const flow = flowDefinition({
+  const flow = source({
     p1: { type: "human", name: "Caller", connection: { service: "web", mode: "receive", admission: "start_call" } },
     p2: { type: "agent", prompt: "Help." },
   });
@@ -32,7 +32,7 @@ test("effective names fall back to the ref and stay identifiable when dangling",
 });
 
 test("dangling reserved keys resolve to the literal ref, not the prototype", () => {
-  const flow = flowDefinition({
+  const flow = source({
     p1: { type: "human", name: "Caller", connection: { service: "web", mode: "receive", admission: "start_call" } },
   });
   expect(effectiveParticipantName(flow, "constructor")).toBe("constructor");
@@ -45,7 +45,7 @@ test("canonical names trim and normalize before comparison", () => {
 });
 
 test("numbered keys preserve holes and advance the retained sequence", () => {
-  const flow = flowDefinition({
+  const flow = source({
     p1: { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } },
     p3: { type: "agent", prompt: "Help." },
   }, 3);
@@ -53,7 +53,7 @@ test("numbered keys preserve holes and advance the retained sequence", () => {
 });
 
 test("allocation bootstraps from occupied numbered refs without a stored sequence", () => {
-  const flow = flowDefinition({
+  const flow = source({
     caller: { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } },
     p2: { type: "agent", prompt: "Help." },
   });
@@ -61,7 +61,7 @@ test("allocation bootstraps from occupied numbered refs without a stored sequenc
 });
 
 test("default names avoid every effective name in the flow", () => {
-  const flow = flowDefinition({
+  const flow = source({
     p1: { type: "human", name: "Caller", connection: { service: "web", mode: "receive", admission: "start_call" } },
     p2: { type: "agent", name: "Agent", prompt: "Help." },
     p3: { type: "agent", name: "Agent 2", prompt: "Help." },
@@ -71,6 +71,6 @@ test("default names avoid every effective name in the flow", () => {
 });
 
 test("number-shaped imported keys above the generator range do not exhaust numbering", () => {
-  const flow = flowDefinition({ p9007199254740992: { type: "agent", prompt: "Imported." } });
+  const flow = source({ p9007199254740992: { type: "agent", prompt: "Imported." } });
   expect(nextParticipantKey(flow)).toEqual({ key: "p1", sequence: 1 });
 });

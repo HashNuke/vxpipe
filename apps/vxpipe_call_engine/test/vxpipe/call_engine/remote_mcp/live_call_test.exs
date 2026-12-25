@@ -6,7 +6,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    FlowDefinition,
+    Flow,
     CallInvocation,
     RemoteMCPFixture,
     Error,
@@ -1234,7 +1234,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
 
   defp compile_plan(store, options \\ []) do
     assert {:ok, flow} =
-             FlowDefinition.new(maybe_add_transfer(flow_input(options), options),
+             Flow.new(maybe_add_transfer(flow_input(options), options),
                resource_id: "remote-live",
                revision: 1
              )
@@ -1270,7 +1270,7 @@ defmodule Vxpipe.CallEngine.RemoteMCP.LiveCallTest do
       |> maybe_enable_speech(options)
 
     %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       transfer_policy: %{attempt_timeout_ms: Keyword.get(options, :transfer_timeout_ms, 30_000)},
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "reception"},

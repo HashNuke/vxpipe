@@ -27,7 +27,7 @@ defmodule Vxpipe.Gateway.FlowJSON do
   end
 
   def revision(%FlowRevision{} = revision),
-    do: Map.put(write_revision(revision), :flow_definition, revision.flow_definition)
+    do: Map.put(write_revision(revision), :flow_definition, revision.source)
 
   def write_revision(%FlowRevision{} = revision) do
     %{

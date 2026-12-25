@@ -22,13 +22,13 @@ export function WaitSoundsPanel({ document, onChange, issues }: InspectorProps) 
   const preview = useWaitSoundPreview();
   function change(slot: WaitSoundSlot, value: string | null | undefined) {
     preview.stop();
-    const sounds = document.flowDefinition.wait_sounds === null ? Object.fromEntries(slots.map(([key]) => [key, null])) : { ...document.flowDefinition.wait_sounds };
+    const sounds = document.source.wait_sounds === null ? Object.fromEntries(slots.map(([key]) => [key, null])) : { ...document.source.wait_sounds };
     if (value === undefined) delete sounds[slot]; else sounds[slot] = value;
     onChange(setWaitSounds(document, Object.keys(sounds).length ? sounds : undefined));
   }
-  return <WaitSoundsPanelView phoneEntry={!!document.flowDefinition.incoming_call?.phone_handler} readOnly={document.readOnly} issues={issues}
+  return <WaitSoundsPanelView phoneEntry={!!document.source.incoming_call?.phone_handler} readOnly={document.readOnly} issues={issues}
     rows={slots.map(([slot, label]) => {
-      const value = document.flowDefinition.wait_sounds === null ? null : document.flowDefinition.wait_sounds?.[slot];
+      const value = document.source.wait_sounds === null ? null : document.source.wait_sounds?.[slot];
       const ring = slot === "call_setup" || slot === "transfer_to_human";
       return {
         slot, label, value, ring,
@@ -40,8 +40,8 @@ export function WaitSoundsPanel({ document, onChange, issues }: InspectorProps) 
         onPreview: () => preview.toggle(slot, value ?? (ring ? builtIn.ring : builtIn.bossa)),
       };
     })}
-    dialog={editing && <WaitSoundUrlDialog label={slots.find(([slot]) => slot === editing)![1]} initial={document.flowDefinition.wait_sounds?.[editing] ?? ""}
-      validate={(url) => validateSource({ ...document.flowDefinition, wait_sounds: { [editing]: url } }).find((issue) => issue.path[0] === "wait_sounds")?.reason}
+    dialog={editing && <WaitSoundUrlDialog label={slots.find(([slot]) => slot === editing)![1]} initial={document.source.wait_sounds?.[editing] ?? ""}
+      validate={(url) => validateSource({ ...document.source, wait_sounds: { [editing]: url } }).find((issue) => issue.path[0] === "wait_sounds")?.reason}
       onCancel={() => setEditing(null)} onSave={(url) => { change(editing, url); setEditing(null); }} />}
   />;
 }

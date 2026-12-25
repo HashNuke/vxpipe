@@ -8,7 +8,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallReviewTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
   alias Vxpipe.CallEngine.{TestCallLifecycleTimer, TestOutboundLegConnector}
   alias Vxpipe.CallEngine.TestSelectiveAgentRuntimeModelProvider
 
@@ -82,7 +82,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallReviewTest do
 
   defp plan do
     input = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       outgoing_call: %{callee: "customer", handled_by: "assistant", ring_timeout_ms: 5_000},
       defaults: %{
         model_type: "llm",
@@ -109,7 +109,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallReviewTest do
       limits: %{max_duration_ms: 60_000}
     }
 
-    assert {:ok, spec} = FlowDefinition.new(input, resource_id: "outgoing-review", revision: 1)
+    assert {:ok, spec} = Flow.new(input, resource_id: "outgoing-review", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -124,7 +124,7 @@ defmodule Vxpipe.CallEngine.OutgoingCallReviewTest do
                room_id: unique("room")
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     put_in(plan.participants["customer"].outbound_from, "+15550001000")
   end
 

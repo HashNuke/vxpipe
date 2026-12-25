@@ -1,16 +1,16 @@
 import { copyEditableSource } from "./saved-question-ids";
-import type { FlowDefinition, SourceDocument } from "./types";
+import type { FlowSource, SourceDocument } from "./types";
 
 export const guardrailsSchemaVersion = "20261128.01";
 export const editableSchemaVersions = [guardrailsSchemaVersion];
 
-export function editSource(document: SourceDocument, change: (flowDefinition: FlowDefinition) => void): SourceDocument {
-  if (document.readOnly || !editableSchemaVersions.includes(document.flowDefinition.schema_version)) {
+export function editSource(document: SourceDocument, change: (source: FlowSource) => void): SourceDocument {
+  if (document.readOnly || !editableSchemaVersions.includes(document.source.schema_version)) {
     throw new Error("This historical flow is read-only.");
   }
-  const flowDefinition = copyEditableSource(document.flowDefinition);
-  change(flowDefinition);
-  return { ...document, flowDefinition };
+  const source = copyEditableSource(document.source);
+  change(source);
+  return { ...document, source };
 }
 
 export function requireIdentifier(key: string): void {

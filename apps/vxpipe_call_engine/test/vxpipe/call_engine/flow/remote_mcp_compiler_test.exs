@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.Flow.RemoteMCPCompilerTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation}
 
   alias Vxpipe.CallEngine.RemoteMCP.{
     CatalogStore,
@@ -43,7 +43,7 @@ defmodule Vxpipe.CallEngine.Flow.RemoteMCPCompilerTest do
       )
 
     assert {:ok, flow} =
-             FlowDefinition.new(flow_input(), resource_id: "support", revision: 7)
+             Flow.new(flow_input(), resource_id: "support", revision: 7)
 
     assert {:ok, invocation} =
              CallInvocation.new(invocation_input(),
@@ -128,7 +128,7 @@ defmodule Vxpipe.CallEngine.Flow.RemoteMCPCompilerTest do
 
   defp flow_input do
     %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
         model_type: "llm",

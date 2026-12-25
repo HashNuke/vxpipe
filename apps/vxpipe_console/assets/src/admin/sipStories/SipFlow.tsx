@@ -34,8 +34,8 @@ export function SipFlow({
   const services = twilioConnected ? [storyTelnyx, storyTwilio] : [storyTelnyx];
   const snapshot = pageSnapshot("default");
   snapshot.saved = { flowId: "library", revision: 3, publishedRevision: null };
-  snapshot.document.flowDefinition.name = "Library enquiries";
-  snapshot.document.flowDefinition.participants = {
+  snapshot.document.source.name = "Library enquiries";
+  snapshot.document.source.participants = {
     caller: {
       type: "human",
       name: "Member",
@@ -55,7 +55,7 @@ export function SipFlow({
     },
   };
   if (connectedTransfer) {
-    snapshot.document.flowDefinition.participants.desk = {
+    snapshot.document.source.participants.desk = {
       type: "human",
       name: "Front desk",
       connection: {
@@ -66,10 +66,10 @@ export function SipFlow({
         caller_id: { type: "incoming_number" },
       },
     };
-    const agent = snapshot.document.flowDefinition.participants.intake;
+    const agent = snapshot.document.source.participants.intake;
     if (agent?.type === "agent") agent.transfers = ["desk"];
   }
-  delete snapshot.document.flowDefinition.call_variables;
+  delete snapshot.document.source.call_variables;
   return (
     <VoiceCatalogContext.Provider value={storyVoiceCatalog}>
       <FlowEditor

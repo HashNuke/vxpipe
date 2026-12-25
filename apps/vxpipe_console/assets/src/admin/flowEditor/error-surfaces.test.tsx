@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.resto
 const issue: SourceIssue = { code: "invalid_flow", path: ["participants", "intake", "prompt"], reason: "Prompt is required" };
 test("the issues drawer lists operator locations and delegates Show without changing source", () => {
   const show = vi.fn();
-  render(<IssuesDrawer open onOpenChange={vi.fn()} flowDefinition={editorFixture.flowDefinition} issues={[issue, { ...issue, path: ["future"], reason: "Unknown setting" }]} onShow={show} />);
+  render(<IssuesDrawer open onOpenChange={vi.fn()} source={editorFixture.source} issues={[issue, { ...issue, path: ["future"], reason: "Unknown setting" }]} onShow={show} />);
   expect(screen.getByRole("dialog", { name: "Flow issues" })).toBeInTheDocument();
   expect(screen.getByText("Agent intake › Prompt")).toBeInTheDocument();
   fireEvent.click(screen.getAllByRole("button", { name: "Show" })[0]!);
@@ -41,8 +41,8 @@ test("source view is read-only and copies and downloads the exact portable sourc
   const create = vi.fn<(blob: Blob) => string>(() => "blob:test"); const revoke = vi.fn();
   vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: revoke });
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  render(<SourceView open onOpenChange={vi.fn()} flowDefinition={editorFixture.flowDefinition} onFeedback={feedback} />);
-  const text = JSON.stringify(editorFixture.flowDefinition, null, 2);
+  render(<SourceView open onOpenChange={vi.fn()} source={editorFixture.source} onFeedback={feedback} />);
+  const text = JSON.stringify(editorFixture.source, null, 2);
   expect(screen.getByRole("textbox", { name: "Flow JSON" })).toHaveValue(text);
   expect(screen.getByRole("textbox", { name: "Flow JSON" })).toHaveAttribute("readonly");
   fireEvent.click(screen.getByRole("button", { name: "Copy JSON" }));
@@ -56,17 +56,17 @@ test("source view is read-only and copies and downloads the exact portable sourc
 test("clipboard failure appears beside the copy action with source retained", async () => {
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
   const feedback = vi.fn();
-  render(<SourceView open onOpenChange={vi.fn()} flowDefinition={editorFixture.flowDefinition} onFeedback={feedback} />);
+  render(<SourceView open onOpenChange={vi.fn()} source={editorFixture.source} onFeedback={feedback} />);
   fireEvent.click(screen.getByRole("button", { name: "Copy JSON" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Copy failed. Select the JSON and copy it manually.");
   expect(feedback).not.toHaveBeenCalled();
-  expect(screen.getByRole("textbox", { name: "Flow JSON" })).toHaveValue(JSON.stringify(editorFixture.flowDefinition, null, 2));
+  expect(screen.getByRole("textbox", { name: "Flow JSON" })).toHaveValue(JSON.stringify(editorFixture.source, null, 2));
 });
 
 test("an unmappable Show keeps the drawer open and Close restores its opener", async () => {
   function Harness() {
     const [open, setOpen] = useState(false);
-    return <><button onClick={() => setOpen(true)}>Open issues</button><IssuesDrawer open={open} onOpenChange={setOpen} flowDefinition={editorFixture.flowDefinition} issues={[{ ...issue, path: ["future"] }]} onShow={() => setOpen(true)} /></>;
+    return <><button onClick={() => setOpen(true)}>Open issues</button><IssuesDrawer open={open} onOpenChange={setOpen} source={editorFixture.source} issues={[{ ...issue, path: ["future"] }]} onShow={() => setOpen(true)} /></>;
   }
   render(<Harness />);
   const opener = screen.getByRole("button", { name: "Open issues" }); opener.focus(); fireEvent.click(opener);
@@ -79,7 +79,7 @@ test("an unmappable Show keeps the drawer open and Close restores its opener", a
 test("closing source inspection restores the JSON button", async () => {
   function Harness() {
     const [open, setOpen] = useState(false);
-    return <><button onClick={() => setOpen(true)}>JSON</button><SourceView open={open} onOpenChange={setOpen} flowDefinition={editorFixture.flowDefinition} onFeedback={vi.fn()} /></>;
+    return <><button onClick={() => setOpen(true)}>JSON</button><SourceView open={open} onOpenChange={setOpen} source={editorFixture.source} onFeedback={vi.fn()} /></>;
   }
   render(<Harness />);
   const opener = screen.getByRole("button", { name: "JSON" }); opener.focus(); fireEvent.click(opener);
@@ -92,7 +92,7 @@ test("guardrail actions distinguish the agent and event and open the selected is
   const issues = ["before_turn", "after_turn"].map(event => ({
     ...issue, path: ["participants", "intake", "guardrails", event], reason: "Switch to an LLM agent.",
   }));
-  render(<IssuesDrawer open onOpenChange={vi.fn()} flowDefinition={editorFixture.flowDefinition} issues={issues} onShow={show} />);
+  render(<IssuesDrawer open onOpenChange={vi.fn()} source={editorFixture.source} issues={issues} onShow={show} />);
   expect(screen.getByRole("button", { name: "Show Agent intake › Before turn" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Show Agent intake › After turn" }));
   expect(show).toHaveBeenCalledWith(issues[1]);

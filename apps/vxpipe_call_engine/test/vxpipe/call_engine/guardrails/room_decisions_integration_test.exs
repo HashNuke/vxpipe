@@ -5,14 +5,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
 
   alias Vxpipe.CallEngine
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
-
-  alias Vxpipe.CallEngine.{
-    CallInvocation,
-    FlowDefinition,
-    FlowDefinitionCompiler,
-    TestCallStartup
-  }
-
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, TestCallStartup}
   alias Vxpipe.CallEngine.MediaPolicy.Authority
   alias Vxpipe.CallEngine.TranscriptRouter
   alias Vxpipe.CallEngine.TestTenantCredentialSource
@@ -221,7 +214,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
       end
 
     {:ok, spec} =
-      FlowDefinition.new(source,
+      Flow.new(source,
         resource_id: "guarded-#{System.unique_integer([:positive])}",
         revision: 3
       )
@@ -241,7 +234,7 @@ defmodule Vxpipe.CallEngine.Guardrails.RoomDecisionsIntegrationTest do
         },
         else: %{}
 
-    {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: host_tools})
+    {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: host_tools})
     plan
   end
 

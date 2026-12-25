@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.ProductionSpeechConfigurationTest do
   use ExUnit.Case, async: false
 
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler, PlanStartup}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, PlanStartup}
 
   @configuration Path.expand("../../../../../config/config.exs", __DIR__)
 
@@ -61,7 +61,7 @@ defmodule Vxpipe.CallEngine.ProductionSpeechConfigurationTest do
   end
 
   defp compile_plan(source) do
-    assert {:ok, spec} = FlowDefinition.new(source, resource_id: "receptionist", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "receptionist", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -70,14 +70,14 @@ defmodule Vxpipe.CallEngine.ProductionSpeechConfigurationTest do
                actor_id: "actor-phone"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     plan
   end
 
   defp source do
     %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receptionist"},
       defaults: %{
         model_type: "llm",

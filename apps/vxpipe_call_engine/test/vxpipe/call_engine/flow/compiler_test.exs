@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.CompilerTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.FlowDefinition
+  alias Vxpipe.CallEngine.Flow
 
   alias Vxpipe.CallEngine.Flow.{
     CapabilitySelection,
@@ -12,25 +12,25 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
   }
 
   alias Vxpipe.CallEngine.CallInvocation
-  alias Vxpipe.CallEngine.FlowDefinitionCompiler
+  alias Vxpipe.CallEngine.FlowCompiler
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.ResolvedCallPlan
   alias Vxpipe.CallEngine.ResolvedCallPlan.ToolVisibility, as: ResolvedToolVisibility
   alias Vxpipe.CallEngine.ResolvedCallPlan.ToolBinding
   alias Vxpipe.CallEngine.Tool.CurrentTime
 
-  @schema_version FlowDefinition.schema_version()
+  @schema_version Flow.schema_version()
 
   test "Elixir and JSON inputs produce the same typed flow" do
     input = flow_input()
 
     assert {:ok, from_elixir} =
-             FlowDefinition.new(input, resource_id: "support", revision: 7)
+             Flow.new(input, resource_id: "support", revision: 7)
 
     assert {:ok, from_json} =
              input
              |> JSON.encode!()
-             |> FlowDefinition.from_json(resource_id: "support", revision: 7)
+             |> Flow.from_json(resource_id: "support", revision: 7)
 
     assert from_elixir == from_json
     assert from_elixir.schema_version == @schema_version
@@ -73,7 +73,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
                 code: :invalid_flow,
                 message: "The flow is invalid.",
                 details: %{"path" => ^path}
-              }} = FlowDefinition.new(input, resource_id: "support", revision: 7)
+              }} = Flow.new(input, resource_id: "support", revision: 7)
     end
   end
 
@@ -90,7 +90,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
       })
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "human-support", revision: 1)
+             Flow.new(input, resource_id: "human-support", revision: 1)
 
     assert flow.participants["reception"].kind == :human
 
@@ -106,7 +106,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
         flow_revision: 1
     }
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
     assert plan.participants["reception"].kind == :human
     assert plan.participants["reception"].activation_id == nil
   end
@@ -114,7 +114,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
   test "rejects previously accepted flow schemas at the version field" do
     for version <- ["20260915.01", "20261004.01", "20261125.01"] do
       assert {:error, %Error{code: :invalid_flow, details: %{"path" => ["schema_version"]}}} =
-               FlowDefinition.new(%{flow_input() | schema_version: version},
+               Flow.new(%{flow_input() | schema_version: version},
                  resource_id: "support",
                  revision: 1
                )
@@ -124,7 +124,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
   test "requires an explicit call model type and retains it independently of model selections" do
     for {value, type} <- [{"llm", :llm}, {"speech_to_speech", :speech_to_speech}] do
       source = put_in(flow_input(), [:defaults, :model_type], value)
-      assert {:ok, flow} = FlowDefinition.new(source, resource_id: "support", revision: 1)
+      assert {:ok, flow} = Flow.new(source, resource_id: "support", revision: 1)
       assert flow.default_model_type == type
     end
 
@@ -132,7 +132,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
       source = Map.put(flow_input(), :defaults, defaults)
 
       assert {:error, %Error{details: %{"path" => ["defaults", "model_type"]}}} =
-               FlowDefinition.new(source, resource_id: "support", revision: 1)
+               Flow.new(source, resource_id: "support", revision: 1)
     end
   end
 
@@ -168,7 +168,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
 
     for {input, path} <- cases do
       assert {:error, %Error{code: :invalid_flow, details: details}} =
-               FlowDefinition.new(input, resource_id: "support", revision: 7)
+               Flow.new(input, resource_id: "support", revision: 7)
 
       assert details["path"] == path
       refute inspect(details) =~ "do-not-echo-me"
@@ -190,7 +190,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
       )
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "support", revision: 7)
+             Flow.new(input, resource_id: "support", revision: 7)
 
     assert %ToolSelection{
              name: "customer_lookup",
@@ -211,12 +211,12 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
               details: %{
                 "path" => ["participants", "reception", "tools", "customer_lookup"]
               }
-            }} = FlowDefinitionCompiler.compile(flow, invocation, registries())
+            }} = FlowCompiler.compile(flow, invocation, registries())
   end
 
   test "defaults tool conversation admission to blocking and accepts an explicit non-blocking opt-out" do
     assert {:ok, blocking_flow} =
-             FlowDefinition.new(flow_input(), resource_id: "support", revision: 7)
+             Flow.new(flow_input(), resource_id: "support", revision: 7)
 
     assert %ToolSelection{conversation_mode: :blocking} =
              blocking_flow.participants["reception"].tools["get_current_time"]
@@ -228,7 +228,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
              )
 
     assert {:ok, blocking_plan} =
-             FlowDefinitionCompiler.compile(blocking_flow, invocation, registries())
+             FlowCompiler.compile(blocking_flow, invocation, registries())
 
     assert %ToolBinding{conversation_mode: :blocking} =
              blocking_plan.participants["reception"].tools["get_current_time"]
@@ -241,13 +241,13 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
       )
 
     assert {:ok, non_blocking_flow} =
-             FlowDefinition.new(non_blocking_input, resource_id: "support", revision: 7)
+             Flow.new(non_blocking_input, resource_id: "support", revision: 7)
 
     assert %ToolSelection{conversation_mode: :non_blocking} =
              non_blocking_flow.participants["reception"].tools["get_current_time"]
 
     assert {:ok, non_blocking_plan} =
-             FlowDefinitionCompiler.compile(non_blocking_flow, invocation, registries())
+             FlowCompiler.compile(non_blocking_flow, invocation, registries())
 
     assert %ToolBinding{conversation_mode: :non_blocking} =
              non_blocking_plan.participants["reception"].tools["get_current_time"]
@@ -304,7 +304,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
 
   test "compiles a pinned plan from inline capabilities and the host-tool registry" do
     assert {:ok, flow} =
-             FlowDefinition.new(flow_input(), resource_id: "support", revision: 7)
+             Flow.new(flow_input(), resource_id: "support", revision: 7)
 
     assert {:ok, invocation} =
              CallInvocation.new(invocation_input(),
@@ -317,7 +317,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
     registries = registries()
 
     assert {:ok, %ResolvedCallPlan{} = plan} =
-             FlowDefinitionCompiler.compile(flow, invocation, registries)
+             FlowCompiler.compile(flow, invocation, registries)
 
     assert plan.flow_id == "support"
     assert plan.flow_revision == 7
@@ -375,7 +375,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
     omitted_input = Map.delete(flow_input(), :limits)
 
     assert {:ok, omitted_flow} =
-             FlowDefinition.new(omitted_input, resource_id: "support", revision: 7)
+             Flow.new(omitted_input, resource_id: "support", revision: 7)
 
     assert omitted_flow.max_duration_ms == nil
 
@@ -388,29 +388,29 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
              )
 
     assert {:ok, tenant_plan} =
-             FlowDefinitionCompiler.compile(omitted_flow, invocation, registries(),
+             FlowCompiler.compile(omitted_flow, invocation, registries(),
                duration_limits: [tenant: 90_000, application: 120_000]
              )
 
     assert tenant_plan.max_duration_ms == 90_000
 
     assert {:ok, application_plan} =
-             FlowDefinitionCompiler.compile(omitted_flow, invocation, registries(),
+             FlowCompiler.compile(omitted_flow, invocation, registries(),
                duration_limits: [application: 120_000]
              )
 
     assert application_plan.max_duration_ms == 120_000
 
     assert {:ok, platform_plan} =
-             FlowDefinitionCompiler.compile(omitted_flow, invocation, registries())
+             FlowCompiler.compile(omitted_flow, invocation, registries())
 
     assert platform_plan.max_duration_ms == 1_800_000
 
     assert {:ok, explicit_flow} =
-             FlowDefinition.new(flow_input(), resource_id: "support", revision: 7)
+             Flow.new(flow_input(), resource_id: "support", revision: 7)
 
     assert {:ok, explicit_plan} =
-             FlowDefinitionCompiler.compile(explicit_flow, invocation, registries(),
+             FlowCompiler.compile(explicit_flow, invocation, registries(),
                duration_limits: [tenant: 90_000, application: 120_000]
              )
 
@@ -430,7 +430,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
       |> put_in([:participants, "billing"], reception)
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "support", revision: 7)
+             Flow.new(input, resource_id: "support", revision: 7)
 
     assert flow.tool_visibility == %ToolVisibility{
              default: :full,
@@ -446,7 +446,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
                actor_id: "actor-demo"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
 
     reception_id = plan.participants["reception"].participant_id
     billing_id = plan.participants["billing"].participant_id
@@ -480,13 +480,13 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
 
     for {input, path} <- cases do
       assert {:error, %Error{code: :invalid_flow, details: %{"path" => ^path}}} =
-               FlowDefinition.new(input, resource_id: "support", revision: 7)
+               Flow.new(input, resource_id: "support", revision: 7)
     end
   end
 
   test "creates fresh runtime participant and activation identities for every call" do
     assert {:ok, flow} =
-             FlowDefinition.new(flow_input(), resource_id: "support", revision: 7)
+             Flow.new(flow_input(), resource_id: "support", revision: 7)
 
     assert {:ok, first_invocation} =
              CallInvocation.new(invocation_input(),
@@ -500,8 +500,8 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
                actor_id: "actor-demo"
              )
 
-    assert {:ok, first} = FlowDefinitionCompiler.compile(flow, first_invocation, registries())
-    assert {:ok, second} = FlowDefinitionCompiler.compile(flow, second_invocation, registries())
+    assert {:ok, first} = FlowCompiler.compile(flow, first_invocation, registries())
+    assert {:ok, second} = FlowCompiler.compile(flow, second_invocation, registries())
 
     refute first.call_id == second.call_id
     refute first.room_id == second.room_id
@@ -526,7 +526,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
 
     for {input, registry, path} <- cases do
       assert {:ok, flow} =
-               FlowDefinition.new(input, resource_id: "support", revision: 7)
+               Flow.new(input, resource_id: "support", revision: 7)
 
       assert {:ok, invocation} =
                CallInvocation.new(invocation_input(),
@@ -535,7 +535,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
                )
 
       assert {:error, %Error{code: :flow_resolution_failed, details: details}} =
-               FlowDefinitionCompiler.compile(flow, invocation, registry)
+               FlowCompiler.compile(flow, invocation, registry)
 
       assert details["path"] == path
     end
@@ -545,7 +545,7 @@ defmodule Vxpipe.CallEngine.Flow.CompilerTest do
     input = put_in(flow_input(), [:participants, "__room__"], %{type: "human"})
 
     assert {:error, %Error{details: details}} =
-             FlowDefinition.new(input, resource_id: "support", revision: 1)
+             Flow.new(input, resource_id: "support", revision: 1)
 
     assert details["path"] == ["participants", "__room__"]
     assert details["reason"] =~ "reserved"

@@ -1,16 +1,16 @@
-defmodule Vxpipe.CallEngine.FlowDefinitionCompiler.Prompts do
+defmodule Vxpipe.CallEngine.FlowCompiler.Prompts do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.{FlowDefinition, FlowValidation, ResolvedCallPlan}
+  alias Vxpipe.CallEngine.{Flow, FlowValidation, ResolvedCallPlan}
   alias Vxpipe.CallEngine.CallVariables.Binding, as: VariablesBinding
   alias Vxpipe.CallEngine.Flow.PromptMentions
   alias Vxpipe.CallEngine.Tool.Idle
 
-  def resolve(participants, %FlowDefinition{} = flow_definition, sources) do
+  def resolve(participants, %Flow{} = flow, sources) do
     participants
     |> Enum.sort_by(fn {flow_key, _} -> flow_key end)
     |> Enum.reduce_while({:ok, participants}, fn {flow_key, resolved}, {:ok, acc} ->
-      case resolve_prompt_after_tools(resolved, flow_definition, sources) do
+      case resolve_prompt_after_tools(resolved, flow, sources) do
         {:ok, prompt} ->
           {:cont, {:ok, Map.put(acc, flow_key, %{resolved | prompt: prompt})}}
 
@@ -25,10 +25,10 @@ defmodule Vxpipe.CallEngine.FlowDefinitionCompiler.Prompts do
 
   defp resolve_prompt_after_tools(
          %ResolvedCallPlan.Participant{kind: :human} = resolved,
-         %FlowDefinition{} = flow_definition,
+         %Flow{} = flow,
          _sources
        ) do
-    source = Map.fetch!(flow_definition.participants, resolved.flow_key)
+    source = Map.fetch!(flow.participants, resolved.flow_key)
     mentions = Map.get(source, :prompt_mentions, [])
 
     if mentions == [] do
@@ -43,12 +43,12 @@ defmodule Vxpipe.CallEngine.FlowDefinitionCompiler.Prompts do
 
   defp resolve_prompt_after_tools(
          %ResolvedCallPlan.Participant{} = resolved,
-         %FlowDefinition{} = flow_definition,
+         %Flow{} = flow,
          sources
        ) do
     {source, aliases} =
       Map.get_lazy(sources, resolved.flow_key, fn ->
-        {Map.fetch!(flow_definition.participants, resolved.flow_key), %{}}
+        {Map.fetch!(flow.participants, resolved.flow_key), %{}}
       end)
 
     effective =
@@ -70,9 +70,9 @@ defmodule Vxpipe.CallEngine.FlowDefinitionCompiler.Prompts do
       source.prompt,
       Map.get(source, :prompt_mentions, []),
       source,
-      flow_definition.participants,
-      flow_definition.call_variables,
-      schema_version: flow_definition.schema_version,
+      flow.participants,
+      flow.call_variables,
+      schema_version: flow.schema_version,
       effective_tools: effective
     )
   end

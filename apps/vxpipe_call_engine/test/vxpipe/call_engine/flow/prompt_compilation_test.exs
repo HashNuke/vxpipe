@@ -3,17 +3,17 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
 
   import Vxpipe.CallEngine.Test.PromptMentionFixtures
   alias Vxpipe.CallEngine.Error
-  alias Vxpipe.CallEngine.FlowDefinition
-  alias Vxpipe.CallEngine.FlowDefinitionCompiler
+  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowCompiler
 
   @schema_version "20261128.01"
 
   test "legacy prompt without mentions compiles verbatim" do
-    assert {:ok, flow} = FlowDefinition.new(flow_input(), resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(flow_input(), resource_id: "support", revision: 1)
     assert flow.participants["reception"].prompt_mentions == []
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
 
     assert plan.participants["reception"].prompt == "Answer clearly."
   end
@@ -38,10 +38,10 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       |> put_in([:participants, "reception", :transfers], ["billing"])
       |> put_in([:participants, "billing"], %{type: "agent", prompt: "Help.", transfers: []})
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
 
     assert plan.participants["reception"].prompt == "Transfer to billing."
   end
@@ -65,10 +65,10 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       variable_flow_input(prompt, mentions)
       |> put_in([:participants, "reception", :transfers], [])
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
 
     assert plan.participants["reception"].prompt == "If **case.status** is disputed."
   end
@@ -100,10 +100,10 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       variable_flow_input(prompt, mentions)
       |> put_in([:participants, "reception", :transfers], ["billing"])
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
 
     assert plan.participants["reception"].prompt ==
              "## Escalation\n\nIf **case.status** is disputed, transfer to billing."
@@ -126,10 +126,10 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
 
     input = variable_flow_input(prompt, mentions, ["status", "external.id"])
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
 
     assert plan.participants["reception"].prompt ==
              ~s(Value is case["external.id"] done.)
@@ -179,9 +179,9 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       |> put_in([:participants, long_ref], %{type: "agent", prompt: "Help.", transfers: []})
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(input, resource_id: "support", revision: 1)
+             Flow.new(input, resource_id: "support", revision: 1)
 
-    assert {:ok, _} = FlowDefinition.new(flow_input(), resource_id: "support", revision: 1)
+    assert {:ok, _} = Flow.new(flow_input(), resource_id: "support", revision: 1)
 
     # Compiler enforces the same compiled-size limit defensively.
     participant = %{
@@ -218,11 +218,10 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       |> put_in([:participants, "reception", :transfers], [long_ref])
       |> put_in([:participants, long_ref], %{type: "agent", prompt: "Help.", transfers: []})
 
-    assert {:ok, small_flow} =
-             FlowDefinition.new(small_input, resource_id: "support", revision: 1)
+    assert {:ok, small_flow} = Flow.new(small_input, resource_id: "support", revision: 1)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(small_flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(small_flow, invocation(), %{host_tools: %{}})
 
     assert plan.participants["reception"].prompt ==
              "Hi #{long_ref}, hi #{long_ref}."
@@ -250,10 +249,10 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       |> put_in([:participants, "reception", :transfers], ["billing"])
       |> put_in([:participants, "billing"], %{type: "agent", prompt: "Help.", transfers: []})
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
 
     assert plan.participants["reception"].prompt =~ "billing"
   end
@@ -282,7 +281,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       |> put_in([:participants, long_ref], %{type: "agent", prompt: "Help.", transfers: []})
 
     assert {:error, %Error{code: :invalid_flow, details: %{"path" => path}}} =
-             FlowDefinition.new(input, resource_id: "support", revision: 1)
+             Flow.new(input, resource_id: "support", revision: 1)
 
     assert path == ["participants", "reception", "prompt"]
   end
@@ -308,7 +307,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       |> put_in([:participants, "reception", :transfers], ["billing"])
       |> put_in([:participants, "billing"], %{type: "agent", prompt: "Help.", transfers: []})
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
 
     # A model-facing reference must remain valid in the plan being resolved.
     origin = flow.participants["reception"]
@@ -323,7 +322,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
           %{flow | schema_version: "20261004.01"}
         ] do
       assert {:error, %Error{code: :flow_resolution_failed}} =
-               FlowDefinitionCompiler.compile(stale_flow, invocation(), %{host_tools: %{}})
+               FlowCompiler.compile(stale_flow, invocation(), %{host_tools: %{}})
     end
 
     variable = %{
@@ -343,7 +342,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       forged = %{flow | participants: Map.put(flow.participants, "reception", invalid_origin)}
 
       assert {:error, %Error{code: :flow_resolution_failed}} =
-               FlowDefinitionCompiler.compile(forged, invocation(), %{host_tools: %{}})
+               FlowCompiler.compile(forged, invocation(), %{host_tools: %{}})
     end
 
     # Forge an unauthorized ref after validation.
@@ -365,7 +364,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
     }
 
     assert {:error, %Error{code: :flow_resolution_failed}} =
-             FlowDefinitionCompiler.compile(forged_flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(forged_flow, invocation(), %{host_tools: %{}})
 
     # Forge out-of-bounds ranges; must return error, not raise.
     oob_mentions = [
@@ -382,7 +381,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
     oob_flow = %{flow | participants: Map.put(flow.participants, "reception", oob_participant)}
 
     assert {:error, %Error{code: :flow_resolution_failed}} =
-             FlowDefinitionCompiler.compile(oob_flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(oob_flow, invocation(), %{host_tools: %{}})
 
     # Forge overlapping ranges; must return error, not crash binary.part.
     overlap_mentions = [
@@ -398,7 +397,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
     }
 
     assert {:error, %Error{code: :flow_resolution_failed}} =
-             FlowDefinitionCompiler.compile(overlap_flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(overlap_flow, invocation(), %{host_tools: %{}})
   end
 
   test "combining mark label is not treated as empty" do
@@ -425,16 +424,16 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       |> put_in([:participants, "reception", :transfers], ["billing"])
       |> put_in([:participants, "billing"], %{type: "agent", prompt: "Help.", transfers: []})
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
 
     assert plan.participants["reception"].prompt == "Hi billing!"
   end
 
   test "forged human carrying bindings is rejected at compile time" do
-    assert {:ok, flow} = FlowDefinition.new(flow_input(), resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(flow_input(), resource_id: "support", revision: 1)
 
     forged_mentions = [
       %{start: 0, end: 2, text: "@x", kind: :participant, participant_ref: "reception"}
@@ -448,7 +447,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
     }
 
     assert {:error, %Error{code: :flow_resolution_failed}} =
-             FlowDefinitionCompiler.compile(forged_flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(forged_flow, invocation(), %{host_tools: %{}})
   end
 
   test "legacy prompt without mentions compiles verbatim without markdown scans" do
@@ -460,11 +459,11 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       |> put_in([:participants, "reception", :prompt], prompt)
       |> put_in([:participants, "reception", :transfers], [])
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
     assert flow.participants["reception"].prompt_mentions == []
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
 
     assert plan.participants["reception"].prompt == prompt
   end
@@ -508,19 +507,19 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
         end)
       )
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+             FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
 
     assert byte_size(plan.participants["reception"].prompt) <= 32_768
   end
 
   test "human compile accepts only empty list bindings" do
-    assert {:ok, flow} = FlowDefinition.new(flow_input(), resource_id: "support", revision: 1)
+    assert {:ok, flow} = Flow.new(flow_input(), resource_id: "support", revision: 1)
     assert flow.participants["caller"].prompt_mentions == []
 
-    assert {:ok, _plan} = FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+    assert {:ok, _plan} = FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
 
     for malformed <- [nil, "bad", %{}, 123] do
       forged_human = %{flow.participants["caller"] | prompt_mentions: malformed}
@@ -536,7 +535,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
                 details: %{
                   "path" => ["participants", "caller", "prompt_mentions"]
                 }
-              }} = FlowDefinitionCompiler.compile(forged_flow, invocation(), %{host_tools: %{}})
+              }} = FlowCompiler.compile(forged_flow, invocation(), %{host_tools: %{}})
     end
   end
 
@@ -554,9 +553,9 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
                   "path" => ["participants", "reception", "prompt_mentions"],
                   "reason" => "must be an array"
                 }
-              }} = FlowDefinition.new(raw_input, resource_id: "support", revision: 1)
+              }} = Flow.new(raw_input, resource_id: "support", revision: 1)
 
-      assert {:ok, flow} = FlowDefinition.new(flow_input(), resource_id: "support", revision: 1)
+      assert {:ok, flow} = Flow.new(flow_input(), resource_id: "support", revision: 1)
 
       forged_agent = %{flow.participants["reception"] | prompt_mentions: malformed}
 
@@ -572,7 +571,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
                   "path" => ["participants", "reception", "prompt_mentions"],
                   "reason" => "must be an array"
                 }
-              }} = FlowDefinitionCompiler.compile(forged_flow, invocation(), %{host_tools: %{}})
+              }} = FlowCompiler.compile(forged_flow, invocation(), %{host_tools: %{}})
     end
   end
 
@@ -636,7 +635,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       )
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(empty_raw, resource_id: "support", revision: 1)
+             Flow.new(empty_raw, resource_id: "support", revision: 1)
 
     empty_forged = %{
       start: empty_start,
@@ -694,7 +693,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptCompilationTest do
       )
 
     assert {:error, %Error{code: :invalid_flow}} =
-             FlowDefinition.new(tab_raw, resource_id: "support", revision: 1)
+             Flow.new(tab_raw, resource_id: "support", revision: 1)
 
     tab_forged = %{
       start: tab_start,

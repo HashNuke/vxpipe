@@ -110,7 +110,7 @@ defmodule Vxpipe.Console.Integration.ManagedWebHangupTest do
 
   defp source do
     %{
-      "schema_version" => Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      "schema_version" => Vxpipe.CallEngine.Flow.schema_version(),
       "defaults" => %{"model_type" => "llm", "capabilities" => %{}},
       "incoming_call" => %{"caller" => "caller", "handled_by" => "listener"},
       "participants" =>

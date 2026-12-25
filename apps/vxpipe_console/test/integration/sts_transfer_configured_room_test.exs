@@ -373,7 +373,7 @@ defmodule Vxpipe.Console.Integration.STSTransferConfiguredRoomTest do
 
   defp source do
     %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Gemini to ElevenLabs sales transfer",
       incoming_call: %{caller: "caller", handled_by: "receptionist"},
       wait_sounds: nil,

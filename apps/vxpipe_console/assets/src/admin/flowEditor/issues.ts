@@ -1,7 +1,7 @@
 import { stringifySourceJson } from "./source-json";
 import { isDraftIssueCode } from "./draft-issues";
 import { actionOutcome, locateIssue, type ActionResult } from "./errorPresentation";
-import type { FlowDefinition, SourceIssue } from "./types";
+import type { FlowSource, SourceIssue } from "./types";
 
 export function mergeIssues(client: SourceIssue[], backend?: SourceIssue): SourceIssue[] {
   if (!backend) return client;
@@ -20,11 +20,11 @@ export function mergeIssues(client: SourceIssue[], backend?: SourceIssue): Sourc
   }
   return next;
 }
-export function issueCounts(flowDefinition: FlowDefinition, issues: SourceIssue[]) {
+export function issueCounts(source: FlowSource, issues: SourceIssue[]) {
   const nodes = new Map<string, number>();
   const tabs = new Map<string, Map<string, number>>();
   for (const issue of issues) {
-    const location = locateIssue(flowDefinition, issue.path);
+    const location = locateIssue(source, issue.path);
     if (!location) continue;
     nodes.set(location.nodeId, (nodes.get(location.nodeId) ?? 0) + 1);
     const entryConnection = location.nodeId === "$settings" && location.tab === "connection";
@@ -46,24 +46,24 @@ function sameIssue(a: { code: string; path: string[]; reason: string }, b: { cod
   if (singletonDraftCodes.has(a.code)) return true;
   return a.reason === b.reason;
 }
-export function backendIssue(flowDefinition: FlowDefinition, result: ActionResult): SourceIssue | undefined {
+export function backendIssue(source: FlowSource, result: ActionResult): SourceIssue | undefined {
   const error = result.error;
   if (result.status === 401 || !error || !fieldCodes.has(error.code)) return undefined;
-  return { code: error.code, path: error.path ?? [], reason: error.code === "private_flow_material" ? actionOutcome(flowDefinition, "save", result).message : error.reason || actionOutcome(flowDefinition, "save", result).message };
+  return { code: error.code, path: error.path ?? [], reason: error.code === "private_flow_material" ? actionOutcome(source, "save", result).message : error.reason || actionOutcome(source, "save", result).message };
 }
-export function backendIssues(flowDefinition: FlowDefinition, result: ActionResult): SourceIssue[] {
+export function backendIssues(source: FlowSource, result: ActionResult): SourceIssue[] {
   const listed = result.error?.validationErrors ?? result.validationErrors;
   if (listed?.length) {
     return listed.flatMap((issue) => {
       if (!issue || typeof issue.code !== "string" || !fieldCodes.has(issue.code)) return [];
       const path = Array.isArray(issue.path) && issue.path.every((part) => typeof part === "string") ? issue.path : [];
       const reason = issue.code === "private_flow_material"
-        ? actionOutcome(flowDefinition, "save", result).message
-        : typeof issue.reason === "string" && issue.reason ? issue.reason : actionOutcome(flowDefinition, "save", { ...result, error: { ...issue, path } }).message;
+        ? actionOutcome(source, "save", result).message
+        : typeof issue.reason === "string" && issue.reason ? issue.reason : actionOutcome(source, "save", { ...result, error: { ...issue, path } }).message;
       return [{ code: issue.code, path, reason }];
     });
   }
-  const single = backendIssue(flowDefinition, result);
+  const single = backendIssue(source, result);
   return single ? [single] : [];
 }
 export function mergeBackendIssues(client: SourceIssue[], backends: SourceIssue[]): SourceIssue[] {
@@ -78,15 +78,15 @@ export function mergeBackendIssues(client: SourceIssue[], backends: SourceIssue[
   }
   return merged;
 }
-export function retainBackendIssue(issue: SourceIssue | undefined, previous: FlowDefinition, next: FlowDefinition, nextClientIssues?: SourceIssue[]): SourceIssue | undefined {
+export function retainBackendIssue(issue: SourceIssue | undefined, previous: FlowSource, next: FlowSource, nextClientIssues?: SourceIssue[]): SourceIssue | undefined {
   if (!issue) return undefined;
   if (draftIssueCodes.has(issue.code) && nextClientIssues !== undefined) {
     return nextClientIssues.some((client) => sameIssue(client, issue)) ? issue : undefined;
   }
   return stringifySourceJson(pathValue(previous, issue.path)) === stringifySourceJson(pathValue(next, issue.path)) ? issue : undefined;
 }
-function pathValue(flowDefinition: FlowDefinition, path: string[]): unknown {
-  let value: unknown = flowDefinition;
+function pathValue(source: FlowSource, path: string[]): unknown {
+  let value: unknown = source;
   for (const part of path) {
     if (value === null || typeof value !== "object" || !Object.hasOwn(value, part)) return undefined;
     value = (value as Record<string, unknown>)[part];

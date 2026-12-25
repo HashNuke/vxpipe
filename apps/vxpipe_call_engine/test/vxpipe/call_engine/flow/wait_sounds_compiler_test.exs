@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.WaitSoundsCompilerTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler, Error}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler, Error}
 
   test "omitted slots resolve destination-specific defaults while explicit nil silences only its slot" do
     for fields <- [%{}, %{wait_sounds: %{}}] do
@@ -34,10 +34,10 @@ defmodule Vxpipe.CallEngine.Flow.WaitSoundsCompilerTest do
     }
 
     input = Map.merge(input(), fields)
-    assert {:ok, authored} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, authored} = Flow.new(input, resource_id: "support", revision: 1)
 
     assert {:ok, json} =
-             FlowDefinition.from_json(JSON.encode!(input), resource_id: "support", revision: 1)
+             Flow.from_json(JSON.encode!(input), resource_id: "support", revision: 1)
 
     assert json == authored
     plan = compile(fields)
@@ -52,7 +52,7 @@ defmodule Vxpipe.CallEngine.Flow.WaitSoundsCompilerTest do
     assert {:error, %Error{details: %{"path" => ["schema_version"]}}} =
              input()
              |> Map.merge(%{schema_version: "20260913.01", wait_sounds: nil})
-             |> FlowDefinition.new(resource_id: "support", revision: 1)
+             |> Flow.new(resource_id: "support", revision: 1)
   end
 
   test "rejects unknown slots and configured non-URLs at the authored path" do
@@ -76,20 +76,20 @@ defmodule Vxpipe.CallEngine.Flow.WaitSoundsCompilerTest do
       assert {:error, %Error{details: %{"path" => ["wait_sounds", "transfer_joining"]}}} =
                input()
                |> Map.put(:wait_sounds, %{transfer_joining: value})
-               |> FlowDefinition.new(resource_id: "support", revision: 1)
+               |> Flow.new(resource_id: "support", revision: 1)
     end
 
     for value <- [true, "https://media.example.com/a.wav", []] do
       assert {:error, %Error{details: %{"path" => ["wait_sounds"]}}} =
                input()
                |> Map.put(:wait_sounds, value)
-               |> FlowDefinition.new(resource_id: "support", revision: 1)
+               |> Flow.new(resource_id: "support", revision: 1)
     end
 
     assert {:error, %Error{details: %{"path" => ["wait_sounds", "unknown"]}}} =
              input()
              |> Map.put(:wait_sounds, %{"unknown" => nil})
-             |> FlowDefinition.new(resource_id: "support", revision: 1)
+             |> Flow.new(resource_id: "support", revision: 1)
   end
 
   test "prepares decoded current plans without rewriting their schema or identities" do
@@ -131,7 +131,7 @@ defmodule Vxpipe.CallEngine.Flow.WaitSoundsCompilerTest do
     assert {:ok, flow} =
              input()
              |> Map.merge(fields)
-             |> FlowDefinition.new(resource_id: "support", revision: 1)
+             |> Flow.new(resource_id: "support", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -141,7 +141,7 @@ defmodule Vxpipe.CallEngine.Flow.WaitSoundsCompilerTest do
              )
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 
@@ -150,7 +150,7 @@ defmodule Vxpipe.CallEngine.Flow.WaitSoundsCompilerTest do
 
   defp input do
     %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "support"},
       defaults: %{model_type: "llm", capabilities: %{}},
       participants:

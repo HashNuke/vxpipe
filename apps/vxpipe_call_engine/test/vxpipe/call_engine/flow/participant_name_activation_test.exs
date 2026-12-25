@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.ParticipantNameActivationTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
   alias Vxpipe.CallEngine.PlanStartup.{AgentActivation, SpeechToSpeechActivation}
   alias Vxpipe.CallEngine.TestAgentRuntimeModelProvider
 
@@ -31,8 +31,8 @@ defmodule Vxpipe.CallEngine.Flow.ParticipantNameActivationTest do
         transfers: []
       })
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
     assert plan.participants["reception"].prompt == "Transfer to billing."
 
     receiver = plan.participants["reception"]
@@ -66,8 +66,8 @@ defmodule Vxpipe.CallEngine.Flow.ParticipantNameActivationTest do
         transfers: []
       })
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
     assert plan.participants["reception"].prompt == "Transfer to billing."
 
     receiver = plan.participants["reception"]
@@ -80,8 +80,8 @@ defmodule Vxpipe.CallEngine.Flow.ParticipantNameActivationTest do
   end
 
   test "legacy prompt without mentions reaches both activations verbatim" do
-    assert {:ok, flow} = FlowDefinition.new(flow_input(), resource_id: "support", revision: 1)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), %{host_tools: %{}})
+    assert {:ok, flow} = Flow.new(flow_input(), resource_id: "support", revision: 1)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), %{host_tools: %{}})
     assert plan.participants["reception"].prompt == "Answer clearly."
 
     receiver = plan.participants["reception"]

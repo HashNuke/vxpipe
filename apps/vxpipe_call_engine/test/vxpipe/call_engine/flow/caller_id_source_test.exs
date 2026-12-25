@@ -1,11 +1,11 @@
 defmodule Vxpipe.CallEngine.Flow.CallerIdSourceTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.FlowDefinition
+  alias Vxpipe.CallEngine.Flow
 
   defp base_flow do
     %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{model_type: "llm", capabilities: %{}},
       call_variables: %{sections: %{}},
@@ -38,7 +38,7 @@ defmodule Vxpipe.CallEngine.Flow.CallerIdSourceTest do
       base_flow()
       |> put_in([:participants, "staff", :connection, :caller_id], %{type: "incoming_number"})
 
-    assert {:ok, flow} = FlowDefinition.new(incoming, resource_id: "h3", revision: 1)
+    assert {:ok, flow} = Flow.new(incoming, resource_id: "h3", revision: 1)
     assert flow.participants["staff"].connection.caller_id == %{type: :incoming_number}
 
     explicit =
@@ -48,7 +48,7 @@ defmodule Vxpipe.CallEngine.Flow.CallerIdSourceTest do
         number: "+15550009999"
       })
 
-    assert {:ok, flow2} = FlowDefinition.new(explicit, resource_id: "h3", revision: 1)
+    assert {:ok, flow2} = Flow.new(explicit, resource_id: "h3", revision: 1)
 
     assert flow2.participants["staff"].connection.caller_id == %{
              type: :number,
@@ -62,18 +62,18 @@ defmodule Vxpipe.CallEngine.Flow.CallerIdSourceTest do
         number: "123"
       })
 
-    assert {:ok, flow3} = FlowDefinition.new(invalid_e164, resource_id: "h3", revision: 1)
+    assert {:ok, flow3} = Flow.new(invalid_e164, resource_id: "h3", revision: 1)
     assert flow3.participants["staff"].connection.caller_id == %{type: :number, number: "123"}
 
     receive_with =
       base_flow()
       |> put_in([:participants, "caller", :connection, :caller_id], %{type: "incoming_number"})
 
-    assert {:error, err} = FlowDefinition.new(receive_with, resource_id: "h3", revision: 1)
+    assert {:error, err} = Flow.new(receive_with, resource_id: "h3", revision: 1)
     assert err.details["path"] == ["participants", "caller", "connection", "caller_id"]
 
     outgoing = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       outgoing_call: %{callee: "customer", handled_by: "assistant"},
       defaults: %{model_type: "llm", capabilities: %{}},
       call_variables: %{sections: %{}},
@@ -91,7 +91,7 @@ defmodule Vxpipe.CallEngine.Flow.CallerIdSourceTest do
       }
     }
 
-    assert {:error, err2} = FlowDefinition.new(outgoing, resource_id: "h3out", revision: 1)
+    assert {:error, err2} = Flow.new(outgoing, resource_id: "h3out", revision: 1)
     assert err2.details["path"] == ["participants", "customer", "connection", "caller_id"]
   end
 end

@@ -2,14 +2,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine
-
-  alias Vxpipe.CallEngine.{
-    CallInvocation,
-    FlowDefinition,
-    FlowDefinitionCompiler,
-    ParticipantCapabilitySupervisor
-  }
-
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, ParticipantCapabilitySupervisor}
   alias Vxpipe.CallEngine.Command.AttachConnection
 
   alias Vxpipe.CallEngine.Event.{
@@ -323,14 +316,14 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
       end
 
     source = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{model_type: "speech_to_speech", capabilities: %{}},
       participants: participants
     }
 
-    assert {:ok, spec} = FlowDefinition.new(source, resource_id: "sts-duplex", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "sts-duplex", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -340,7 +333,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSDuplexCallTest do
              )
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(spec, invocation, %{
+             FlowCompiler.compile(spec, invocation, %{
                host_tools: %{"lifecycle" => CallEngine.STSLifecycleTool}
              })
 

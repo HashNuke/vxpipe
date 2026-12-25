@@ -1,7 +1,7 @@
 import { useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { closestField, matchesField, IssueContext, type IssueRequest, type IssueField } from "./issue-context";
 import { locateIssue } from "./errorPresentation";
-import type { FlowDefinition, SourceIssue } from "./types";
+import type { FlowSource, SourceIssue } from "./types";
 
 export function IssueScope({ issues, request, includeIssue, children }: { includeIssue?: (issue: SourceIssue) => boolean; issues: SourceIssue[]; request?: IssueRequest; children: ReactNode }) {
   const [fields, setFields] = useState(new Map<HTMLElement, IssueField>());
@@ -41,6 +41,6 @@ export function UnplacedIssues() {
   </section>;
 }
 
-export function InspectorIssues({ flowDefinition, nodeId, tab, issues = [], request, children }: { flowDefinition: FlowDefinition; nodeId: string; tab: string; issues?: SourceIssue[]; request?: IssueRequest; children: ReactNode }) {
-  return <IssueScope issues={issues} request={request} includeIssue={(issue) => { const location = locateIssue(flowDefinition, issue.path); return location?.nodeId === nodeId && location.tab === tab; }}>{children}</IssueScope>;
+export function InspectorIssues({ source, nodeId, tab, issues = [], request, children }: { source: FlowSource; nodeId: string; tab: string; issues?: SourceIssue[]; request?: IssueRequest; children: ReactNode }) {
+  return <IssueScope issues={issues} request={request} includeIssue={(issue) => { const location = locateIssue(source, issue.path); return location?.nodeId === nodeId && location.tab === tab; }}>{children}</IssueScope>;
 }

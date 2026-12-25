@@ -4,8 +4,8 @@ defmodule Vxpipe.CallEngine.PlanStartup.CallerSTTConfigurationTest do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    FlowDefinition,
-    FlowDefinitionCompiler,
+    Flow,
+    FlowCompiler,
     PlanStartup
   }
 
@@ -117,7 +117,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.CallerSTTConfigurationTest do
 
   defp plan do
     source = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: %{call_setup: nil},
       defaults: %{model_type: "llm", capabilities: %{speech_to_text: google()}},
@@ -144,7 +144,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.CallerSTTConfigurationTest do
       }
     }
 
-    assert {:ok, spec} = FlowDefinition.new(source, resource_id: "output-config", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "output-config", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -153,7 +153,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.CallerSTTConfigurationTest do
                actor_id: "actor-output-config"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 

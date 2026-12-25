@@ -54,20 +54,24 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     args = %{tenant_key: ctx.tenant.key}
     valid = Map.put(args, :flow_definition, source())
 
-    for body <- [
-          args,
-          %{valid | flow_definition: []},
-          Map.put(args, :source, source()),
-          Map.put(args, :flow_spec, source()),
-          Map.put(valid, :source, source()),
-          Map.put(valid, :flow_spec, source())
-        ] do
+    invalid = [
+      args,
+      %{valid | flow_definition: []},
+      Map.put(args, :source, source()),
+      Map.put(args, :flow_spec, source()),
+      Map.put(valid, :source, source()),
+      Map.put(valid, :flow_spec, source())
+    ]
+
+    for {body, id} <- Enum.with_index(invalid, 2) do
       assert %{"error" => %{"code" => -32602}} =
-               invoke(ctx.endpoint, session, 2, "create_flow", body).resp_body |> JSON.decode!()
+               invoke(ctx.endpoint, session, id, "create_flow", body).resp_body |> JSON.decode!()
     end
 
     assert %{"flow_id" => "1", "revision" => 1} =
-             result(invoke(ctx.endpoint, session, 3, "create_flow", valid))["structuredContent"]
+             result(invoke(ctx.endpoint, session, 2 + length(invalid), "create_flow", valid))[
+               "structuredContent"
+             ]
   end
 
   test "dry runs validate the saved head without consuming revisions or returning source", ctx do
@@ -109,7 +113,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     args = %{tenant_key: ctx.tenant.key}
     run = fn id, name, input -> invoke(ctx.endpoint, session, id, name, input) |> result() end
     assert %{"structuredContent" => schema} = run.(2, "describe_flow_schema", args)
-    assert schema["schema_version"] == Vxpipe.CallEngine.FlowDefinition.schema_version()
+    assert schema["schema_version"] == Vxpipe.CallEngine.Flow.schema_version()
     assert "transfer_notice" in schema["sections"]["human"]["fields"]
 
     assert %{"fallback" => "optional participant ID of one agent or a different staff phone"} =

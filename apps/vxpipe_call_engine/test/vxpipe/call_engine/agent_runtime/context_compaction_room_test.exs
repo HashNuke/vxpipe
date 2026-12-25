@@ -10,9 +10,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
   alias Vxpipe.CallEngine.TestArchiveWriter
 
   alias Vxpipe.CallEngine.{
-    FlowDefinition,
+    Flow,
     CallInvocation,
-    FlowDefinitionCompiler,
+    FlowCompiler,
     TestAgentRuntimeInputTokenCounter,
     TestAgentRuntimeModelProvider,
     TestTransferConnection
@@ -140,7 +140,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
 
   defp compile_plan do
     input = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{
         model_type: "llm",
@@ -168,7 +168,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
     }
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "compaction-flow", revision: 1)
+             Flow.new(input, resource_id: "compaction-flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -187,7 +187,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ContextCompactionRoomTest do
       host_tools: %{}
     }
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
     plan
   end
 

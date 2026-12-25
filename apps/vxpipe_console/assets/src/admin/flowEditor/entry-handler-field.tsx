@@ -5,23 +5,23 @@ import { effectiveParticipantName } from "./participant-names";
 import type { InspectorProps } from "./inspectorTypes";
 
 export function EntryHandlerField({ document, onChange, issues = [] }: InspectorProps) {
-  const { flowDefinition, readOnly } = document;
-  const outgoing = Boolean(flowDefinition.outgoing_call);
+  const { source, readOnly } = document;
+  const outgoing = Boolean(source.outgoing_call);
   const direction = outgoing ? "outgoing_call" : "incoming_call";
-  const block = flowDefinition.outgoing_call ?? flowDefinition.incoming_call;
-  const handler = block?.handled_by ?? flowDefinition.entry_receiver ?? "";
-  const entry = flowDefinition.outgoing_call?.callee ?? flowDefinition.incoming_call?.caller ?? flowDefinition.entry_caller ?? "";
-  const primary = staffPhone(flowDefinition.participants[handler]);
-  const stored = flowDefinition.incoming_call?.phone_handler;
-  const marked = !!flowDefinition.incoming_call && Object.hasOwn(flowDefinition.incoming_call, "phone_handler");
+  const block = source.outgoing_call ?? source.incoming_call;
+  const handler = block?.handled_by ?? source.entry_receiver ?? "";
+  const entry = source.outgoing_call?.callee ?? source.incoming_call?.caller ?? source.entry_caller ?? "";
+  const primary = staffPhone(source.participants[handler]);
+  const stored = source.incoming_call?.phone_handler;
+  const marked = !!source.incoming_call && Object.hasOwn(source.incoming_call, "phone_handler");
   const route = stored && typeof stored === "object" && !Array.isArray(stored) && Object.keys(stored).every(key => key === "fallback") ? stored : undefined;
-  const caller = flowDefinition.participants[entry];
+  const caller = source.participants[entry];
   const inbound = caller?.type === "human" ? caller.connection?.number : undefined;
-  const choices = Object.entries(flowDefinition.participants)
+  const choices = Object.entries(source.participants)
     .filter(([key, participant]) => key !== "__entry__" && key !== entry &&
       (participant.type === "agent" || (!outgoing && participant.type === "human")))
     .map(([value, participant]) => {
-      const label = effectiveParticipantName(flowDefinition, value);
+      const label = effectiveParticipantName(source, value);
       const number = staffPhone(participant);
       const disabled = participant.type === "human" && !canReceiveEntry(participant.connection) && (!number || number === inbound);
       return { value, disabled, label: disabled ? `${label} (Transfers only)` : label };
@@ -46,19 +46,19 @@ export function EntryHandlerField({ document, onChange, issues = [] }: Inspector
   const fieldIssues = repair && !issues.some(issue => issue.reason === repair && issue.path[0] === direction && issue.path[1] === "handled_by")
     ? [{ code: "invalid_flow", path, reason: repair }, ...issues] : issues;
   function seconds(key: string) {
-    const target = flowDefinition.participants[key];
+    const target = source.participants[key];
     const ms = target?.type === "human" ? target.connection?.ring_timeout_ms : undefined;
     return typeof ms === "number" && Number.isFinite(ms) ? ms / 1000 : 30;
   }
   const alternatives: PhoneRoute["alternatives"] = [];
   for (const option of choices) {
     if (option.disabled || option.value === handler) continue;
-    const target = flowDefinition.participants[option.value];
+    const target = source.participants[option.value];
     const number = staffPhone(target);
     if (target?.type === "agent") alternatives.push({ ...option, kind: "agent" });
     else if (number && number !== primary) alternatives.push({ ...option, kind: "phone", seconds: seconds(option.value) });
   }
-  const sound = flowDefinition.wait_sounds === null ? null : flowDefinition.wait_sounds?.transfer_to_human;
+  const sound = source.wait_sounds === null ? null : source.wait_sounds?.transfer_to_human;
   return <EntryHandlerView path={path} issues={fieldIssues} handler={resetHandler ? "" : handler}
     choices={choices} onHandler={changeHandler} readOnly={readOnly}
     phone={!outgoing && route && primary ? {

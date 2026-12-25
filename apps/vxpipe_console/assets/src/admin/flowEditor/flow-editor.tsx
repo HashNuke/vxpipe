@@ -63,7 +63,7 @@ export function FlowEditor({ snapshot, catalog, lookups, execute, backHref, serv
   const backendList = state.feedback.backendIssues ?? (state.feedback.backend ? [state.feedback.backend] : []);
   const issues = mergeBackendIssues(editor.issues, backendList);
   const invalidModel = editor.issues.some(issue => issue.path.includes("capabilities") && isSaveBlockingIssue(issue));
-  const counts = issueCounts(state.document.flowDefinition, issues);
+  const counts = issueCounts(state.document.source, issues);
   const document = reloading ? { ...state.document, readOnly: true } : state.document;
 
   useEffect(() => () => reloadController.current?.abort(), []);
@@ -100,10 +100,10 @@ export function FlowEditor({ snapshot, catalog, lookups, execute, backHref, serv
     }
   }
   function show(issue: SourceIssue) {
-    const location = locateIssue(state.document.flowDefinition, issue.path);
+    const location = locateIssue(state.document.source, issue.path);
     if (!location) { setIssuesOpen(true); return; }
     if (location.nodeId === "$source") { setIssuesOpen(false); setSourceOpen(true); return; }
-    if (location.nodeId === "$header") { setIssuesOpen(false); setNameDraft(state.document.flowDefinition.name ?? ""); return; }
+    if (location.nodeId === "$header") { setIssuesOpen(false); setNameDraft(state.document.source.name ?? ""); return; }
     setSelectedNode(location.nodeId === "$settings" ? null : location.nodeId);
     setTab(location.tab); setIssuesOpen(false);
     const id = ++requestId.current;
@@ -148,21 +148,21 @@ export function FlowEditor({ snapshot, catalog, lookups, execute, backHref, serv
   const inspector = <OpenedParticipantKeys value={state.openedKeys}><CredentialNamesContext value={lookups.credentialNames}><Inspector key={inspectorRequest} document={document} onChange={editor.edit} catalog={catalog} lookups={lookups} issues={issues} focusRequest={focusRequest}
     selectedNodeId={selectedNodeId} tab={tab} onTabChange={(tab) => { setTab(tab); setFocusRequest(undefined); }}
     onRenamed={selectNode} onRemoved={() => selectNode(null)} /></CredentialNamesContext></OpenedParticipantKeys>;
-  const content = <JsonDraftContext value={{ drafts: jsonDrafts, setDrafts: setJsonDrafts, assigningQuestionIds: state.pending?.action === "save" && hasUnsavedQuestions(state.pending.flowDefinition) }}><ActionFailureContext value={reportFailure}>
+  const content = <JsonDraftContext value={{ drafts: jsonDrafts, setDrafts: setJsonDrafts, assigningQuestionIds: state.pending?.action === "save" && hasUnsavedQuestions(state.pending.source) }}><ActionFailureContext value={reportFailure}>
     <FlowEditorLayout latestRevision={latestRevision} document={document} selectedNodeId={selectedNodeId} issues={counts.nodes} onSelectNode={selectNode}
       onSelectEdge={selectEdge} onAddNode={add}
       onConnect={(from, to) => { change((document) => setTransfer(document, from, to, true), "Couldn't connect these agents. Choose an agent and a transfer destination."); }}
-      inspector={inspector} inspectorTitle={selectedNodeId && selectedNodeId !== "$entry" && Object.hasOwn(document.flowDefinition.participants, selectedNodeId) ? `Agent settings for ${effectiveParticipantName(document.flowDefinition, selectedNodeId)}` : "Call settings"} inspectorRequest={inspectorRequest}
+      inspector={inspector} inspectorTitle={selectedNodeId && selectedNodeId !== "$entry" && Object.hasOwn(document.source.participants, selectedNodeId) ? `Agent settings for ${effectiveParticipantName(document.source, selectedNodeId)}` : "Call settings"} inspectorRequest={inspectorRequest}
       backHref={backHref} onBack={() => depart({ kind: "leave", href: backHref })} revision={state.saved?.revision} publishedRevision={state.saved?.publishedRevision ?? undefined} publication={state.saved?.publication}
       dirty={dirty} issueCount={issues.length} allIssues={issues} saving={state.pending?.action === "save"} publishing={state.pending?.action === "publish"} loading={reloading}
       saveDisabled={state.feedback.saveDisabled || hasJsonDrafts || invalidModel} jsonDraftCount={Object.keys(jsonDrafts).length} onShowJsonDraft={reviewJsonDraft}
       authoringDisabled={state.feedback.authoringDisabled || state.feedback.sessionExpired}
-      onEditFlowName={() => setNameDraft(state.document.flowDefinition.name ?? "")} onSaveDraft={editor.save} onPublish={editor.publish} onShowIssues={() => setIssuesOpen(true)} onShowSource={() => setSourceOpen(true)} />
-    <FlowNameDialog open={nameDraft !== null} value={nameDraft ?? ""} issues={nameDraft === (state.document.flowDefinition.name ?? "") ? issues : []} onValueChange={setNameDraft} onCancel={() => setNameDraft(null)} onSubmit={(event) => {
-      event.preventDefault(); if (change((document) => editSource(document, (flowDefinition) => { flowDefinition.name = nameDraft ?? ""; }), "Couldn't change the flow name.")) setNameDraft(null);
+      onEditFlowName={() => setNameDraft(state.document.source.name ?? "")} onSaveDraft={editor.save} onPublish={editor.publish} onShowIssues={() => setIssuesOpen(true)} onShowSource={() => setSourceOpen(true)} />
+    <FlowNameDialog open={nameDraft !== null} value={nameDraft ?? ""} issues={nameDraft === (state.document.source.name ?? "") ? issues : []} onValueChange={setNameDraft} onCancel={() => setNameDraft(null)} onSubmit={(event) => {
+      event.preventDefault(); if (change((document) => editSource(document, (source) => { source.name = nameDraft ?? ""; }), "Couldn't change the flow name.")) setNameDraft(null);
     }} />
-    <IssuesDrawer open={issuesOpen} onOpenChange={setIssuesOpen} flowDefinition={state.document.flowDefinition} issues={issues} onShow={show} />
-    <SourceView open={sourceOpen} onOpenChange={setSourceOpen} flowDefinition={state.document.flowDefinition} catalog={catalog} readOnly={document.readOnly || !!state.pending || state.feedback.authoringDisabled || state.feedback.sessionExpired} onChange={editor.edit} onFeedback={reportFeedback} />
+    <IssuesDrawer open={issuesOpen} onOpenChange={setIssuesOpen} source={state.document.source} issues={issues} onShow={show} />
+    <SourceView open={sourceOpen} onOpenChange={setSourceOpen} source={state.document.source} catalog={catalog} readOnly={document.readOnly || !!state.pending || state.feedback.authoringDisabled || state.feedback.sessionExpired} onChange={editor.edit} onFeedback={reportFeedback} />
     <EditorToast feedback={state.feedback.toast} onDismiss={editor.dismissToast} onAction={toastAction} busy={!!state.pending || reloading} />
     <LeaveEditorDialog intent={departure?.kind ?? null} onCancel={() => setDeparture(null)} onConfirm={() => {
       const next = departure; setDeparture(null); if (next?.kind === "leave") onNavigate(next.href); else if (next) void reload();

@@ -13,50 +13,50 @@ const rootFields = ["dtmf", "conversation_languages", "schema_version", "name", 
 
 export function validateSource(value: unknown): SourceIssue[] {
   const fields = new Fields();
-  const flowDefinition = fields.object(value, [], rootFields);
-  fields.enumeration(flowDefinition.schema_version, ["schema_version"], [currentSchemaVersion]);
-  if (flowDefinition.dtmf !== undefined) {
-    const dtmf = fields.object(flowDefinition.dtmf, ["dtmf"], ["source"]);
+  const source = fields.object(value, [], rootFields);
+  fields.enumeration(source.schema_version, ["schema_version"], [currentSchemaVersion]);
+  if (source.dtmf !== undefined) {
+    const dtmf = fields.object(source.dtmf, ["dtmf"], ["source"]);
     fields.enumeration(dtmf.source, ["dtmf", "source"], ["media_stream"]);
   }
-  const languages = flowDefinition.conversation_languages;
+  const languages = source.conversation_languages;
   if (languages !== undefined && (!Array.isArray(languages) || languages.some(code => !conversationLanguageCodes.includes(code)) || new Set(languages).size !== languages.length)) {
     fields.issue(["conversation_languages"], "must list distinct supported language tags");
   }
-  fields.text(flowDefinition.name, ["name"], 256, true);
-  const allParticipants = fields.object(flowDefinition.participants, ["participants"]);
+  fields.text(source.name, ["name"], 256, true);
+  const allParticipants = fields.object(source.participants, ["participants"]);
   const { __entry__: entry, ...participants } = allParticipants;
-  if (Object.hasOwn(allParticipants, "__entry__")) validateParticipant(fields, flowDefinition, "__entry__", entry, participants);
-  if (flowDefinition.participant_key_sequence !== undefined) {
+  if (Object.hasOwn(allParticipants, "__entry__")) validateParticipant(fields, source, "__entry__", entry, participants);
+  if (source.participant_key_sequence !== undefined) {
     const path = ["participant_key_sequence"];
-    if (typeof flowDefinition.schema_version === "string" && flowDefinition.schema_version === currentSchemaVersion) {
-      fields.integer(flowDefinition.participant_key_sequence, path, occupiedParticipantSequence(participants), Number.MAX_SAFE_INTEGER);
+    if (typeof source.schema_version === "string" && source.schema_version === currentSchemaVersion) {
+      fields.integer(source.participant_key_sequence, path, occupiedParticipantSequence(participants), Number.MAX_SAFE_INTEGER);
     } else {
       fields.issue(path, "is not supported in this schema version");
     }
   }
   if (!Object.keys(allParticipants).length) fields.issue(["participants"], "must be a non-empty object");
-  for (const [key, participant] of Object.entries(participants)) validateParticipant(fields, flowDefinition, key, participant, participants);
+  for (const [key, participant] of Object.entries(participants)) validateParticipant(fields, source, key, participant, participants);
   validateParticipantNames(fields, participants);
-  direction(fields, flowDefinition, participants);
-  validatePolicies(fields, flowDefinition, participants);
-  validateVariables(fields, flowDefinition, participants);
-  if (flowDefinition.transfer_policy !== undefined && flowDefinition.transfer_policy !== null) {
-    const policy = fields.object(flowDefinition.transfer_policy, ["transfer_policy"], ["attempt_timeout_ms", "recovery_destination"]);
-    if (Object.hasOwn(policy, "recovery_destination")) validateRecoveryDestination(fields, flowDefinition, participants, policy.recovery_destination);
+  direction(fields, source, participants);
+  validatePolicies(fields, source, participants);
+  validateVariables(fields, source, participants);
+  if (source.transfer_policy !== undefined && source.transfer_policy !== null) {
+    const policy = fields.object(source.transfer_policy, ["transfer_policy"], ["attempt_timeout_ms", "recovery_destination"]);
+    if (Object.hasOwn(policy, "recovery_destination")) validateRecoveryDestination(fields, source, participants, policy.recovery_destination);
     if (Object.hasOwn(policy, "attempt_timeout_ms")) fields.integer(policy.attempt_timeout_ms, ["transfer_policy", "attempt_timeout_ms"], 1000, 120000, "must be between 1 and 120 seconds");
   }
-  if (flowDefinition.limits !== undefined) {
-    const limits = fields.object(flowDefinition.limits, ["limits"], ["max_duration_ms"]);
+  if (source.limits !== undefined) {
+    const limits = fields.object(source.limits, ["limits"], ["max_duration_ms"]);
     if (Object.hasOwn(limits, "max_duration_ms")) fields.integer(limits.max_duration_ms, ["limits", "max_duration_ms"], 1000, 86400000, "must be between 1 and 86400 seconds");
   }
   return fields.issues;
 }
 
-function validateRecoveryDestination(fields: Fields, flowDefinition: ObjectValue, participants: ObjectValue, key: unknown): void {
+function validateRecoveryDestination(fields: Fields, source: ObjectValue, participants: ObjectValue, key: unknown): void {
   const path = ["transfer_policy", "recovery_destination"];
   if (!fields.identifier(key, path)) return;
-  const incoming = record(flowDefinition.incoming_call) ? flowDefinition.incoming_call : {};
+  const incoming = record(source.incoming_call) ? source.incoming_call : {};
   const callerKey = incoming.caller;
   const handlerKey = incoming.handled_by;
   const caller = typeof callerKey === "string" ? participants[callerKey] : undefined;
@@ -76,16 +76,16 @@ export function canReceiveEntry(connection: unknown): boolean {
 
 export const transferOnlyMessage = "This person can only receive transfers. Choose another handler.";
 
-function direction(fields: Fields, flowDefinition: ObjectValue, participants: ObjectValue): void {
-  const outgoing = Object.hasOwn(flowDefinition, "outgoing_call");
-  const incoming = Object.hasOwn(flowDefinition, "incoming_call");
+function direction(fields: Fields, source: ObjectValue, participants: ObjectValue): void {
+  const outgoing = Object.hasOwn(source, "outgoing_call");
+  const incoming = Object.hasOwn(source, "incoming_call");
   if (outgoing === incoming) { fields.issue([], "must declare exactly one of incoming_call or outgoing_call"); return; }
   for (const key of ["entry_caller", "entry_receiver"]) {
-    if (Object.hasOwn(flowDefinition, key)) fields.issue([key], "is not supported in this schema version");
+    if (Object.hasOwn(source, key)) fields.issue([key], "is not supported in this schema version");
   }
   const block = outgoing ? "outgoing_call" : "incoming_call";
   const callerField = outgoing ? "callee" : "caller";
-  const flow = fields.object(flowDefinition[block], [block], outgoing ? ["callee", "handled_by", "ring_timeout_ms"] : ["caller", "handled_by", "phone_handler"]);
+  const flow = fields.object(source[block], [block], outgoing ? ["callee", "handled_by", "ring_timeout_ms"] : ["caller", "handled_by", "phone_handler"]);
   const entry = flow[callerField];
   const handler = flow["handled_by"];
   const entryPath = [block, callerField];

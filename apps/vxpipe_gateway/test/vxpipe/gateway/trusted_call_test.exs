@@ -6,7 +6,7 @@ defmodule Vxpipe.Gateway.TrustedCallTest do
   test "trusted input uses inline selections with only the host-tool registry" do
     assert {:ok, trusted} = TrustedCall.new(options())
     assert trusted.registries == %{host_tools: %{}}
-    assert trusted.flow_definition.default_capabilities.model_inference.provider == "fixture"
+    assert trusted.flow.default_capabilities.model_inference.provider == "fixture"
   end
 
   test "the retired capability-profile configuration is rejected" do
@@ -19,8 +19,8 @@ defmodule Vxpipe.Gateway.TrustedCallTest do
       resource_id: "trusted-inline",
       revision: 1,
       host_tools: %{},
-      flow_definition: %{
-        schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      flow: %{
+        schema_version: Vxpipe.CallEngine.Flow.schema_version(),
         incoming_call: %{caller: "caller", handled_by: "assistant"},
         wait_sounds: nil,
         defaults: %{

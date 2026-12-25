@@ -7,7 +7,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
   alias Vxpipe.Calls.{FlowRevision, FlowSummary, Tenant}
   alias Vxpipe.Gateway.HTTP.Endpoint
 
-  @schema_version Vxpipe.CallEngine.FlowDefinition.schema_version()
+  @schema_version Vxpipe.CallEngine.Flow.schema_version()
   @tenant "AAAAAAAAAAAAAAAA"
   @other "BBBBBBBBBBBBBBBB"
   @path "/api/tenants/#{@tenant}/flows"
@@ -44,6 +44,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
       assert_received {:fetch_revision, @tenant, "example", ^expected}
       result = JSON.decode!(response.resp_body)["flow"]
       assert result["flow_id"] == "example"
+      refute Map.has_key?(result, "source")
 
       assert result["flow_definition"] == %{
                "schema_version" => @schema_version,
@@ -370,7 +371,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
        flow_id: "voice-spec",
        revision: version,
        schema_version: @schema_version,
-       flow_definition: %{
+       source: %{
          "schema_version" => @schema_version,
          "name" => "Portable",
          "defaults" => %{"model_type" => "llm"},
@@ -407,7 +408,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowReadsTest do
        flow_id: id,
        revision: version,
        schema_version: @schema_version,
-       flow_definition:
+       source:
          context.revision_source || %{"schema_version" => @schema_version, "name" => "Portable"},
        source_digest: "digest",
        compiled_metadata: %{private: "private-compiled-sentinel"},

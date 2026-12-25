@@ -10,7 +10,7 @@ const api = createEditorApi(bootstrap.tenant, "local-browser-acceptance", fetch)
 let savedId: string | undefined;
 createRoot(document.getElementById("root")!).render(
   <EditorTheme theme="dark"><FlowEditor
-    snapshot={{ document: parseSource(JSON.stringify(bootstrap.flow_definition)) }}
+    snapshot={{ document: parseSource(JSON.stringify(bootstrap.source)) }}
     catalog={bootstrap.catalog} lookups={bootstrap.lookups}
     execute={api.execute} backHref="/" servicesHref="/"
     onNavigate={() => {}}

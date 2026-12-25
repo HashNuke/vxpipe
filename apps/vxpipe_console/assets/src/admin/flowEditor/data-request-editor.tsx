@@ -22,7 +22,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
   participantKey: string; onClose: () => void; webhooks?: WebhookClient;
 }) {
   useKeepInspectorMounted();
-  const owner = agent(document.flowDefinition, participantKey);
+  const owner = agent(document.source, participantKey);
   const existing = owner.tools?.data_request;
   const saved = existing?.settings;
   const [draft, setDraft] = useState<Settings>(() => saved ? {
@@ -32,9 +32,9 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
   const registration = useWebhookRegistration(webhooks, draft.url);
   const known = webhooks?.has(draft.url);
   const validUrl = validWebhookUrl(draft.url);
-  const readable = Object.entries(document.flowDefinition.call_variables?.sections ?? {}).filter(([section]) =>
+  const readable = Object.entries(document.source.call_variables?.sections ?? {}).filter(([section]) =>
     names(owner.variable_permissions?.[section]).includes("read"));
-  const taken = new Set(Object.entries(document.flowDefinition.participants).flatMap(([key, participant]) =>
+  const taken = new Set(Object.entries(document.source.participants).flatMap(([key, participant]) =>
     key !== participantKey && participant.type === "agent" ? [fieldLabel(participant.tools?.data_request?.settings)] : []));
   const fields = readable.flatMap(([section, { schema }]) =>
     booleanPaths(schema, []).flatMap(path => {
@@ -46,7 +46,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
       return [{ section, variable }];
     }));
   const selected = fields.find(field => fieldLabel({ success_field: field }) === draft.field);
-  const writable = selected && Object.values(document.flowDefinition.participants).some(participant =>
+  const writable = selected && Object.values(document.source.participants).some(participant =>
     participant.type === "agent" && names(participant.variable_permissions?.[selected.section]).includes("write"));
   const destinations = owner.transfers ?? [];
   const choices = [...new Set([...destinations, ...draft.transfers])];
@@ -77,7 +77,7 @@ export function DataRequestEditor({ document, participantKey, onChange, onClose,
   return <DataRequestEditorView {...{ draft, stale, validUrl, onClose, submit }} saved={!!saved}
     busy={registration.busy} error={registration.error} webhooks={!!webhooks} valid={!!valid} writable={!!writable}
     fields={fields.map(item => fieldLabel({ success_field: item }))} readable={readable.map(([key]) => key)}
-    choices={choices.map(value => ({ value, label: effectiveParticipantName(document.flowDefinition, value), unavailable: !destinations.includes(value) }))}
+    choices={choices.map(value => ({ value, label: effectiveParticipantName(document.source, value), unavailable: !destinations.includes(value) }))}
     onUrl={url => { registration.clearError(); setDraft({ ...draft, url }); }}
     onField={field => setDraft({ ...draft, field })}
     onTimeout={timeout => setDraft({ ...draft, timeout })}

@@ -197,12 +197,12 @@ defmodule Vxpipe.CallEngine.DiagnosticEngineTeardown do
   end
 
   defp plan do
-    alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler}
+    alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
 
     {:ok, spec} =
-      FlowDefinition.new(
+      Flow.new(
         %{
-          schema_version: FlowDefinition.schema_version(),
+          schema_version: Flow.schema_version(),
           incoming_call: %{caller: "caller", handled_by: "receiver"},
           defaults: %{model_type: "llm", capabilities: %{}},
           participants:
@@ -231,7 +231,7 @@ defmodule Vxpipe.CallEngine.DiagnosticEngineTeardown do
         room_id: "teardown-room"
       )
 
-    {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
+    {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 end

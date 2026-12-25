@@ -169,13 +169,13 @@ defmodule Vxpipe.CallEngine.Tool.IdleTest do
     alias Vxpipe.CallEngine.{
       AgentProtocol,
       CallInvocation,
-      FlowDefinition,
-      FlowDefinitionCompiler,
+      Flow,
+      FlowCompiler,
       TestTurnCall
     }
 
     input = TestTurnCall.flow(tools: %{"idle" => %{type: "platform", tool: "idle"}})
-    assert {:ok, spec} = FlowDefinition.new(input, resource_id: "idle-profile", revision: 1)
+    assert {:ok, spec} = Flow.new(input, resource_id: "idle-profile", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -188,7 +188,7 @@ defmodule Vxpipe.CallEngine.Tool.IdleTest do
                actor_id: "actor"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     assert {:ok, modern} = AgentProtocol.capture()
     legacy = Map.put(modern, "version", "legacy")
     assert {:ok, _} = AgentProtocol.pin(plan, modern)

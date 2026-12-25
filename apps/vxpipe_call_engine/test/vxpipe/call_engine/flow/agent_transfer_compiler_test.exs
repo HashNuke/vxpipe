@@ -4,9 +4,9 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
   alias Vxpipe.AgentRuntime.ToolDescriptor
   alias Vxpipe.AgentRuntime.ToolRegistry
   alias Vxpipe.CallEngine.AgentRuntime.ToolDescriptors
-  alias Vxpipe.CallEngine.FlowDefinition
+  alias Vxpipe.CallEngine.Flow
   alias Vxpipe.CallEngine.CallInvocation
-  alias Vxpipe.CallEngine.FlowDefinitionCompiler
+  alias Vxpipe.CallEngine.FlowCompiler
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.PlanStartup
   alias Vxpipe.CallEngine.ResolvedCallPlan.ToolBinding
@@ -23,8 +23,8 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
           "caller" => %{"9" => %{type: "transfer", participant: "billing"}}
         })
 
-      assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 7)
-      assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries())
+      assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
+      assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
       assert plan.dtmf_source == :media_stream
 
       assert [
@@ -48,8 +48,8 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
     actions = %{"self" => group, "caller" => group}
 
     input = put_in(transfer_flow(), [:participants, "caller", :keypad_actions], actions)
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 7)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries())
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
 
     assert Enum.map(plan.participants["caller"].keypad_actions, &{&1.key, &1.pressed_by}) ==
              for(key <- keys, presser <- [:caller, "caller"], do: {key, presser})
@@ -78,8 +78,8 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
         }
       })
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 7)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries())
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
     assert plan.participants["staff"].briefing_template
     path = Path.join(dir, "plan.etf")
     File.write!(path, :erlang.term_to_binary(plan))
@@ -99,12 +99,12 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
   test "derives one default-blocking transfer tool from an agent allowlist" do
     assert {:ok, flow} =
              transfer_flow()
-             |> FlowDefinition.new(resource_id: "support", revision: 7)
+             |> Flow.new(resource_id: "support", revision: 7)
 
     assert flow.participants["reception"].transfers == ["billing"]
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), registries())
+             FlowCompiler.compile(flow, invocation(), registries())
 
     reception = plan.participants["reception"]
     billing = plan.participants["billing"]
@@ -175,8 +175,8 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
       })
       |> put_in([:participants, "billing", :name], "Accounts team")
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 7)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries())
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
     assert {:ok, [descriptor]} = ToolDescriptors.compile(plan.participants["reception"].tools)
     destination = descriptor.input_schema["properties"]["destination"]
     assert destination["enum"] == ["billing"]
@@ -204,8 +204,8 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
       })
       |> put_in([:participants, "reception", :transfers], ["p5", "p6"])
 
-    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "support", revision: 7)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries())
+    assert {:ok, flow} = Flow.new(source, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
     assert {:ok, [descriptor]} = ToolDescriptors.compile(plan.participants["reception"].tools)
     properties = descriptor.input_schema["properties"]
     assert properties["destination"]["enum"] == ["p5", "p6"]
@@ -232,8 +232,8 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
         speech_to_speech: %{provider: "morse", model: "morse"}
       })
 
-    assert {:ok, spec} = FlowDefinition.new(input, resource_id: "support", revision: 7)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation(), registries())
+    assert {:ok, spec} = Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation(), registries())
     assert plan.participants["billing"].capabilities.speech_to_speech.provider == "morse"
     assert plan.participants["billing"].capabilities.model_inference == nil
     assert plan.participants["reception"].capabilities.model_inference.provider == "fixture"
@@ -253,8 +253,8 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
       |> put_in([:participants, "billing", :model_type], "llm")
       |> put_in([:participants, "billing", :capabilities], source.defaults.capabilities)
 
-    assert {:ok, spec} = FlowDefinition.new(input, resource_id: "support", revision: 7)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation(), registries())
+    assert {:ok, spec} = Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation(), registries())
     assert plan.participants["reception"].capabilities.speech_to_speech.provider == "morse"
     assert plan.participants["billing"].capabilities.speech_to_speech == nil
     assert plan.participants["billing"].capabilities.model_inference.provider == "fixture"
@@ -264,10 +264,10 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
     input = put_in(transfer_flow(), [:participants, "reception", :transfers], [])
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "support", revision: 7)
+             Flow.new(input, resource_id: "support", revision: 7)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), registries())
+             FlowCompiler.compile(flow, invocation(), registries())
 
     assert plan.participants["reception"].tools == %{}
     assert {:ok, []} = ToolDescriptors.compile(plan.participants["reception"].tools)
@@ -285,25 +285,25 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
             %Error{
               code: :invalid_flow,
               details: %{"path" => ["participants", "reception", "tools", "transfer"]}
-            }} = FlowDefinition.new(input, resource_id: "support", revision: 7)
+            }} = Flow.new(input, resource_id: "support", revision: 7)
   end
 
   test "pins a call-level total transfer attempt timeout" do
     assert {:ok, default_flow} =
              transfer_flow()
-             |> FlowDefinition.new(resource_id: "support", revision: 7)
+             |> Flow.new(resource_id: "support", revision: 7)
 
     assert default_flow.transfer_policy.attempt_timeout_ms == 30_000
 
     input = Map.put(transfer_flow(), :transfer_policy, %{attempt_timeout_ms: 12_000})
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "support", revision: 7)
+             Flow.new(input, resource_id: "support", revision: 7)
 
     assert flow.transfer_policy.attempt_timeout_ms == 12_000
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), registries())
+             FlowCompiler.compile(flow, invocation(), registries())
 
     assert plan.transfer_policy.attempt_timeout_ms == 12_000
 
@@ -316,18 +316,15 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
                 details: %{
                   "path" => ["transfer_policy", "attempt_timeout_ms"]
                 }
-              }} = FlowDefinition.new(input, resource_id: "support", revision: 7)
+              }} = Flow.new(input, resource_id: "support", revision: 7)
     end
   end
 
   test "pins an authorized human phone participant as the inbound recovery destination" do
     input = recovery_spec()
-    assert {:ok, spec} = FlowDefinition.new(input, resource_id: "support", revision: 7)
+    assert {:ok, spec} = Flow.new(input, resource_id: "support", revision: 7)
     assert spec.transfer_policy.recovery_destination == "billing"
-
-    assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(spec, invocation("telephony"), registries())
-
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation("telephony"), registries())
     assert plan.transfer_policy.recovery_destination == "billing"
     assert plan.participants["billing"].connection.number == "+15550001002"
 
@@ -339,7 +336,7 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
           put_in(input, [:transfer_policy, :recovery_destination], "missing")
         ] do
       assert {:error, %Error{details: %{"path" => ["transfer_policy", "recovery_destination"]}}} =
-               FlowDefinition.new(invalid, resource_id: "support", revision: 8)
+               Flow.new(invalid, resource_id: "support", revision: 8)
     end
   end
 
@@ -362,7 +359,7 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
   test "accepts historical history settings and compiles fresh agent destinations" do
     assert {:ok, default_flow} =
              transfer_flow()
-             |> FlowDefinition.new(resource_id: "support", revision: 7)
+             |> Flow.new(resource_id: "support", revision: 7)
 
     assert default_flow.participants["billing"].transfer_history.mode == :fresh
     assert default_flow.participants["billing"].transfer_history.turns == nil
@@ -379,13 +376,13 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
         put_in(transfer_flow(), [:participants, "billing", :transfer_history], authored)
 
       assert {:ok, flow} =
-               FlowDefinition.new(input, resource_id: "support", revision: 7)
+               Flow.new(input, resource_id: "support", revision: 7)
 
       assert Map.take(flow.participants["billing"].transfer_history, [:mode, :turns]) ==
                expected
 
       assert {:ok, plan} =
-               FlowDefinitionCompiler.compile(flow, invocation(), registries())
+               FlowCompiler.compile(flow, invocation(), registries())
 
       assert %{mode: :fresh, turns: nil} = plan.participants["billing"].transfer_history
     end
@@ -400,10 +397,10 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
       )
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "support", revision: 7)
+             Flow.new(input, resource_id: "support", revision: 7)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), registries())
+             FlowCompiler.compile(flow, invocation(), registries())
 
     reception = plan.participants["reception"]
     assert {:ok, [descriptor]} = ToolDescriptors.compile(reception.tools)
@@ -448,13 +445,13 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
       )
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "support", revision: 7)
+             Flow.new(input, resource_id: "support", revision: 7)
 
     assert flow.participants["human-support"].connection.admission == :transfer
     assert flow.participants["human-support"].transfer_notice == "This call is recorded."
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), registries())
+             FlowCompiler.compile(flow, invocation(), registries())
 
     reception = plan.participants["reception"]
     support = plan.participants["human-support"]
@@ -497,10 +494,10 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
       )
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "support", revision: 7)
+             Flow.new(input, resource_id: "support", revision: 7)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), registries())
+             FlowCompiler.compile(flow, invocation(), registries())
 
     assert {:ok, [descriptor]} =
              plan.participants["reception"].tools
@@ -546,7 +543,7 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
               details: %{
                 "path" => ["participants", "reception", "transfers", "0"]
               }
-            }} = FlowDefinition.new(input, resource_id: "support", revision: 7)
+            }} = Flow.new(input, resource_id: "support", revision: 7)
   end
 
   test "rejects malformed destination transfer history policies at their exact path" do
@@ -566,7 +563,7 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
               %Error{
                 code: :invalid_flow,
                 details: %{"path" => ^path}
-              }} = FlowDefinition.new(input, resource_id: "support", revision: 7)
+              }} = Flow.new(input, resource_id: "support", revision: 7)
     end
   end
 
@@ -581,9 +578,9 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
       |> Map.put(:transfer_policy, %{attempt_timeout_ms: 120_000})
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "support", revision: 7)
+             Flow.new(input, resource_id: "support", revision: 7)
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
 
     settings = Application.fetch_env!(:vxpipe_call_engine, Vxpipe.CallEngine.Application)
 
@@ -612,10 +609,10 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
       })
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "support", revision: 7)
+             Flow.new(input, resource_id: "support", revision: 7)
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation(), registries())
+             FlowCompiler.compile(flow, invocation(), registries())
 
     reception = plan.participants["reception"]
     assert plan.tool_visibility.overrides[reception.participant_id] == %{"transfer" => :metadata}
@@ -638,13 +635,13 @@ defmodule Vxpipe.CallEngine.Flow.AgentTransferCompilerTest do
                 code: :invalid_flow,
                 message: "The flow is invalid.",
                 details: %{"path" => ^path}
-              }} = FlowDefinition.new(input, resource_id: "support", revision: 7)
+              }} = Flow.new(input, resource_id: "support", revision: 7)
     end
   end
 
   defp transfer_flow do
     %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
         model_type: "llm",

@@ -69,7 +69,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowAuthorityTest do
     assert {:ok, first} =
              TestMemoryRepository.fetch_revision(ctx.repository, ctx.tenant.key, id, 1)
 
-    assert first.flow_definition == source()
+    assert first.source == source()
   end
 
   test "requesting recording without installation storage warns instead of blocking publish",

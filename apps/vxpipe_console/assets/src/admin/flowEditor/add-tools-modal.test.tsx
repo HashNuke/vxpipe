@@ -16,7 +16,7 @@ function Harness({ initial = editorFixture, previousName }: { initial?: SourceDo
   const [document, onChange] = useState(initial);
   const [open, setOpen] = useState(true);
   return <>{open && (previousName !== undefined ? <EditToolModal document={document} onChange={onChange} participantKey="intake" name={previousName} onClose={() => setOpen(false)} /> : <AddToolsModal document={document} onChange={onChange} participantKey="intake" integrations={["calendar", "unavailable"]} catalog={catalog} onClose={() => setOpen(false)} />)}
-    <output data-testid="source">{JSON.stringify(document.flowDefinition)}</output></>;
+    <output data-testid="source">{JSON.stringify(document.source)}</output></>;
 }
 const saved = () => JSON.parse(screen.getByTestId("source").textContent!);
 const click = (name: string) => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name }));
@@ -45,18 +45,18 @@ test("built-in selection has inline options, and cancel never changes the docume
   click("hangup");
   expect(screen.getByRole("combobox", { name: "Conversation mode" })).toBeVisible();
   click("Cancel");
-  expect(saved()).toEqual(editorFixture.flowDefinition);
+  expect(saved()).toEqual(editorFixture.source);
 });
 test("editing an unavailable saved tool preserves its alias and visibility", () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.participants.intake = { type: "agent", prompt: "help", tools: { custom_alias: { type: "mcp", integration: "old", tool: "old_tool" } } };
-  initial.flowDefinition.tool_visibility_overrides = { intake: { custom_alias: "metadata" } };
+  initial.source.participants.intake = { type: "agent", prompt: "help", tools: { custom_alias: { type: "mcp", integration: "old", tool: "old_tool" } } };
+  initial.source.tool_visibility_overrides = { intake: { custom_alias: "metadata" } };
   render(<Harness initial={initial} previousName="custom_alias" />);
   expect(screen.getByText("old · old_tool")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Change tool" })).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: /key/i })).not.toBeInTheDocument();
   click("Save tool");
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
 });
 test("configured MCPs without a usable catalog show an explicit empty state", () => {
   render(<Harness />);
@@ -93,7 +93,7 @@ test("include all snapshots explicit tool names across filters and never opts in
   view.rerender(<AddToolsModal {...props} catalog={{ ...catalog, tools: [...catalog.tools, { type: "mcp", integration: "calendar", tool: "delete_calendar", description: "Delete a calendar." }] }} />);
   expect(screen.getByRole("checkbox", { name: "Include all tools" })).toBePartiallyChecked();
   click("Add 2 tools");
-  const tools = onChange.mock.calls[0]![0].flowDefinition.participants.intake.tools;
+  const tools = onChange.mock.calls[0]![0].source.participants.intake.tools;
   expect(Object.keys(tools)).toEqual(["availability", "calendar__find_slots", "calendar__book_slot"]);
   expect(tools.calendar__find_slots).toEqual({ type: "mcp", integration: "calendar", tool: "find_slots" });
   expect(tools.calendar__book_slot).toEqual({ type: "mcp", integration: "calendar", tool: "book_slot" });
@@ -101,7 +101,7 @@ test("include all snapshots explicit tool names across filters and never opts in
 });
 test("include all can be cleared while already-enabled tools remain enabled", () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.participants.intake = { type: "agent", prompt: "help", tools: { calendar__find_slots: { type: "mcp", integration: "calendar", tool: "find_slots" } } };
+  initial.source.participants.intake = { type: "agent", prompt: "help", tools: { calendar__find_slots: { type: "mcp", integration: "calendar", tool: "find_slots" } } };
   render(<Harness initial={initial} />); click("calendar");
   expect(screen.getByRole("checkbox", { name: "Include all tools" })).toBePartiallyChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: "Include all tools" }));
@@ -109,7 +109,7 @@ test("include all can be cleared while already-enabled tools remain enabled", ()
   fireEvent.click(screen.getByRole("checkbox", { name: "Include all tools" }));
   expect(screen.getByRole("button", { name: "Add tools" })).toBeDisabled();
   expect(screen.getByRole("checkbox", { name: "find_slots" })).toBeChecked();
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
 });
 
 test("MCP tools configure conversation mode only through each tool's checkbox", () => {
@@ -129,14 +129,14 @@ test("MCP tools configure conversation mode only through each tool's checkbox", 
 
 test("include all can be cleared when a catalog tool has an unavailable registered name", () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.participants.intake = { type: "agent", prompt: "help", tools: { calendar__find_slots: { type: "mcp", integration: "legacy", tool: "lookup" } } };
+  initial.source.participants.intake = { type: "agent", prompt: "help", tools: { calendar__find_slots: { type: "mcp", integration: "legacy", tool: "lookup" } } };
   render(<Harness initial={initial} />); click("calendar");
   expect(screen.getByRole("checkbox", { name: "find_slots" })).toBeDisabled();
   fireEvent.click(screen.getByRole("checkbox", { name: "Include all tools" }));
   expect(screen.getByRole("checkbox", { name: "Include all tools" })).toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: "Include all tools" }));
   expect(screen.getByRole("button", { name: "Add tools" })).toBeDisabled();
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
 });
 
 test("the MCP picker shows remote names only, saves qualified names, and excludes incompatible registrations", () => {
@@ -150,7 +150,7 @@ test("the MCP picker shows remote names only, saves qualified names, and exclude
   expect(screen.getByText("Name exceeds 64 characters")).toBeVisible();
   fireEvent.click(screen.getByRole("checkbox", { name: "Include all tools" }));
   click("Add 2 tools");
-  expect(Object.keys(onChange.mock.calls[0]![0].flowDefinition.participants.intake.tools)).toEqual(["availability", "calendar__find_slots", "calendar__book_slot"]);
+  expect(Object.keys(onChange.mock.calls[0]![0].source.participants.intake.tools)).toEqual(["availability", "calendar__find_slots", "calendar__book_slot"]);
 });
 
 
@@ -179,7 +179,7 @@ test.each(["todoist-mcp-server", "mimepad"])("shows %s across the picker and sav
   fireEvent.click(screen.getByRole("checkbox", { name: "find_items" }));
   click("Add 1 tool");
   const document = onChange.mock.calls[0]![0];
-  expect(document.flowDefinition.participants.intake.tools.mcp_find_items_123456789abc).toEqual({ type: "mcp", integration: id, tool: "find_items" });
+  expect(document.source.participants.intake.tools.mcp_find_items_123456789abc).toEqual({ type: "mcp", integration: id, tool: "find_items" });
   view.rerender(<AddToolsModal key="reopened" {...props} document={document} />);
   click(label);
   expect(screen.getByRole("checkbox", { name: "find_items" })).toBeChecked();
@@ -189,13 +189,13 @@ test.each(["todoist-mcp-server", "mimepad"])("shows %s across the picker and sav
   fireEvent.click(mode);
   click("Save changes");
   const updated = onChange.mock.calls[1]![0];
-  expect(updated.flowDefinition.participants.intake.tools.mcp_find_items_123456789abc).toEqual({ type: "mcp", integration: id, tool: "find_items", conversation_mode: "non_blocking" });
-  expect(Object.keys(updated.flowDefinition.participants.intake.tools)).toEqual(Object.keys(document.flowDefinition.participants.intake.tools));
+  expect(updated.source.participants.intake.tools.mcp_find_items_123456789abc).toEqual({ type: "mcp", integration: id, tool: "find_items", conversation_mode: "non_blocking" });
+  expect(Object.keys(updated.source.participants.intake.tools)).toEqual(Object.keys(document.source.participants.intake.tools));
 });
 
 test("saved mode edits can be discarded or applied alongside an addition without changing the saved alias", () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.participants.intake = { type: "agent", prompt: "help", tools: {
+  initial.source.participants.intake = { type: "agent", prompt: "help", tools: {
     appointments: { type: "mcp", integration: "calendar", tool: "find_slots", conversation_mode: "non_blocking" },
   } };
   const change = vi.fn();
@@ -212,7 +212,7 @@ test("saved mode edits can be discarded or applied alongside an addition without
   fireEvent.click(mode());
   fireEvent.click(screen.getByRole("checkbox", { name: "book_slot" }));
   click("Save changes");
-  expect(change.mock.calls[0]![0].flowDefinition.participants.intake.tools).toEqual({
+  expect(change.mock.calls[0]![0].source.participants.intake.tools).toEqual({
     appointments: { type: "mcp", integration: "calendar", tool: "find_slots" },
     calendar__book_slot: { type: "mcp", integration: "calendar", tool: "book_slot" },
   });

@@ -55,7 +55,7 @@ test.each(["tool", "slots"])("Show reveals a tool dialog at its selection: %s", 
   const { editorFixture } = await import("./editorFixtures");
   const { modelCatalogFixture } = await import("../modelCatalogFixtures");
   const document = structuredClone(editorFixture);
-  document.flowDefinition.participants.intake = { type: "agent", prompt: "help", tools: { slots: { type: "mcp", integration: "calendar", tool: "find_slots" } } };
+  document.source.participants.intake = { type: "agent", prompt: "help", tools: { slots: { type: "mcp", integration: "calendar", tool: "find_slots" } } };
   const problem = { ...issue, path: field === "slots" ? ["participants", "intake", "tools", "slots"] : ["participants", "intake", "tools", "slots", field], reason: "Tool not found" };
   render(<AgentInspector document={document} onChange={vi.fn()} participantKey="intake" tab="tools" catalog={modelCatalogFixture} lookups={{ telephonyServices: [], credentialNames: {}, mcpIntegrations: ["calendar"] }} issues={[problem]} focusRequest={{ id: 1, path: problem.path }} />);
   expect(await screen.findByRole("dialog", { name: "Edit tool" })).toBeInTheDocument();
@@ -67,7 +67,7 @@ test("Show focuses hidden variable constraint errors with JSON editing guidance"
   const { editorFixture } = await import("./editorFixtures");
   const { modelCatalogFixture } = await import("../modelCatalogFixtures");
   const document = structuredClone(editorFixture);
-  document.flowDefinition.call_variables = { sections: { contact: { schema: { type: "object", properties: { name: { type: "string" } } } } } };
+  document.source.call_variables = { sections: { contact: { schema: { type: "object", properties: { name: { type: "string" } } } } } };
   const problem = { ...issue, path: ["call_variables", "sections", "contact", "schema", "properties", "name", "minLength"], reason: "Set a minimum length" };
   render(<FlowLevelInspector lookups={lookups} document={document} onChange={vi.fn()} tab="variables" catalog={modelCatalogFixture} issues={[problem]} focusRequest={{ id: 1, path: problem.path }} />);
   expect(await screen.findByText("Update this constraint in the JSON editor.")).toBeVisible();
@@ -88,7 +88,7 @@ test("Show opens the section modal and focuses its constraint when variables are
   const { editorFixture } = await import("./editorFixtures");
   const { modelCatalogFixture } = await import("../modelCatalogFixtures");
   const document = structuredClone(editorFixture);
-  document.flowDefinition.call_variables = { sections: { contact: { schema: { type: "object", additionalProperties: false, required: ["missing"] } } } };
+  document.source.call_variables = { sections: { contact: { schema: { type: "object", additionalProperties: false, required: ["missing"] } } } };
   const problem = { ...issue, path: ["call_variables", "sections", "contact", "schema", "required"], reason: "Check required fields" };
   const props = { document, onChange: vi.fn(), tab: "variables" as const, catalog: modelCatalogFixture, issues: [problem] };
   const view = render(<FlowLevelInspector lookups={lookups} {...props} />);
@@ -129,7 +129,7 @@ test("Show on a stale mention opens and focuses the agent prompt with one inline
   const { modelCatalogFixture } = await import("../modelCatalogFixtures");
   const { locateIssue } = await import("./errorPresentation");
   const problem = { ...issue, path: ["participants", "intake", "prompt_mentions", "0", "section"], reason: "Choose a readable variable." };
-  expect(locateIssue(editorFixture.flowDefinition, problem.path)?.tab).toBe("prompt");
+  expect(locateIssue(editorFixture.source, problem.path)?.tab).toBe("prompt");
   render(<AgentInspector document={editorFixture} onChange={vi.fn()} participantKey="intake" tab="prompt" catalog={modelCatalogFixture}
     lookups={lookups} issues={[problem]} focusRequest={{ id: 1, path: problem.path }} />);
   const field = screen.getByRole("textbox", { name: "Prompt" });

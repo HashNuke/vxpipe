@@ -2,7 +2,7 @@ import { guardrailEvents, guardrailEventTitles } from "./guardrails";
 import type { FlowPublication } from "../flowPublication";
 import { catalogCapabilities } from "../modelCatalog";
 import { effectiveParticipantName } from "./participant-names";
-import type { FlowDefinition, SourceIssue } from "./types";
+import type { FlowSource, SourceIssue } from "./types";
 import { record } from "./validationFields";
 
 export type IssueLocation = { nodeId: string; tab: string; field: string[]; label: string };
@@ -42,10 +42,10 @@ const settingsFields: Record<string, [string, string]> = {
   limits: ["advanced", "Call limits"], transfer_policy: ["advanced", "Transfer timeout"],
 };
 
-export function locateIssue(flowDefinition: FlowDefinition, path: string[]): IssueLocation | null {
+export function locateIssue(source: FlowSource, path: string[]): IssueLocation | null {
   const [root, key, field] = path;
-  const entry = flowDefinition.incoming_call?.caller ?? flowDefinition.outgoing_call?.callee ?? flowDefinition.entry_caller;
-  const entryLabel = flowDefinition.outgoing_call ? "Callee" : "Caller";
+  const entry = source.incoming_call?.caller ?? source.outgoing_call?.callee ?? source.entry_caller;
+  const entryLabel = source.outgoing_call ? "Callee" : "Caller";
   const location = (nodeId: string, tab: string, label: string): IssueLocation => ({ nodeId, tab, field: path, label });
   if (root === "name") return location("$header", "name", "Flow name");
   if (!root) return location("$settings", "advanced", "Call settings");
@@ -53,9 +53,9 @@ export function locateIssue(flowDefinition: FlowDefinition, path: string[]): Iss
     if (key === "__entry__") return field === "while_present"
       ? location("$settings", "media", "Call settings › Record during Entry")
       : location("$settings", "connection", "Call settings › Entry");
-    if (!Object.hasOwn(flowDefinition.participants, key)) return null;
-    const participant = flowDefinition.participants[key]!;
-    const display = effectiveParticipantName(flowDefinition, key);
+    if (!Object.hasOwn(source.participants, key)) return null;
+    const participant = source.participants[key]!;
+    const display = effectiveParticipantName(source, key);
     if (key === entry) {
       if (field === "connection") return location("$settings", "connection", "Call settings › Connection");
       if (field === "name") return location("$settings", "connection", `Call settings › ${entryLabel} name`);
@@ -90,11 +90,11 @@ export function locateIssue(flowDefinition: FlowDefinition, path: string[]): Iss
   return location("$settings", tab, `Call settings › ${label}`);
 }
 
-export function actionOutcome(flowDefinition: FlowDefinition, action: "save" | "publish", result: ActionResult): ActionFeedback {
+export function actionOutcome(source: FlowSource, action: "save" | "publish", result: ActionResult): ActionFeedback {
   const verb = action === "save" ? "saving" : "publishing";
   if (result.clientIssues?.length) {
     const issue = result.clientIssues[0]!;
-    return { tone: "error", persistent: true, message: `Fix ${result.clientIssues.length} ${result.clientIssues.length === 1 ? "issue" : "issues"} before ${verb}`, action: "show", issue, location: locateIssue(flowDefinition, issue.path) };
+    return { tone: "error", persistent: true, message: `Fix ${result.clientIssues.length} ${result.clientIssues.length === 1 ? "issue" : "issues"} before ${verb}`, action: "show", issue, location: locateIssue(source, issue.path) };
   }
   if (result.status && result.status >= 200 && result.status < 300) {
     const recordingWarning = result.validationWarnings?.find((warning) => warning.code === "recording_unavailable");
@@ -112,7 +112,7 @@ export function actionOutcome(flowDefinition: FlowDefinition, action: "save" | "
   }
   const error = result.error;
   const path = error?.path ?? [];
-  const location = error?.path ? locateIssue(flowDefinition, path) : null;
+  const location = error?.path ? locateIssue(source, path) : null;
   const failure = (message: string, next?: ActionFeedback["action"], extra?: Partial<ActionFeedback>): ActionFeedback => ({ tone: "error", persistent: true, message, action: next, ...extra });
   const placed = { issue: error, location };
   if (result.status === 401) return failure("Your session expired. Changes in this tab are kept until you leave the page", undefined, { sessionExpired: true });
@@ -129,13 +129,13 @@ export function actionOutcome(flowDefinition: FlowDefinition, action: "save" | "
     case "caller_id_not_in_inventory":
       return failure(`Couldn't ${action}: ${location ? `${location.label} ` : ""}${error.reason || "The flow could not be validated."}`, "show", placed);
     case "provider_credential_unavailable":
-      return failure(`No usable ${selectionName(flowDefinition, path, "provider") ?? "selected provider"} credential for this tenant`, "services", placed);
+      return failure(`No usable ${selectionName(source, path, "provider") ?? "selected provider"} credential for this tenant`, "services", placed);
     case "provider_service_forbidden":
-      return failure(`This tenant can't use ${selectionName(flowDefinition, path, "provider") ?? "selected provider"}`, "services", placed);
+      return failure(`This tenant can't use ${selectionName(source, path, "provider") ?? "selected provider"}`, "services", placed);
     case "telephony_caller_id_missing":
-      return failure(`${selectionName(flowDefinition, path, "service") ?? "Selected phone service"} has no outbound caller ID number`, "services", placed);
+      return failure(`${selectionName(source, path, "service") ?? "Selected phone service"} has no outbound caller ID number`, "services", placed);
     case "invalid_telephony_route":
-      return failure(`The phone number isn't routable through ${selectionName(flowDefinition, path, "service") ?? "the selected phone service"}`, "show", placed);
+      return failure(`The phone number isn't routable through ${selectionName(source, path, "service") ?? "the selected phone service"}`, "show", placed);
     case "private_flow_material":
       return failure(`Remove credentials or secrets from ${location?.label ?? "the flow"}`, "show", placed);
     case "revision_conflict":
@@ -151,8 +151,8 @@ export function actionOutcome(flowDefinition: FlowDefinition, action: "save" | "
   }
 }
 
-function selectionName(flowDefinition: FlowDefinition, path: string[], name: "provider" | "service"): string | undefined {
-  let value: unknown = flowDefinition;
+function selectionName(source: FlowSource, path: string[], name: "provider" | "service"): string | undefined {
+  let value: unknown = source;
   for (const part of path) {
     if (!record(value)) return undefined;
     if (typeof value[name] === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value[name])) return value[name];

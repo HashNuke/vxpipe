@@ -16,9 +16,9 @@ const lookups = { phoneNumbers: storyPhoneNumbers, telephonyServices: [{ key: "p
 function Harness({ entry = false, initial = editorFixture }: { entry?: boolean; initial?: SourceDocument }) {
   const [document, onChange] = useState(initial);
   const [participantKey, onRenamed] = useState("specialist");
-  const props = { document, onChange, issues: validateSource(document.flowDefinition), catalog: modelCatalogFixture, lookups };
-  return <>{entry ? <FlowLevelInspector {...props} /> : Object.hasOwn(document.flowDefinition.participants, participantKey) && <HumanInspector {...props} participantKey={participantKey} onRenamed={onRenamed} />}
-    <output data-testid="source">{JSON.stringify(document.flowDefinition)}</output></>;
+  const props = { document, onChange, issues: validateSource(document.source), catalog: modelCatalogFixture, lookups };
+  return <>{entry ? <FlowLevelInspector {...props} /> : Object.hasOwn(document.source.participants, participantKey) && <HumanInspector {...props} participantKey={participantKey} onRenamed={onRenamed} />}
+    <output data-testid="source">{JSON.stringify(document.source)}</output></>;
 }
 const saved = () => JSON.parse(screen.getByTestId("source").textContent!);
 async function choose(label: string, option: string | RegExp) {
@@ -27,9 +27,9 @@ async function choose(label: string, option: string | RegExp) {
 }
 function outgoing(): SourceDocument {
   const initial = structuredClone(editorFixture);
-  delete initial.flowDefinition.incoming_call;
-  initial.flowDefinition.outgoing_call = { callee: "caller", handled_by: "intake" };
-  initial.flowDefinition.participants.caller = { type: "human", connection: { service: "phone", mode: "dial" } };
+  delete initial.source.incoming_call;
+  initial.source.outgoing_call = { callee: "caller", handled_by: "intake" };
+  initial.source.participants.caller = { type: "human", connection: { service: "phone", mode: "dial" } };
   return initial;
 }
 test.each([
@@ -45,12 +45,12 @@ test.each([
   expect(screen.getByRole("option", { name: /Telnyx/ })).toBeVisible();
   expect(screen.getByRole("option", { name: /Twilio/ })).toHaveAttribute("aria-disabled", "true");
   expect(!!screen.queryByRole("option", { name: /WebRTC/ })).toBe(name !== "Outgoing connection");
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
 });
 
 test("entry connection edits preserve incoming admission and remove phone fields when returning to web", async () => {
   render(<Harness entry />);
-  expect(saved()).toEqual(editorFixture.flowDefinition);
+  expect(saved()).toEqual(editorFixture.source);
   expect(screen.getByRole("textbox", { name: "Caller name" })).toHaveValue("caller");
   expect(screen.queryByRole("button", { name: "Delete agent" })).not.toBeInTheDocument();
   await choose("Incoming connection", /Telnyx/);
@@ -62,7 +62,7 @@ test("entry connection edits preserve incoming admission and remove phone fields
 });
 test("outgoing entry offers request or fixed number, never variable or web, and validates its ring timeout", async () => {
   render(<Harness entry initial={outgoing()} />);
-  expect(saved()).toEqual(outgoing().flowDefinition);
+  expect(saved()).toEqual(outgoing().source);
   expect(screen.getByRole("textbox", { name: "Callee name" })).toHaveValue("caller");
   fireEvent.change(screen.getByRole("spinbutton", { name: "Ring timeout (seconds)" }), { target: { value: "25.6" } });
   expect(saved().outgoing_call.ring_timeout_ms).toBe(25600);
@@ -80,7 +80,7 @@ test("outgoing entry offers request or fixed number, never variable or web, and 
 });
 test("Entry opening inherits the call voice and supports text, file and removal", async () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah" } }, speech_to_text: { provider: "morse", model: "morse" } } };
+  initial.source.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah" } }, speech_to_text: { provider: "morse", model: "morse" } } };
   render(<Harness entry initial={initial} />);
   await choose("Opening", "Text");
   fireEvent.change(screen.getByRole("textbox", { name: "Opening message" }), { target: { value: "Welcome to reception." } });
@@ -95,8 +95,8 @@ test("Entry opening inherits the call voice and supports text, file and removal"
 test("Entry can restore inheritance when its saved override equals the call voice", () => {
   const initial = structuredClone(editorFixture);
   const voice = { provider: "morse", model: "morse" };
-  initial.flowDefinition.defaults = { model_type: "llm", capabilities: { text_to_speech: voice } };
-  initial.flowDefinition.participants.__entry__ = {
+  initial.source.defaults = { model_type: "llm", capabilities: { text_to_speech: voice } };
+  initial.source.participants.__entry__ = {
     type: "entry", opening: { type: "text", text: "Welcome" },
     capabilities: { text_to_speech: { ...voice } },
   };
@@ -131,10 +131,10 @@ test("human name edits keep refs, expose duplicates and preserve saved fields", 
   fireEvent.blur(screen.getByRole("textbox", { name: "Agent name" }));
   expect(screen.queryByText("must be unique within the flow")).not.toBeInTheDocument();
   expect(saved().participants.intake.transfers).toEqual(["specialist"]);
-  expect(saved().participants.specialist).toMatchObject({ name: "Support desk", description: editorFixture.flowDefinition.participants.specialist!.description });
+  expect(saved().participants.specialist).toMatchObject({ name: "Support desk", description: editorFixture.source.participants.specialist!.description });
   expect(screen.queryByRole("textbox", { name: "Description" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "Private briefing" }), { target: { value: "A caller needs your help." } });
-  expect(saved().participants.specialist).toMatchObject({ name: "Support desk", description: editorFixture.flowDefinition.participants.specialist!.description, transfer_notice: "A caller needs your help." });
+  expect(saved().participants.specialist).toMatchObject({ name: "Support desk", description: editorFixture.source.participants.specialist!.description, transfer_notice: "A caller needs your help." });
   expect(screen.queryByRole("spinbutton", { name: "Transfer attempt timeout (seconds)" })).not.toBeInTheDocument();
 });
 test("deleting a human destination confirms removal and cleans transfer references", async () => {
@@ -147,7 +147,7 @@ test("deleting a human destination confirms removal and cleans transfer referenc
 });
 test("human Models show briefing voice and speech recognition and edit only the selected participant", async () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "morse", model: "morse" }, speech_to_text: { provider: "deepgram", model: "flux-general-multi" } } };
+  initial.source.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "morse", model: "morse" }, speech_to_text: { provider: "deepgram", model: "flux-general-multi" } } };
   render(<Harness initial={initial} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0 });
   expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual(["Text to speech", "Speech to text"]);
@@ -159,7 +159,7 @@ test("human Models show briefing voice and speech recognition and edit only the 
   fireEvent.keyDown(stt.getByRole("combobox", { name: "Provider" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "Cartesia" }));
   expect(saved().participants.specialist.capabilities.speech_to_text.model).toBe("ink-2");
-  expect(saved().defaults).toEqual(initial.flowDefinition.defaults);
+  expect(saved().defaults).toEqual(initial.source.defaults);
   expect(screen.queryByText("Participant override")).not.toBeInTheDocument();
   fireEvent.keyDown(stt.getByRole("combobox", { name: "Provider" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "Deepgram" }));
@@ -176,19 +176,19 @@ test("read-only entry and destination inspectors preserve source and disable all
   expect(screen.getByRole("button", { name: "Delete agent" })).toBeDisabled();
   view.unmount(); render(<Harness entry initial={initial} />);
   expect(screen.getByRole("combobox", { name: "Opening" })).toBeDisabled();
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
 });
 
 test("participant forms omit descriptions and preserve saved values when editing other fields", async () => {
   const view = render(<Harness />);
   expect(screen.queryByRole("textbox", { name: "Description" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "Private briefing" }), { target: { value: "" } });
-  expect(saved().participants.specialist.description).toBe(editorFixture.flowDefinition.participants.specialist!.description);
+  expect(saved().participants.specialist.description).toBe(editorFixture.source.participants.specialist!.description);
   expect(saved().participants.specialist).not.toHaveProperty("transfer_notice");
   view.unmount();
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.participants.caller!.description = "Saved caller context";
-  initial.flowDefinition.participants.specialist = { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } };
+  initial.source.participants.caller!.description = "Saved caller context";
+  initial.source.participants.specialist = { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } };
   render(<Harness entry initial={initial} />);
   expect(screen.queryByRole("textbox", { name: "Description" })).not.toBeInTheDocument();
   await choose("Handled by", "specialist");
@@ -199,35 +199,35 @@ test("participant forms omit descriptions and preserve saved values when editing
 test("opening a saved document preserves nullable fields, omitted admission and Entry opening", () => {
   const initial = outgoing();
   initial.readOnly = true;
-  initial.flowDefinition.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome" } };
-  initial.flowDefinition.participants.caller!.description = null;
+  initial.source.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome" } };
+  initial.source.participants.caller!.description = null;
   const view = render(<Harness entry initial={initial} />);
   expect(screen.getByRole("textbox", { name: "Opening message" })).toHaveValue("Welcome");
   expect(screen.getByRole("combobox", { name: "Opening" })).toHaveTextContent("Text");
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
   view.unmount();
   const cleared = structuredClone(initial);
-  delete cleared.flowDefinition.participants.__entry__;
+  delete cleared.source.participants.__entry__;
   render(<Harness entry initial={cleared} />);
   expect(screen.getByRole("combobox", { name: "Opening" })).toHaveTextContent("None");
-  expect(saved()).toEqual(cleared.flowDefinition);
+  expect(saved()).toEqual(cleared.source);
 });
 
 test("an inherited provider absent from the catalog stays visible without changing saved source", () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "morse", model: "morse" }, speech_to_text: { provider: "__proto__", model: "saved" } } };
+  initial.source.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "morse", model: "morse" }, speech_to_text: { provider: "__proto__", model: "saved" } } };
   render(<Harness initial={initial} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Models" }), { button: 0 });
   const stt = within(screen.getByRole("region", { name: "Speech to text" }));
   expect(stt.getByRole("combobox", { name: "Provider" })).toHaveTextContent("__proto__ (saved)");
   expect(stt.getByRole("combobox", { name: "Model" })).toHaveTextContent("saved (saved)");
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
 });
 
 test("entry owns incoming handler selection and excludes the caller", async () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.participants.reception = { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } };
-  initial.flowDefinition.participants.phone = { type: "human", connection: { service: "phone", mode: "dial", number: "+15550001000" } };
+  initial.source.participants.reception = { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } };
+  initial.source.participants.phone = { type: "human", connection: { service: "phone", mode: "dial", number: "+15550001000" } };
   render(<Harness entry initial={initial} />);
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Handled by" }), { key: "ArrowDown" });
   expect(screen.queryByRole("option", { name: "caller" })).not.toBeInTheDocument();
@@ -240,7 +240,7 @@ test("entry owns incoming handler selection and excludes the caller", async () =
 
 test("outgoing entry can select only agent handlers", async () => {
   const initial = outgoing();
-  initial.flowDefinition.participants.reviewer = { type: "agent", prompt: "Review" };
+  initial.source.participants.reviewer = { type: "agent", prompt: "Review" };
   render(<Harness entry initial={initial} />);
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Handled by" }), { key: "ArrowDown" });
   expect(screen.queryByRole("option", { name: "specialist" })).not.toBeInTheDocument();
@@ -250,20 +250,20 @@ test("outgoing entry can select only agent handlers", async () => {
 
 test("deleting Agent 9 preserves Caller 9 on the same human", () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.participants.specialist!.keypad_actions = { caller: { "9": { type: "transfer", participant: "intake" } }, self: { "9": { type: "transfer", participant: "intake" } } };
+  initial.source.participants.specialist!.keypad_actions = { caller: { "9": { type: "transfer", participant: "intake" } }, self: { "9": { type: "transfer", participant: "intake" } } };
   render(<Harness initial={initial} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Data" }), { button: 0 });
   expect(screen.getAllByRole("button", { name: /^Edit .* key/ }).map(button => button.getAttribute("aria-label")))
     .toEqual(["Edit Caller key 9", "Edit Agent key 9"]);
   fireEvent.click(screen.getByRole("button", { name: "Delete Agent key 9" }));
-  expect(saved().participants.specialist.keypad_actions).toEqual({ caller: initial.flowDefinition.participants.specialist!.keypad_actions.caller });
+  expect(saved().participants.specialist.keypad_actions).toEqual({ caller: initial.source.participants.specialist!.keypad_actions.caller });
 });
 
 test("removed destinations remain visible on their keypad row", () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.participants.former = { type: "agent", prompt: "" };
+  initial.source.participants.former = { type: "agent", prompt: "" };
   const actions = { caller: { "9": { type: "transfer", participant: "former" } } } satisfies KeypadActions;
-  initial.flowDefinition.participants.specialist!.keypad_actions = actions;
+  initial.source.participants.specialist!.keypad_actions = actions;
   render(<Harness initial={removeParticipant(initial, "former")} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Data" }), { button: 0 });
   expect(screen.getByText("Missing agent.")).toBeVisible();
@@ -272,7 +272,7 @@ test("removed destinations remain visible on their keypad row", () => {
 
 test("choosing Agent saves self and reopens with Agent selected", () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.participants.specialist!.keypad_actions = { caller: { "9": { type: "transfer", participant: "intake" } } };
+  initial.source.participants.specialist!.keypad_actions = { caller: { "9": { type: "transfer", participant: "intake" } } };
   render(<Harness initial={initial} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Data" }), { button: 0 });
   fireEvent.click(screen.getByRole("button", { name: "Edit Caller key 9" }));
@@ -285,7 +285,7 @@ test("choosing Agent saves self and reopens with Agent selected", () => {
 
 test("briefing picker inserts nested variables from a section without grants as editable Liquid", () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.call_variables!.sections!.staff = { schema: { type: "object", properties: {
+  initial.source.call_variables!.sections!.staff = { schema: { type: "object", properties: {
     contact: { type: "object", properties: { name: { type: "string" } } }
   } } };
   render(<Harness initial={initial} />);
@@ -302,7 +302,7 @@ test("briefing picker inserts nested variables from a section without grants as 
 test("moving an action preserves its sibling and reserves the sibling's digit", () => {
   const initial = structuredClone(editorFixture);
   const target = { type: "transfer", participant: "intake" } as const;
-  initial.flowDefinition.participants.specialist!.keypad_actions = { caller: { "1": target, "9": target } };
+  initial.source.participants.specialist!.keypad_actions = { caller: { "1": target, "9": target } };
   render(<Harness initial={initial} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: /Data/ }), { button: 0 });
   fireEvent.click(screen.getByRole("button", { name: "Edit Caller key 9" }));
@@ -315,7 +315,7 @@ test("moving an action preserves its sibling and reserves the sibling's digit", 
 
 test("the briefing issue belongs to the field and has no separate tab summary", () => {
   const initial = structuredClone(editorFixture);
-  const human = initial.flowDefinition.participants.specialist!;
+  const human = initial.source.participants.specialist!;
   if (human.type === "human") human.transfer_notice = "{{ missing.name }}";
   render(<Harness initial={initial} />);
   expect(screen.getByRole("textbox", { name: "Private briefing" })).toHaveAttribute("aria-invalid", "true");
@@ -325,7 +325,7 @@ test("the briefing issue belongs to the field and has no separate tab summary", 
 test("a malformed saved keypad row remains visible and can be removed without dropping valid rows", () => {
   const initial = structuredClone(editorFixture);
   const valid = { type: "transfer", participant: "intake" };
-  initial.flowDefinition.participants.specialist!.keypad_actions = JSON.parse(JSON.stringify({ caller: { "1": null, "9": valid } }));
+  initial.source.participants.specialist!.keypad_actions = JSON.parse(JSON.stringify({ caller: { "1": null, "9": valid } }));
   render(<Harness initial={initial} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: /Data/ }), { button: 0 });
   expect(screen.getByText("must be an object")).toBeVisible();
@@ -346,7 +346,7 @@ test("transfer-admitted briefing shows an info tooltip for mouse and keyboard", 
 
 test("private briefing is hidden for non-transfer humans", () => {
   const initial = structuredClone(editorFixture);
-  const human = initial.flowDefinition.participants.specialist!;
+  const human = initial.source.participants.specialist!;
   if (human.type === "human") human.connection = { service: "web", mode: "receive", admission: "start_call" };
   render(<Harness initial={initial} />);
   expect(screen.queryByRole("textbox", { name: "Private briefing" })).not.toBeInTheDocument();
@@ -355,7 +355,7 @@ test("private briefing is hidden for non-transfer humans", () => {
 
 test("phone briefing shows the automatic press-1 note, web does not", () => {
   const phoneInitial = structuredClone(editorFixture);
-  const human = phoneInitial.flowDefinition.participants.specialist!;
+  const human = phoneInitial.source.participants.specialist!;
   if (human.type === "human") {
     human.connection = { service: "telnyx", mode: "dial", admission: "transfer", number: "+15550001000" };
     delete human.transfer_notice;
@@ -372,7 +372,7 @@ test("phone briefing shows the automatic press-1 note, web does not", () => {
 
 test("the private briefing describes acceptance only for ordinary transfers", async () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.participants.specialist = { type: "human", connection: { mode: "dial", service: "phone", number: "+15550001234" } };
+  initial.source.participants.specialist = { type: "human", connection: { mode: "dial", service: "phone", number: "+15550001234" } };
   render(<Harness initial={initial} />);
   fireEvent.change(screen.getByLabelText("Ring for"),{target:{value:"20"}});
   expect(saved().participants.specialist.connection.ring_timeout_ms).toBe(20000);
@@ -385,7 +385,7 @@ test("the private briefing describes acceptance only for ordinary transfers", as
 
 test("selecting a staff phone explicitly enables automatic dialing and owns a single backup", async () => {
   const initial = structuredClone(editorFixture);
-  initial.flowDefinition.participants.phone = {type:"human",connection:{mode:"dial",service:"phone",number:"+15550001004",caller_id:{type:"number",number:"+15550001001"}}};
+  initial.source.participants.phone = {type:"human",connection:{mode:"dial",service:"phone",number:"+15550001004",caller_id:{type:"number",number:"+15550001001"}}};
   render(<Harness entry initial={initial} />);
   await choose("Handled by","phone");
   expect(saved().incoming_call.phone_handler).toEqual({});
@@ -398,28 +398,28 @@ test("selecting a staff phone explicitly enables automatic dialing and owns a si
 
 test("staff routing validates distinct fixed targets, time and backup references", () => {
   const initial = structuredClone(editorFixture);
-  const flowDefinition = initial.flowDefinition;
-  flowDefinition.participants.phone = {type:"human",connection:{mode:"dial",service:"phone",number:"+15550001004",ring_timeout_ms:20000,caller_id:{type:"number",number:"+15550001001"}}};
-  flowDefinition.incoming_call = {caller:"caller",handled_by:"phone",phone_handler:{fallback:"intake"}};
-  const problems = () => validateSource(flowDefinition).map(x=>x.path.join("."));
+  const source = initial.source;
+  source.participants.phone = {type:"human",connection:{mode:"dial",service:"phone",number:"+15550001004",ring_timeout_ms:20000,caller_id:{type:"number",number:"+15550001001"}}};
+  source.incoming_call = {caller:"caller",handled_by:"phone",phone_handler:{fallback:"intake"}};
+  const problems = () => validateSource(source).map(x=>x.path.join("."));
   expect(problems()).not.toContain("incoming_call.phone_handler");
   expect(problems()).not.toContain("participants.phone.connection.ring_timeout_ms");
   const renamed = renameParticipant(initial,"intake","front");
-  expect(renamed.flowDefinition.incoming_call?.phone_handler?.fallback).toBe("front");
-  expect(validateSource(removeParticipant(renamed,"front").flowDefinition).map(x=>x.path.join("."))).toContain("incoming_call.phone_handler.fallback");
+  expect(renamed.source.incoming_call?.phone_handler?.fallback).toBe("front");
+  expect(validateSource(removeParticipant(renamed,"front").source).map(x=>x.path.join("."))).toContain("incoming_call.phone_handler.fallback");
   const reused = addParticipant(removeParticipant(renamed,"front"),"front","agent");
-  expect(validateSource(reused.flowDefinition).map(x=>x.path.join("."))).toContain("incoming_call.phone_handler.fallback");
-  flowDefinition.incoming_call.phone_handler = {fallback:"phone"};
-  flowDefinition.participants.phone.connection.ring_timeout_ms=5500;
+  expect(validateSource(reused.source).map(x=>x.path.join("."))).toContain("incoming_call.phone_handler.fallback");
+  source.incoming_call.phone_handler = {fallback:"phone"};
+  source.participants.phone.connection.ring_timeout_ms=5500;
   expect(problems()).toContain("participants.phone.connection.ring_timeout_ms");
   expect(problems()).toContain("incoming_call.phone_handler.fallback");
 });
 
 test("repair a single legacy staff phone by explicitly selecting it again",async () => {
   const initial = structuredClone(editorFixture);
-  delete initial.flowDefinition.participants.intake;
-  initial.flowDefinition.participants.specialist = {type:"human",connection:{service:"phone",mode:"dial",number:"+15555550199"}};
-  initial.flowDefinition.incoming_call = {caller:"caller",handled_by:"specialist"};
+  delete initial.source.participants.intake;
+  initial.source.participants.specialist = {type:"human",connection:{service:"phone",mode:"dial",number:"+15555550199"}};
+  initial.source.incoming_call = {caller:"caller",handled_by:"specialist"};
   render(<Harness entry initial={initial}/>);
   expect(saved().incoming_call).not.toHaveProperty("phone_handler");
   await choose("Handled by","specialist");
@@ -428,7 +428,7 @@ test("repair a single legacy staff phone by explicitly selecting it again",async
 
 test.each([{},null,42])("reselect the only agent to clear incompatible settings %j",async route => {
   const initial = structuredClone(editorFixture);
-  Reflect.set(initial.flowDefinition.incoming_call!, "phone_handler", route);
+  Reflect.set(initial.source.incoming_call!, "phone_handler", route);
   render(<Harness entry initial={initial}/>);
   await choose("Handled by",/intake/i);
   expect(saved().incoming_call).not.toHaveProperty("phone_handler");
@@ -436,9 +436,9 @@ test.each([{},null,42])("reselect the only agent to clear incompatible settings 
 
 test.each([null,""])("repair an invalid saved fallback %j with End call",async fallback => {
   const initial = structuredClone(editorFixture);
-  delete initial.flowDefinition.participants.intake;
-  initial.flowDefinition.participants.specialist = {type:"human",connection:{service:"phone",mode:"dial",number:"+15555550199"}};
-  initial.flowDefinition.incoming_call = {caller:"caller",handled_by:"specialist",phone_handler:{fallback:fallback as string}};
+  delete initial.source.participants.intake;
+  initial.source.participants.specialist = {type:"human",connection:{service:"phone",mode:"dial",number:"+15555550199"}};
+  initial.source.incoming_call = {caller:"caller",handled_by:"specialist",phone_handler:{fallback:fallback as string}};
   render(<Harness entry initial={initial}/>);
   await choose("If unanswered","End call");
   expect(saved().incoming_call.phone_handler).toEqual({});

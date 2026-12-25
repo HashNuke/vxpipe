@@ -10,10 +10,10 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
 
   alias Vxpipe.CallEngine.{
     AgentActivationSupervisor,
-    FlowDefinition,
+    Flow,
     CallInvocation,
     CallVariables,
-    FlowDefinitionCompiler,
+    FlowCompiler,
     RoomAuthority,
     RoomParticipantSupervisor,
     TestCollectingArchiveWriter,
@@ -2002,9 +2002,9 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
       variable_setup(options)
 
     assert {:ok, flow} =
-             FlowDefinition.new(
+             Flow.new(
                %{
-                 schema_version: FlowDefinition.schema_version(),
+                 schema_version: Flow.schema_version(),
                  incoming_call: %{caller: "caller", handled_by: "reception"},
                  defaults: %{
                    model_type: "llm",
@@ -2081,7 +2081,7 @@ defmodule Vxpipe.CallEngine.AgentTransferRoomTest do
              )
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

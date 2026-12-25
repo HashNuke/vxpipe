@@ -61,7 +61,7 @@ defmodule Vxpipe.Console.Integration.UniversalEditorBrowserTest do
 
       bootstrap = %{
         tenant: tenant.key,
-        flow_definition: source,
+        source: source,
         catalog: %{
           model_inference: %{provider => [%{id: model, name: model, default: true, voices: nil}]}
         },
@@ -101,7 +101,7 @@ defmodule Vxpipe.Console.Integration.UniversalEditorBrowserTest do
       assert evidence["revision"] == 1
       assert evidence["publishedRevision"] == 1
       assert {:ok, stored} = Calls.fetch_flow(tenant.key, evidence["flowId"], 1, options)
-      assert stored.flow_definition == JSON.decode!(JSON.encode!(source))
+      assert stored.source == JSON.decode!(JSON.encode!(source))
       assert stored.compiled_metadata["agent_protocol"]["version"] == "mode_message_v1"
 
       assert {:ok, published} =
@@ -119,7 +119,7 @@ defmodule Vxpipe.Console.Integration.UniversalEditorBrowserTest do
 
   defp source(provider, model) do
     %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Synthetic universal reply editor",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{

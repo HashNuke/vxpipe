@@ -212,7 +212,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
 
     for {source, path} <- cases do
       assert {:error, error} =
-               Vxpipe.CallEngine.FlowDefinition.new(source, resource_id: "test", revision: 1)
+               Vxpipe.CallEngine.Flow.new(source, resource_id: "test", revision: 1)
 
       assert error.details["path"] == path
 
@@ -321,7 +321,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
       flow_id: "id",
       revision: 1,
       schema_version: "20261004.01",
-      flow_definition: %{},
+      source: %{},
       source_digest: "digest",
       compiled_metadata: %{},
       validation_errors: errors,
@@ -384,7 +384,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
           })
         ] do
       assert {:error, error} =
-               Vxpipe.CallEngine.FlowDefinition.new(source, resource_id: "test", revision: 1)
+               Vxpipe.CallEngine.Flow.new(source, resource_id: "test", revision: 1)
 
       response =
         request(
