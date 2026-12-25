@@ -2,13 +2,13 @@ defmodule Vxpipe.Console.IntegrationsDirectory.Request do
   @moduledoc """
   Builds public directory requests from a closed set of non-private parameters.
 
-  The directory origin is installation configuration, never browser input. The
+  Console uses the public VxPipe directory. Tests can supply a local origin. The
   installation version comes from compiled OTP metadata, including in releases.
   """
 
   alias Vxpipe.Providers.Registry
 
-  @default_origin "https://integrations-api-production-2803.up.railway.app"
+  @default_origin "https://directory.vxpipe.com"
   @category_keys ~w(limit cursor revision)
   @integration_keys ~w(limit cursor revision category q scope)
 

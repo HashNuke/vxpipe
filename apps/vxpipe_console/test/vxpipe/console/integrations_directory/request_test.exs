@@ -8,7 +8,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.RequestTest do
              Request.build(:integrations, %{"q" => "  CaLeNdAr  ", "scope" => "tenant"})
 
     assert request.url ==
-             "https://integrations-api-production-2803.up.railway.app/v1/integrations"
+             "https://directory.vxpipe.com/v1/integrations"
 
     assert request.params == %{"q" => "calendar", "scope" => "tenant", "limit" => 20}
 
@@ -29,6 +29,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.RequestTest do
   test "category pages preserve opaque cursors and use their own default limit" do
     assert {:ok, request} = Request.build(:categories, %{"cursor" => "opaque+/="})
     {:ok, integrations} = Request.build(:integrations, %{})
+    assert request.url == "https://directory.vxpipe.com/v1/categories"
     assert request.headers == integrations.headers
     assert request.params == %{"cursor" => "opaque+/=", "limit" => 100}
   end
