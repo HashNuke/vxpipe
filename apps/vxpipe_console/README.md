@@ -31,7 +31,9 @@ Keep raw URL access logging disabled for the private login route. The resulting 
 session lasts at most 12 hours and opens `/admin`.
 
 Public deployments terminate HTTPS either in the Console endpoint or at a same-host reverse proxy.
-The Console accepts `X-Forwarded-Proto: https` only from a loopback peer. Plain HTTP operator access
+By default the Console trusts HTTPS forwarding only from a loopback peer.
+For managed ingress, see [proxy requirements](../../docs/en/usage/install/railway.md#configure-the-public-url).
+Plain HTTP operator access
 is limited to a loopback peer requesting a loopback host.
 
 The Console root has no public page. The shared sample APIs remain available
@@ -58,7 +60,7 @@ The endpoint is optional and must be a root HTTP(S) origin; it enables path-styl
 requests for a compatible local object store. ExAws obtains credentials from its
 standard provider chain, including `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
 For supplied temporary credentials, also set `AWS_SESSION_TOKEN`; ordinary long-lived keys
-leave it unset. See the visible root [`env.sample`](../../env.sample) for all platform settings.
+leave it unset. See [`env.sample`](../../env.sample) for production settings.
 Do not put credentials, bucket settings, or endpoint settings in flows or
 client requests.
 

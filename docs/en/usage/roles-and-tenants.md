@@ -8,7 +8,8 @@ sidebar:
 ## First account
 
 For production, set `VXPIPE_SETUP_TOKEN` to a separate random value from
-`openssl rand -hex 32`. Enter it in **Local setup proof**. Without this setting
+`openssl rand -hex 32`. Select **Continue** after confirming the Installation URL,
+then paste it into **Setup token** (**Local setup proof** in 0.8.0). Without this setting
 fresh production setup is unavailable. Remove it after account creation.
 
 After migrating an empty installation, open `/auth/setup`. Create the first
@@ -18,7 +19,7 @@ Email identifies an account; Vxpipe does not send verification or password-reset
 email.
 
 For a populated installation that has no accounts yet, the trusted source-host
-command `mix vxpipe.login` issues a one-time setup proof. Enter it at `/auth/setup`.
+command `mix vxpipe.login` issues a one-time setup proof. Enter it in **Setup token** at `/auth/setup`.
 The proof expires after 15 minutes; this command refuses after setup is complete.
 
 ## Roles and tenant assignments

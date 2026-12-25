@@ -49,7 +49,7 @@
           "isOptional": false
         },
         "VXPIPE_SETUP_TOKEN": {
-          "description": "Copy this into Local setup proof, then remove it after creating the first Superadmin.",
+          "description": "Copy this into Setup token (Local setup proof in 0.8.0), then remove it after creating the first Superadmin.",
           "defaultValue": "${{secret(48, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\")}}",
           "isOptional": false
         },

@@ -123,14 +123,14 @@ export function AuthPage({
               />
               {proofRequired || recover ? (
                 <FormField
-                  label={recover ? "Recovery token" : "Local setup proof"}
+                  label={recover ? "Recovery token" : "Setup token"}
                   type="password"
                   autoComplete="off"
                   required
                   value={proof}
                   onChange={(event) => setProof(event.target.value)}
                   disabled={pending}
-                  hint={recover ? undefined : "Get this one-time proof from the installation operator."}
+                  hint={recover ? undefined : "Get this one-time token from the installation operator."}
                 />
               ) : null}
             </>

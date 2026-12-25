@@ -10,6 +10,14 @@ a private [Railway Bucket](https://docs.railway.com/storage-buckets). Keep
 all three in the same project and environment. Live calls belong to one
 process, so start with one replica.
 
+## Choose a region
+
+The template does not pin a service region. VxPipe and Postgres use your preferred Railway
+[deployment region](https://docs.railway.com/deployments/regions). Check each
+service’s **Settings** to confirm its region. The bucket picker selects storage
+separately. Choose the closest available location to your services.
+`AWS_REGION` comes from the bucket and does not move your services.
+
 ## Create the services
 
 1. Add PostgreSQL as `Postgres`. Use private networking for the database.
@@ -21,7 +29,10 @@ process, so start with one replica.
 
 ## Set environment variables
 
-Set these variables on VxPipe. The references resolve inside Railway.
+The template supplies the following VxPipe service variables. For manual
+setup, enter these values in Railway. References resolve inside Railway.
+The [production sample](../../../../env.sample) shows the standalone defaults.
+Railway uses `managed` for the HTTPS proxy and `virtual` for bucket addressing.
 `Bucket.BUCKET` supplies the actual storage name, which can differ from the
 display name. Leave the bucket name out of the endpoint URL.
 
@@ -43,7 +54,8 @@ display name. Leave the bucket name out of the endpoint URL.
 Railway [template generators](https://docs.railway.com/templates/create)
 create separate signing, credential encryption and setup secrets at install
 time. PostgreSQL has its own generated password. Railway manages the bucket
-credentials. For manual installation, generate the following values once.
+credentials. The setup token becomes available **after deployment** under
+**VxPipe → Variables**. For manual installation, generate the following values once.
 
 | Variable | Manual generation |
 | --- | --- |
@@ -88,11 +100,20 @@ Set the [healthcheck path](https://docs.railway.com/deployments/healthchecks) to
 `/healthz`. It returns HTTP 200 when the HTTP handler is running; it does not test
 PostgreSQL, provider authorization or call readiness.
 
-Open `/auth/setup` and confirm the HTTPS Installation URL. Copy
-`VXPIPE_SETUP_TOKEN` from the VxPipe service variables into **Local setup proof**
-to [create the first Superadmin](../roles-and-tenants.md#first-account).
-Remove the token and redeploy after setup. The token only applies to an empty installation. It cannot reset an account
-or replace the proof required when upgrading a populated database.
+### Create the first Superadmin
+
+1. In Railway, open **VxPipe → Variables** and copy `VXPIPE_SETUP_TOKEN`.
+2. Open `/auth/setup` on your public domain. On **Configure URL**, confirm the
+   HTTPS Installation URL and select **Continue**.
+3. On **Setup SuperAdmin Account**, enter your email and password. Paste the
+   token into **Setup token** below **Confirm password** and select
+   **Create Superadmin account**. In version 0.8.0 the field is labeled
+   **Local setup proof**.
+4. Remove only `VXPIPE_SETUP_TOKEN` from Railway, redeploy and sign in again.
+   Preserve `SECRET_KEY_BASE` and `VXPIPE_ENCRYPTION_KEY`.
+
+The token only applies to an empty installation. It cannot reset an account
+or replace the [proof for a populated database](../roles-and-tenants.md#first-account).
 
 Verify that a test call publishes its details to the private bucket. If
 recording is enabled, check playback after redeploying the app.

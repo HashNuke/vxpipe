@@ -16,7 +16,7 @@ export const ProtectedSetup: Story = {
     for (const label of ["Password", "Confirm password"]) {
       await userEvent.type(canvas.getByLabelText(label), "an example passphrase");
     }
-    const proof = canvas.getByLabelText("Local setup proof");
+    const proof = canvas.getByLabelText("Setup token");
     const submit = canvas.getByRole("button", { name: /Create Superadmin account/ });
     await userEvent.type(proof, "incorrect");
     await userEvent.click(submit);
