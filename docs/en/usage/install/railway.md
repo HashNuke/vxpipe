@@ -122,8 +122,21 @@ Before accepting callers, check account setup, credential saving, a published fl
 ## Restart and recovery
 
 Application replacement ends in-memory call resources. Let active calls finish
-before a deployment. Keep database backups and encryption keys independently
-recoverable; preserve object storage across application replacements.
+before a deployment. Back up PostgreSQL and the private bucket separately.
+Keep a protected copy of the installation encryption key outside the database.
+
+### Verify a restore or clone
+
+1. Restore the database and bucket contents into an isolated environment.
+   Before starting VxPipe against restored data, confirm the clone has the
+   original `VXPIPE_ENCRYPTION_KEY`. A newly generated key cannot decrypt
+   credentials from the old database.
+2. Run `/app/bin/keys verify` in the restored VxPipe service. If verification
+   fails, stop and check that the database and key match. Do not reset the
+   keyring or share secrets in a support request.
+3. Check a saved credential and open a restored call detail or recording.
+   Verify the backup before sealing the key in Railway. You may be unable
+   to reveal a sealed variable later.
 
 Use the image version with its matching database schema. Follow the release's
 rollback instructions when a database migration cannot be reversed safely. See

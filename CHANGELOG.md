@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The Railway reference template sets CPU limits of 1 vCPU for VxPipe and 0.5 vCPU for Postgres, with 1 GB of memory per service.
+
 ## 0.8.1 - 2026-12-25
 
 ### Changed

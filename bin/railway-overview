@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Check the owned Railway template and refresh only its published overview."""
+import argparse
+import json
+import os
+from pathlib import Path
+import urllib.error
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+CODE = "4BJW0k"
+LOOKUP = """
+query Overview($code: String!) {
+  template(code: $code) {
+    id code name status category description image demoProjectId readme
+    publishingAllowance { __typename }
+    serializedConfig
+  }
+}
+"""
+UPDATE = """
+mutation UpdateOverview($id: String!, $input: TemplatePublishInput!) {
+  templatePublish(id: $id, input: $input) { code status }
+}
+"""
+
+
+def graphql(query, variables):
+    token = os.environ.get("RAILWAY_API_TOKEN")
+    if not token:
+        raise SystemExit("Set RAILWAY_API_TOKEN for the template owner's workspace.")
+    request = urllib.request.Request(
+        "https://backboard.railway.com/graphql/v2",
+        data=json.dumps({"query": query, "variables": variables}).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            result = json.load(response)
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        raise SystemExit("Railway API request failed. Check connectivity and token access.") from None
+    # Error responses and template variables must never appear in Actions logs.
+    if result.get("errors") or not result.get("data"):
+        raise SystemExit("Railway rejected the template operation. Check workspace access.")
+    return result["data"]
+
+
+def sync(api, version, update):
+    template = api(LOOKUP, {"code": CODE})["template"]
+    if not template or template["code"] != CODE or template["name"] != "VxPipe":
+        raise SystemExit("Expected the VxPipe template 4BJW0k.")
+    if not template.get("publishingAllowance"):
+        raise SystemExit("The token cannot access the template owner's publishing settings.")
+    print(f"Verified owner access to VxPipe {CODE} ({template['status']}).")
+    services = {s["name"]: s for s in template["serializedConfig"]["services"].values()}
+    reference = json.loads((ROOT / "deploy/railway/template.json").read_text())
+    image = f"ghcr.io/vxpipe/vxpipe:{version}"
+    pending = []
+    if services.get("VxPipe", {}).get("source", {}).get("image") != image:
+        pending.append(f"pin VxPipe to {image}")
+    for service in reference["services"].values():
+        name = service["name"]
+        expected = service["deploy"]["limitOverride"]["containers"]
+        deploy = services.get(name, {}).get("deploy") or {}
+        actual = (deploy.get("limitOverride") or {}).get("containers") or {}
+        if any(actual.get(k) != v for k, v in expected.items()):
+            pending.append(f"apply {name} resource limits from deploy/railway/template.json")
+    if pending:
+        print("::warning::Edit 4BJW0k in Railway and rerun after saving. Please " + ", ".join(pending))
+        return
+    if template["status"] != "PUBLISHED":
+        print("Leaving the template private. First publication requires owner action.")
+        return
+    readme = (ROOT / "deploy/railway/INSTALL.md").read_text()
+    if template["readme"] == readme:
+        print("Overview is current.")
+        return
+    if not update:
+        print("Check only. The published overview differs from INSTALL.md.")
+        return
+    fields = {k: template[k] for k in ("category", "description", "image", "demoProjectId")}
+    fields["readme"] = readme
+    result = api(UPDATE, {"id": template["id"], "input": fields})["templatePublish"]
+    if result != {"code": CODE, "status": "PUBLISHED"}:
+        raise SystemExit("Railway did not confirm the expected template update.")
+    print("Updated the published VxPipe overview.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--update", action="store_true")
+    args = parser.parse_args()
+    sync(graphql, (ROOT / "VERSION").read_text().strip(), args.update)

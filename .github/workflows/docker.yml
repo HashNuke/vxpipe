@@ -5,6 +5,12 @@ on:
     branches: [main]
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      update_overview:
+        description: Update the published Railway overview if the image and limits match
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,6 +26,7 @@ jobs:
           persist-credentials: false
       - run: test/shell/docker-release-tag
       - run: test/shell/docker-publish
+      - run: test/shell/railway-overview
       - run: test/shell/docker-context
       - run: test/shell/docker-scan
       - run: test/shell/build-image
@@ -52,3 +59,41 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           bin/publish-docker-release
+
+  railway:
+    needs: publish
+    # Dispatch skips publish. A release must have successfully published its image.
+    if: >-
+      !cancelled() && github.repository == 'vxpipe/vxpipe' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease && needs.publish.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency: railway-overview
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Confirm the latest stable release
+        id: latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          latest=$(gh api repos/vxpipe/vxpipe/releases/latest --jq .tag_name)
+          if [[ "$latest" != "v$(cat VERSION)" || ( "$GITHUB_EVENT_NAME" == release && "$RELEASE_TAG" != "$latest" ) ]]; then
+            echo "Skipping Railway. The checkout must match GitHub's latest stable release."
+            exit 0
+          fi
+          echo "matches=true" >> "$GITHUB_OUTPUT"
+      - name: Check Railway and refresh the published overview when requested
+        if: steps.latest.outputs.matches == 'true'
+        env:
+          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
+          UPDATE_OVERVIEW: ${{ github.event_name == 'release' || inputs.update_overview }}
+        run: |
+          if [[ "$UPDATE_OVERVIEW" == true ]]; then
+            bin/railway-overview --update
+          else
+            bin/railway-overview
+          fi
