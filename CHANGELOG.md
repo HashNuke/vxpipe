@@ -1,32 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 - 2026-12-25
 
 ### Added
 
 - Use one `VXPIPE_ENCRYPTION_KEY` to protect the data keys stored in PostgreSQL.
   Use [`bin/keys`](docs/en/usage/operations.md#rotate-data-keys) in the image
   to verify stored credentials, rotate data keys and retire unused ones.
-  Back it up separately. Fresh development checkouts generate it once during
-  `bin/setup`. The previous credential key variables are no longer accepted.
-
-### Changed
-
-- Fresh production installations require `VXPIPE_SETUP_TOKEN` to create the
-  first Superadmin. Remove it after setup.
-
-## 0.8.0 - 2026-12-25
-
-### Added
-
+  Back up the key separately from PostgreSQL. Fresh development checkouts
+  generate it once during `bin/setup`.
 - Build the [VxPipe Docker image](docs/en/development/local-development.md#build-the-docker-image)
   from a clean checkout with Docker. Run it as a non-root user with a read-only
   root filesystem and writable `/tmp`. The image includes Console assets, native
   speech support and database migrations. Pull `ghcr.io/vxpipe/vxpipe:0.8.0`
   for this release or use `latest` to follow stable releases. For
   [Railway](docs/en/usage/install/railway.md) and other hosted deployments,
-  you can protect first-account setup with a token, use managed HTTPS ingress
-  and store recordings and call details in a virtual-hosted S3 bucket.
+  you can use managed HTTPS ingress and store recordings and call details
+  in a virtual-hosted S3 bucket.
 - In Call Details, open the icon after the call ID to see recording exclusions,
   missing audio and gaps in call history together.
 - Follow active calls in Call Details with automatic updates for messages,
@@ -49,11 +39,11 @@
 - Define an incoming staff phone with its own ring time and one optional backup in a flow.
   The caller stays on hold while the primary ring stops and the backup connects.
   Outgoing SIP calls send a silent frame on answer to open the return audio path.
-  When a staff phone answers automatically, Vxpipe holds the start of the greeting until the call is ready.
+  When a staff phone answers automatically, VxPipe holds the start of the greeting until the call is ready.
   Start a phone-only flow without setting up a language model when a phone service is connected.
   A caller held until hangup no longer makes a playable recording appear incomplete.
   Call Details shows when the phone was busy, went unanswered, declined the call or failed to connect.
-- Let Vxpipe [retry a timed-out data request](docs/en/usage/flows/in-call-data-requests.md#choose-who-retries)
+- Let VxPipe [retry a timed-out data request](docs/en/usage/flows/in-call-data-requests.md#choose-who-retries)
   after the agent explains the retry and the caller has a second to interrupt.
   The editor enables this for new data requests. Existing flows keep their
   current behavior. A repeated delivery of the same notice cannot restart
@@ -70,6 +60,13 @@
 
 ### Changed
 
+- **Breaking** VxPipe no longer accepts `VXPIPE_CREDENTIAL_KEY_ID` or
+  `VXPIPE_CREDENTIAL_KEYS`. There is no automatic migration for databases
+  using the old keyring. A new `VXPIPE_ENCRYPTION_KEY` cannot recover those
+  credentials. Keep the original installation, keys and a matching database
+  backup until you have verified a separate migration.
+- Fresh production installations require `VXPIPE_SETUP_TOKEN` to create the
+  first Superadmin. Remove it after setup.
 - **Breaking** Send the JSON flow definition as `flow_definition` in HTTP
   requests and read it from `flow.flow_definition` in detail responses.
   `mix vxpipe.flow.show` also returns `flow_definition`. HTTP rejects the old
