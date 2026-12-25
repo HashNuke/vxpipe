@@ -168,6 +168,7 @@ defmodule Vxpipe.Console.Router do
     get "/platform/services", Vxpipe.Console.CanonicalPageController, :index
     get "/platform/services/:category", Vxpipe.Console.CanonicalPageController, :index
     get "/platform/installation", Vxpipe.Console.InstallationController, :page
+    get "/t/:tenant_key/getting-started", Vxpipe.Console.CanonicalPageController, :index
     get "/t/:tenant_key/dashboard", Vxpipe.Console.CanonicalPageController, :index
     get "/t/:tenant_key/calls", Vxpipe.Console.CanonicalPageController, :index
     get "/t/:tenant_key/flows", Vxpipe.Console.CanonicalPageController, :index
@@ -216,6 +217,9 @@ defmodule Vxpipe.Console.Router do
       metadata: %{console_product_api: true}
 
     patch "/installation/diagnostics", Vxpipe.Console.DiagnosticsSettingsController, :update,
+      metadata: %{console_product_api: true}
+
+    get "/onboarding/tenants/:tenant_key", Vxpipe.Console.AdminOnboardingController, :show,
       metadata: %{console_product_api: true}
 
     post "/onboarding/demo-tenant", Vxpipe.Console.AdminOnboardingController, :ensure_demo_tenant,

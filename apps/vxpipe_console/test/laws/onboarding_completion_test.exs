@@ -3,6 +3,20 @@ defmodule Vxpipe.Console.OnboardingCompletionTest do
   use Lynx.Case
   @moduletag :laws
 
+  # The browser observes one successful directory response. Empty searches,
+  # assigned-only views and named setup must never provision a Demo tenant.
+  def prepare_demo?(authorized, all, unfiltered, empty, named),
+    do: authorized and all and unfiltered and empty and not named
+
+  laws "only an empty installation starts Demo automatically" do
+    law(fresh(), expects: prepare_demo?(true, true, true, true, false))
+    law(search(), expects: not prepare_demo?(true, true, false, true, false))
+    law(member(), expects: not prepare_demo?(false, true, true, true, false))
+    law(assigned(), expects: not prepare_demo?(true, false, true, true, false))
+    law(existing(), expects: not prepare_demo?(true, true, true, false, false))
+    law(named(), expects: not prepare_demo?(true, true, true, true, true))
+  end
+
   # The session and tenant are provisioned by the server. The page exposes a
   # single completion action, including when voice services are still missing.
   def dashboard?(ready, pending, endpoint, on_mcp),

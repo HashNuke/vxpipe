@@ -5,14 +5,14 @@ import {
   parseCallDirectoryItem,
   parseCreatedCredential,
   parseFlowPage,
-  parseDemoTenant,
+  parseOnboardingTenant,
   parseServiceDirectory,
   parseTenantPage,
 } from "./adminApi";
 
 test("validates the DemoTenant setup response", () => {
   expect(
-    parseDemoTenant({
+    parseOnboardingTenant({
       tenant: {
         key: "DEMOabcdefgh1234",
         name: "DemoTenant",
@@ -26,7 +26,7 @@ test("validates the DemoTenant setup response", () => {
   });
 
   expect(() =>
-    parseDemoTenant({ tenant: { key: "", name: "DemoTenant" } }),
+    parseOnboardingTenant({ tenant: { key: "", name: "DemoTenant" } }),
   ).toThrow("Invalid demo tenant response");
 });
 

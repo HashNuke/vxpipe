@@ -47,7 +47,7 @@ function validResource(value: string) {
     (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));
 }
 
-export function parseDemoTenant(value: unknown): TenantSummary & { mcpEndpoint?: string } {
+export function parseOnboardingTenant(value: unknown): TenantSummary & { mcpEndpoint?: string } {
   if (!isRecord(value) || !(exactKeys(value, ["tenant"]) || exactKeys(value, ["tenant", "mcp_endpoint"]))) {
     throw invalidDemoTenantResponse();
   }

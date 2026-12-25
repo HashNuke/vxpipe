@@ -10,8 +10,9 @@ import { modelCatalogFixture } from "../modelCatalogFixtures";
 import { installedSetupProviders, voiceServicesReady, type SetupProviderId } from "../setupCatalog";
 import type { Tenant } from "../authentication/types";
 
-export function OnboardingPreview({ tenant, connected, canEdit = true, canEditApplications = true, onConnect, onDashboard }: {
+export function OnboardingPreview({ tenant, namedTenant, connected, canEdit = true, canEditApplications = true, onConnect, onDashboard }: {
   tenant: Tenant;
+  namedTenant?: boolean;
   connected: SetupProviderId[];
   canEdit?: boolean;
   canEditApplications?: boolean;
@@ -38,6 +39,7 @@ export function OnboardingPreview({ tenant, connected, canEdit = true, canEditAp
   const servicesReady = voiceServicesReady(connections, providers);
   return <AdminLayoutContext.Provider value>
     <OnboardingPage mcpEndpoint="https://vxpipe.example/mcp" state={{
+      namedTenant,
       tenant: { status: "ready", key: tenant.key, name: tenant.name },
       providers: visible.flatMap(provider => provider === "vertex_ai" ? [] : [onboardingProvider(provider, "valid")]),
       servicesReady,

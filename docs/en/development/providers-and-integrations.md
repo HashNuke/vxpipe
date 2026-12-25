@@ -225,14 +225,15 @@ separate complete local connection-status projection. It sends the immutable
 installation version in `X-VxPipe-Version` and the sorted, comma-separated IDs
 of built-in credential adapters in `X-VxPipe-Providers`. These IDs describe the
 build. Tenant IDs, visibility settings, grants, credentials and connection
-state stay local. Directory origin is host configuration.
+state stay local.
 
 The directory accepts any complete SemVer. It applies each definition’s version
 bounds and the adapter filter before counting and paginating. A new VxPipe
 release needs no matching directory release or version registration. Console
 checks each returned provider against the installed registry before use.
 
-Console reads `/v1/categories` and `/v1/integrations`. Schema version 1 supports
+Console reads `https://directory.vxpipe.com/v1/categories` and
+`https://directory.vxpipe.com/v1/integrations`. Schema version 1 supports
 fixed HTTPS URLs, labeled dropdowns and custom URL setup.
 
 A new dropdown connection sends `endpoint_choice` beside `listing` to Console.

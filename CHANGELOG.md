@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 - 2026-12-25
 
 ### Changed
 
+- Console now fetches integrations from `https://directory.vxpipe.com`. You can remove `VXPIPE_INTEGRATIONS_DIRECTORY_ORIGIN` from existing deployments.
+- On an empty installation, Console opens guided setup for a Demo tenant automatically. Creating a tenant by name opens the same guide for that tenant, with options to connect services or go straight to its dashboard.
 - The first-account form now labels the **Local setup proof** field **Setup token**.
 
 ## 0.8.0 - 2026-12-25

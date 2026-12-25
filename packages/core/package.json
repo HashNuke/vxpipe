@@ -1,6 +1,6 @@
 {
   "name": "@vxpipe/core",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "type": "module",
   "description": "Framework-neutral Vxpipe client contracts; protocol adapters are planned.",

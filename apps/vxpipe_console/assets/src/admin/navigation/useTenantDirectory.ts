@@ -10,7 +10,8 @@ export function useTenantDirectory() {
   const query = params.get("q") ?? "";
   const rawPage = Number(params.get("page") ?? "1");
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
-  const [result, setResult] = useState<TenantDirectoryPage>();
+  const [response, setResult] = useState<{ query: string; page: number; result: TenantDirectoryPage }>();
+  const result = response?.query === query && response.page === page ? response.result : undefined;
   const [state, setState] = useState<"loading" | "ready" | "unavailable">("loading");
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -20,7 +21,7 @@ export function useTenantDirectory() {
     setState("loading");
     const timer = window.setTimeout(() => {
       api.tenants(query, page, controller.signal).then(value => {
-        if (!controller.signal.aborted) { setResult(value); setState("ready"); }
+        if (!controller.signal.aborted) { setResult({ query, page, result: value }); setState("ready"); }
       }).catch(error => {
         if (controller.signal.aborted) return;
         if (error instanceof NavigationError && error.status === 422 && page > 1) {

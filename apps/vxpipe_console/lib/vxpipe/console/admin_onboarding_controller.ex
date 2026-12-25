@@ -5,8 +5,27 @@ defmodule Vxpipe.Console.AdminOnboardingController do
 
   alias Vxpipe.Gateway.OAuth.Configuration
 
+  def show(conn, %{"tenant_key" => key}) do
+    respond(
+      conn,
+      Vxpipe.Calls.TenantSettings.fetch(conn.assigns.user_principal, key),
+      "tenant_setup_unavailable"
+    )
+  end
+
   def ensure_demo_tenant(conn, _params) do
-    case Vxpipe.Calls.ensure_demo_tenant(conn.assigns.user_principal) do
+    respond(
+      conn,
+      Vxpipe.Calls.ensure_demo_tenant(conn.assigns.user_principal),
+      "demo_tenant_unavailable"
+    )
+  end
+
+  defp respond(conn, result, unavailable_code) do
+    case result do
+      {:error, :tenant_not_found} ->
+        conn |> put_status(404) |> json(%{error: %{code: "tenant_not_found"}})
+
       {:ok, tenant} ->
         json(conn, %{
           mcp_endpoint: mcp_endpoint(),
@@ -25,7 +44,7 @@ defmodule Vxpipe.Console.AdminOnboardingController do
       {:error, _reason} ->
         conn
         |> put_status(503)
-        |> json(%{error: %{code: "demo_tenant_unavailable"}})
+        |> json(%{error: %{code: unavailable_code}})
     end
   end
 

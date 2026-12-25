@@ -22,6 +22,18 @@ For a populated installation that has no accounts yet, the trusted source-host
 command `mix vxpipe.login` issues a one-time setup proof. Enter it in **Setup token** at `/auth/setup`.
 The proof expires after 15 minutes; this command refuses after setup is complete.
 
+## Guided tenant setup
+
+When the installation has no tenants, opening **Tenants** as a Superadmin
+takes you to `/getting-started` and creates a **Demo** tenant. An empty
+search or an empty list of assigned tenants won’t create a Demo tenant.
+
+After you create a tenant by name, the guide opens for that tenant at
+`/t/<tenant-key>/getting-started`. You can connect services, review the MCP
+connection instructions, or select **Go to dashboard** and configure services
+later. Tenant creators without permission to view services go directly to the
+dashboard.
+
 ## Roles and tenant assignments
 
 | Role | Access |

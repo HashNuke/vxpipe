@@ -248,7 +248,18 @@ test("loads the scoped tenant page with sidebar account actions", async () => {
 
 });
 
-test("an empty installation opens onboarding only when explicitly selected", async () => {
+test("no search matches never provision a Demo tenant", async () => {
+  window.history.replaceState({}, "", "/tenants?q=missing");
+  const fetchImpl = vi.fn((input: RequestInfo | URL) =>
+    String(input) === "/admin/api/session" ? response(operationalSession) :
+      response({ items: [], pagination: { page: 1, page_size: 25, total: 0, total_pages: 0 } }));
+  render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
+  expect(await screen.findByText("No matching tenants")).toBeVisible();
+  expect(window.location.pathname).toBe("/tenants");
+  expect(fetchImpl.mock.calls.some(([url]) => String(url).includes("onboarding"))).toBe(false);
+});
+
+test("an empty installation automatically opens Demo setup for the owner", async () => {
   const fetchImpl = vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
     if (url === "/admin/api/session") return response(operationalSession);
@@ -276,12 +287,6 @@ test("an empty installation opens onboarding only when explicitly selected", asy
 
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
 
-  expect(await screen.findByText("No tenants yet")).toBeVisible();
-  expect(window.location.pathname).toBe("/tenants");
-  expect(screen.getByRole("link", { name: "New tenant" })).toHaveAttribute("href", "/tenants/new");
-  cleanup();
-  window.history.replaceState({}, "", "/getting-started");
-  render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
   expect(
     await screen.findByRole("heading", { name: "We created a demo tenant" }),
   ).toBeVisible();
@@ -1175,11 +1180,18 @@ test("prevents closing a pending credential save and clears its draft after comp
   render(<App csrfToken="csrf-token" fetchImpl={fetchImpl} />);
   expect(await screen.findByText("No connected integrations")).toBeVisible();
   fireEvent.click(screen.getByRole("link", { name: "AI models" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Connect Google AI Studio" }));
+  const connect = await screen.findByRole("button", { name: "Connect Google AI Studio" });
+  await act(async () => { fireEvent.click(connect); });
   fireEvent.change(await screen.findByLabelText("API key"), {
     target: { value: "first-secret" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  // Hold the response until the credential request and its pending UI are both observable.
+  await waitFor(() => expect(fetchImpl).toHaveBeenCalledWith(
+    "/api/tenants/AAAAAAAAAAAAAAAA/credentials",
+    expect.objectContaining({ method: "POST" }),
+  ));
+  expect(await screen.findByRole("button", { name: "Saving…" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Close dialog" })).toBeDisabled();
   expect(await screen.findByLabelText("API key")).toBeDisabled();
 

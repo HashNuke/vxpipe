@@ -45,7 +45,6 @@ variables and references instead of uploading the sample.
 | `VXPIPE_TELNYX_SIP_G722`, `VXPIPE_ASTERISK_G722` | Both default to `true`. Set the relevant flag to `false` to disable G.722. |
 | `VXPIPE_MCP_ACCESS_TOKEN_TTL_SECONDS` | Integer from `1` to `86400` seconds, default `3600`. The remaining authorization grant lifetime caps the token lifetime. |
 | `VXPIPE_MCP_RESOURCE_URL` | Optional explicit resource audience for inbound platform MCP; defaults to the public origin plus `/mcp`. |
-| `VXPIPE_INTEGRATIONS_DIRECTORY_ORIGIN` | Optional HTTPS origin for the public integration directory. Normally use the bundled default. |
 | `VXPIPE_GUARDRAIL_EVALUATION_TIMEOUT_MS` | Maximum time for one Guardrails evaluation, including its HTTP retry. Defaults to `2000` milliseconds. |
 | `VXPIPE_GUARDRAIL_RESPONSE_TIMEOUT_MS` | Maximum elapsed time for a guarded response, starting when the agent begins handling it. Generation, checks and rewrites share this budget. Defaults to `30000` milliseconds. An earlier command or model timeout applies first. |
 | `VXPIPE_S3_URL_STYLE` | Custom endpoints use `path` by default. Choose `virtual` to address the bucket as a subdomain, as required by Railway Buckets. |
@@ -54,6 +53,9 @@ variables and references instead of uploading the sample.
 | `AWS_ENDPOINT_URL` | Optional S3-compatible endpoint URL, such as `https://storage.example.com`. Use an HTTP(S) origin without a bucket, credentials, path, query or fragment. Omit for AWS S3. |
 | `AWS_ENDPOINT_URL_S3` | S3-specific endpoint URL. Takes precedence over `AWS_ENDPOINT_URL`; an empty value falls back to the global endpoint. |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Optional object-storage credentials. Otherwise ExAws uses its credential chain. Session token is needed only for temporary credentials. |
+
+Console fetches the public integrations directory from `https://directory.vxpipe.com`.
+Allow outbound HTTPS to this host if you restrict network access.
 
 See [Guardrails](flows/guardrails.md#time-and-concurrency-limits) for how the two Guardrails timeouts interact.
 

@@ -23,7 +23,7 @@ import { TenantCreationForm } from "./TenantCreationPage";
 import { TenantFormError } from "./TenantFormError";
 import { TenantWebhookKeysView } from "./TenantWebhookKeysView";
 import { TenantEditForm } from "./TenantEditPage";
-import { canCreateTenants, canWritePlatformServices } from "../authentication/access";
+import { canCreateTenants, canWritePlatformServices, hasTenantServiceRead, membershipAccess } from "../authentication/access";
 import { AdminLayoutContext } from "../AdminLayoutContext";
 import { FlowCallsStory } from "../FlowCallsStory";
 import { TenantFlowsStory } from "../TenantFlowsStory";
@@ -65,21 +65,24 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   creationOutcome?: "ready" | "error" | "pending"; directoryPageSize?: number; identity?: ReturnType<typeof navigationFixture>; initialTenants?: Tenant[]; persona?: Persona; initialPath?: string; theme?: Theme; state?: NavigationState; pickerState?: "ready" | "loading" | "unavailable";
 }) {
   const connections = useConnectedClientsFixture();
-  const [directoryTenants, setDirectoryTenants] = useState(initialTenants);
+  const { user: initialUser, role, directoryAccess } = useMemo(() => identity ?? navigationFixture(persona), [identity, persona]);
+  const firstRun = state === "ready" && !initialTenants.length && directoryAccess && canCreateTenants(role) && hasTenantServiceRead(role) &&
+    (initialPath === "/" || initialPath === "/tenants");
+  const [directoryTenants, setDirectoryTenants] = useState(() =>
+    firstRun ? [{ ...tenants[0], name: "Demo" }] : initialTenants);
   const [tenantDetails, setTenantDetails] = useState(initialTenantDetails);
   const [revision, setRevision] = useState(0);
   const retry = () => setRevision(value => value + 1);
-  const { user: initialUser, role, directoryAccess } = useMemo(() => identity ?? navigationFixture(persona), [identity, persona]);
   const [accountEmail, setAccountEmail] = useState(initialUser.email);
   const user = useMemo(() => ({ ...initialUser, email: accountEmail }), [initialUser, accountEmail]);
   const keysApi = useMemo(() => apiKeysFixture(role, user, directoryTenants), [role, user, directoryTenants]);
   const visible = visibleTenants(role, user, directoryTenants);
   const landing = landingPath(role, user, directoryTenants);
   const entryPath = initialPath === "/" ? landing : initialPath.split("?")[0];
-  const [path, setPath] = useState(entryPath);
+  const [path, setPath] = useState(firstRun ? "/getting-started" : entryPath);
   const demo = directoryTenants[0];
-  const [onboardingPending, setOnboardingPending] = useState(initialPath === "/getting-started");
-  const [demoServices, setDemoServices] = useState<SetupProviderId[]>([]);
+  const [onboardingPending, setOnboardingPending] = useState(firstRun || initialPath === "/getting-started");
+  const [setupServices, setSetupServices] = useState<SetupProviderId[]>([]);
   const [selection, setSelection] = useState<string>();
   const [signedOut, setSignedOut] = useState(false);
   const [loginNotice, setLoginNotice] = useState<string>();
@@ -174,19 +177,24 @@ export function NavigationJourney({ persona = "all", initialPath = "/", theme = 
   if (path === "/api-keys" || path === "/api-keys/new") {
     return shell(<ApiKeysPage key={path} api={keysApi} initialCreating={path.endsWith("/new")} onCreatingChange={creating => navigate(creating ? "/api-keys/new" : "/api-keys")} />);
   }
-  if (demo && (path === "/getting-started" || (onboardingPending && path === `/t/${demo.key}/dashboard`))) {
-    return shell(<OnboardingPreview key={demo.key} tenant={demo}
-      canEdit={tenantAccess(role, user, demo, "tenant_api_keys") === "write"}
-      canEditApplications={tenantAccess(role, user, demo, "tenant_services") === "write"} connected={demoServices}
-      onConnect={id => setDemoServices(current => current.includes(id) ? current : [...current, id])}
-      onDashboard={async () => { setOnboardingPending(false); navigate(`/t/${demo.key}/dashboard`); }} />);
+  const namedSetup = tenant && path === `/t/${tenant.key}/getting-started`;
+  const setupTenant = namedSetup ? tenant : demo;
+  if (setupTenant && (namedSetup || path === "/getting-started" || (onboardingPending && path === `/t/${setupTenant.key}/dashboard`))) {
+    return shell(<OnboardingPreview key={setupTenant.key} tenant={setupTenant} namedTenant={namedSetup}
+      canEdit={tenantAccess(role, user, setupTenant, "tenant_api_keys") === "write"}
+      canEditApplications={tenantAccess(role, user, setupTenant, "tenant_services") === "write"} connected={setupServices}
+      onConnect={id => setSetupServices(current => current.includes(id) ? current : [...current, id])}
+      onDashboard={async () => { if (!namedSetup) setOnboardingPending(false); navigate(`/t/${setupTenant.key}/dashboard`); }} />);
   }
   const back = link("/tenants", "Back to tenants");
   if (path === "/tenants/new") return shell(canCreateTenants(role) ? <TenantCreationForm onCancel={() => navigate("/tenants")} onCreate={async name => {
     if (creationOutcome === "error") throw new Error("Storybook creation unavailable");
     if (creationOutcome === "pending") await new Promise<void>(() => {});
     const next = { id: `example-${directoryTenants.length}`, key: `example_tenant_${directoryTenants.length}`, createdAt: new Date().toISOString(), name };
-    setDirectoryTenants(current => [...current, next]); navigate(`/t/${next.key}/dashboard`);
+    setDirectoryTenants(current => [...current, next]);
+    setSetupServices([]);
+    const setup = hasTenantServiceRead(role, membershipAccess(user, next.key));
+    navigate(`/t/${next.key}/${setup ? "getting-started" : "dashboard"}`);
   }} /> : <TenantFormError reason="creation" back={back} />);
   if (path === "/tenants" || path === "/my-tenants") {
     const title = "Tenants";

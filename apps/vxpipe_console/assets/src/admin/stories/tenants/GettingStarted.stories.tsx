@@ -32,3 +32,12 @@ export const Unavailable: Story = {
   parameters: { controls: { include: ["theme"] } },
   render: ({ theme = "dark" }) => <SetupStory key={theme} theme={theme} scenario="unavailable" />,
 };
+
+export const FirstInstallation: Story = {
+  args: { initialPath: "/tenants", initialTenants: [], theme: "light" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("heading", { name: "We created a demo tenant" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Connect your services" })).toBeVisible();
+  },
+};
