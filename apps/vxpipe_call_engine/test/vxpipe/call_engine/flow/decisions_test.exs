@@ -2,9 +2,9 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.CallInvocation
-  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowDefinition
   alias Vxpipe.CallEngine.Flow.CapabilityRequirements
-  alias Vxpipe.CallEngine.FlowCompiler
+  alias Vxpipe.CallEngine.FlowDefinitionCompiler
   alias Vxpipe.CallEngine.CapabilityCatalog
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.ModelCatalog
@@ -15,7 +15,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
 
   test "parses call-wide decisions on the new schema and pins it in the compiled plan" do
     assert {:ok, flow} =
-             Flow.new(decisions_input(), resource_id: "support", revision: 3)
+             FlowDefinition.new(decisions_input(), resource_id: "support", revision: 3)
 
     assert flow.schema_version == @new_schema
     assert flow.default_capabilities.decisions.provider == "openai"
@@ -29,9 +29,9 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
              )
 
     assert {:ok, guarded} =
-             Flow.new(guarded_decisions_input(), resource_id: "support", revision: 3)
+             FlowDefinition.new(guarded_decisions_input(), resource_id: "support", revision: 3)
 
-    assert {:ok, plan} = FlowCompiler.compile(guarded, invocation, registries())
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(guarded, invocation, registries())
     assert plan.schema_version == @new_schema
     assert plan.decisions.provider == "openai"
     assert plan.decisions.model == "gpt-6-luna"
@@ -40,7 +40,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
 
   test "absent decisions compiles to nil when no guardrails are enabled" do
     assert {:ok, flow} =
-             Flow.new(flow_input(), resource_id: "support", revision: 3)
+             FlowDefinition.new(flow_input(), resource_id: "support", revision: 3)
 
     assert is_nil(flow.default_capabilities.decisions)
 
@@ -50,7 +50,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
                actor_id: "actor-demo"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries())
     assert is_nil(plan.decisions)
   end
 
@@ -64,7 +64,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
       })
 
     assert {:error, %Error{code: :invalid_flow, details: details}} =
-             Flow.new(input, resource_id: "support", revision: 3)
+             FlowDefinition.new(input, resource_id: "support", revision: 3)
 
     assert details["path"] == ["schema_version"]
   end
@@ -77,7 +77,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
       })
 
     assert {:error, %Error{code: :invalid_flow, details: details}} =
-             Flow.new(input, resource_id: "support", revision: 3)
+             FlowDefinition.new(input, resource_id: "support", revision: 3)
 
     assert details["path"] == [
              "participants",
@@ -99,7 +99,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
         ]
       })
 
-    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 3)
+    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 3)
 
     assert {:ok, invocation} =
              CallInvocation.new(invocation_input(),
@@ -108,7 +108,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
              )
 
     assert {:error, %Error{code: :missing_model_selection, details: details}} =
-             FlowCompiler.compile(flow, invocation, registries())
+             FlowDefinitionCompiler.compile(flow, invocation, registries())
 
     assert details["path"] == ["defaults", "capabilities", "decisions"]
     assert details["consumer"] == "reception"
@@ -127,7 +127,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
       })
 
     assert {:error, %Error{code: :invalid_flow, details: details}} =
-             Flow.new(input, resource_id: "support", revision: 3)
+             FlowDefinition.new(input, resource_id: "support", revision: 3)
 
     assert details["path"] == ["participants", "reception", "guardrails", "before_turn"]
   end
@@ -151,7 +151,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
         ]
       })
 
-    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 3)
+    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 3)
 
     assert {:ok, invocation} =
              CallInvocation.new(invocation_input(),
@@ -160,7 +160,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
              )
 
     assert {:error, %Error{code: :missing_model_selection, details: details}} =
-             FlowCompiler.compile(flow, invocation, registries())
+             FlowDefinitionCompiler.compile(flow, invocation, registries())
 
     assert details["path"] == ["defaults", "capabilities", "model_inference"]
     assert details["consumer"] == "reception"
@@ -169,7 +169,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
 
   test "credential requirements include decisions only when guardrails are enabled" do
     assert {:ok, guarded} =
-             Flow.new(guarded_decisions_input(), resource_id: "support", revision: 3)
+             FlowDefinition.new(guarded_decisions_input(), resource_id: "support", revision: 3)
 
     required = CapabilityRequirements.credentials(guarded)
 
@@ -178,7 +178,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
            end)
 
     assert {:ok, unguarded} =
-             Flow.new(decisions_input(), resource_id: "support", revision: 3)
+             FlowDefinition.new(decisions_input(), resource_id: "support", revision: 3)
 
     unguarded_required = CapabilityRequirements.credentials(unguarded)
 
@@ -189,7 +189,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
 
   test "decisions selection validates through the capability catalog" do
     assert {:ok, spec} =
-             Flow.new(decisions_input(), resource_id: "support", revision: 3)
+             FlowDefinition.new(decisions_input(), resource_id: "support", revision: 3)
 
     assert :ok = CapabilityCatalog.validate(spec.default_capabilities.decisions)
     assert {:ok, _adapter} = CapabilityCatalog.adapter(spec.default_capabilities.decisions)
@@ -197,7 +197,7 @@ defmodule Vxpipe.CallEngine.Flow.DecisionsTest do
   end
 
   test "fixture selections cannot resolve a hosted adapter and unknown providers return a field error" do
-    {:ok, spec} = Flow.new(decisions_input(), resource_id: "support", revision: 3)
+    {:ok, spec} = FlowDefinition.new(decisions_input(), resource_id: "support", revision: 3)
     selection = spec.default_capabilities.decisions
     local = %{selection | provider: "fixture", model: "fixture", credential_name: nil}
 

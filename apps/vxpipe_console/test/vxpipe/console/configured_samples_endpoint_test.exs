@@ -29,7 +29,7 @@ defmodule Vxpipe.Console.ConfiguredSamplesEndpointTest do
       )
 
     source = %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "Development sample",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{

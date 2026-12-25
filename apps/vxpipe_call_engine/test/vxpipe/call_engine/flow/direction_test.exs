@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.DirectionTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, Error}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler, Error}
 
   test "compiled plans retain the direction, deadline and outgoing opening default" do
     assert {:ok, invocation} =
@@ -30,7 +30,7 @@ defmodule Vxpipe.CallEngine.Flow.DirectionTest do
         })
 
       assert {:ok, spec} = parse(source)
-      assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+      assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
       assert plan.direction == direction
       assert plan.ring_timeout_ms == timeout
 
@@ -189,7 +189,7 @@ defmodule Vxpipe.CallEngine.Flow.DirectionTest do
     invalid(input, ["schema_version"])
   end
 
-  defp parse(input), do: Flow.new(input, resource_id: "direction", revision: 1)
+  defp parse(input), do: FlowDefinition.new(input, resource_id: "direction", revision: 1)
 
   defp invalid(input, path) do
     assert {:error, %Error{code: :invalid_flow, details: details}} = parse(input)
@@ -198,7 +198,7 @@ defmodule Vxpipe.CallEngine.Flow.DirectionTest do
 
   defp incoming do
     %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       defaults: %{model_type: "llm"},
       incoming_call: %{caller: "customer", handled_by: "assistant"},
       participants: %{

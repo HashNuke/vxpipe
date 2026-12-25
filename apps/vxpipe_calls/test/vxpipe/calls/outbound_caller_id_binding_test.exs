@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.OutboundCallerIdBindingTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{Flow, CallInvocation}
+  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation}
   alias Vxpipe.Calls.{CallPlanCompiler, TestTelephonyServiceRepository}
 
   setup do
@@ -32,7 +32,7 @@ defmodule Vxpipe.Calls.OutboundCallerIdBindingTest do
 
   defp incoming_source do
     %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       name: "H plan pin",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
@@ -85,7 +85,7 @@ defmodule Vxpipe.Calls.OutboundCallerIdBindingTest do
 
   defp outgoing_source do
     %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       name: "H plan outgoing pin",
       outgoing_call: %{callee: "customer", handled_by: "assistant"},
       defaults: %{
@@ -107,7 +107,9 @@ defmodule Vxpipe.Calls.OutboundCallerIdBindingTest do
   end
 
   test "pin sets staff outbound_from from explicit and incoming_number", data do
-    assert {:ok, flow} = Flow.new(incoming_source(), resource_id: "hplan-pin", revision: 1)
+    assert {:ok, flow} =
+             FlowDefinition.new(incoming_source(), resource_id: "hplan-pin", revision: 1)
+
     assert {:ok, plan} = CallPlanCompiler.compile(flow, data.invocation, data.options)
     assert Map.fetch!(plan.participants, "explicit").outbound_from == "+15550009999"
     assert Map.fetch!(plan.participants, "symbolic").outbound_from == "+15550001000"
@@ -115,9 +117,11 @@ defmodule Vxpipe.Calls.OutboundCallerIdBindingTest do
   end
 
   test "pin sets initial outbound_from from service outbound_number", data do
-    assert {:ok, flow} = Flow.new(outgoing_source(), resource_id: "hplan-out", revision: 1)
+    assert {:ok, flow} =
+             FlowDefinition.new(outgoing_source(), resource_id: "hplan-out", revision: 1)
+
     invocation = %{data.invocation | flow_id: "hplan-out", flow_revision: 1}
-    # Flow.new uses resource_id/revision, invocation must match
+    # FlowDefinition.new uses resource_id/revision, invocation must match
     assert {:ok, invocation2} =
              CallInvocation.new(
                %{
@@ -145,7 +149,7 @@ defmodule Vxpipe.Calls.OutboundCallerIdBindingTest do
         number: "+15550001001"
       })
 
-    assert {:ok, flow} = Flow.new(source, resource_id: "hplan-pin", revision: 1)
+    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "hplan-pin", revision: 1)
 
     assert {:ok, plan} =
              CallPlanCompiler.compile(

@@ -4,9 +4,9 @@ defmodule Vxpipe.CallEngine.MediaPolicyAdmissionFailureTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
-    FlowCompiler,
+    FlowDefinitionCompiler,
     Error,
     RoomMixer,
     TranscriptRouter
@@ -72,7 +72,7 @@ defmodule Vxpipe.CallEngine.MediaPolicyAdmissionFailureTest do
     room_id = unique_id("room-policy-failure")
 
     input = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{model_type: "llm", capabilities: %{}},
       call_variables: %{sections: %{}},
@@ -97,7 +97,7 @@ defmodule Vxpipe.CallEngine.MediaPolicyAdmissionFailureTest do
     }
 
     assert {:ok, flow} =
-             Flow.new(input, resource_id: resource_id, revision: 1)
+             FlowDefinition.new(input, resource_id: resource_id, revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -113,7 +113,7 @@ defmodule Vxpipe.CallEngine.MediaPolicyAdmissionFailureTest do
              )
 
     assert {:ok, plan} =
-             FlowCompiler.compile(flow, invocation, %{
+             FlowDefinitionCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

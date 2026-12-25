@@ -250,13 +250,13 @@ defmodule Vxpipe.Gateway.Telephony.ManagedIncomingTest do
   end
 
   defp human_claim(scenario) do
-    alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
+    alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler}
     old = scenario.plan
 
     {:ok, spec} =
-      Flow.new(
+      FlowDefinition.new(
         %{
-          schema_version: Flow.schema_version(),
+          schema_version: FlowDefinition.schema_version(),
           incoming_call: %{caller: "caller", handled_by: "listener"},
           defaults: %{model_type: "llm", capabilities: %{}},
           participants: %{
@@ -293,7 +293,7 @@ defmodule Vxpipe.Gateway.Telephony.ManagedIncomingTest do
         room_id: old.room_id
       )
 
-    {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan = Vxpipe.Gateway.TestTelephonyServiceRepository.pin_plan(plan, scenario.service_options)
 
     %{

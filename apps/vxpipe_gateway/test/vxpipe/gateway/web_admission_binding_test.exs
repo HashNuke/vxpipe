@@ -2,7 +2,7 @@ defmodule Vxpipe.Gateway.WebAdmissionBindingTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
   alias Vxpipe.Calls.{AdmissionClaim, PreparedCall}
   alias Vxpipe.Gateway.{CallAdmission, TestAdmissionBindingRepository}
 
@@ -241,7 +241,7 @@ defmodule Vxpipe.Gateway.WebAdmissionBindingTest do
 
   defp claim do
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
         model_type: "llm",
@@ -269,7 +269,7 @@ defmodule Vxpipe.Gateway.WebAdmissionBindingTest do
       limits: %{max_duration_ms: 60_000}
     }
 
-    {:ok, spec} = Flow.new(source, resource_id: "binding-test", revision: 1)
+    {:ok, spec} = FlowDefinition.new(source, resource_id: "binding-test", revision: 1)
     id = "call-#{System.unique_integer([:positive])}"
 
     {:ok, invocation} =
@@ -285,7 +285,7 @@ defmodule Vxpipe.Gateway.WebAdmissionBindingTest do
         room_id: "room-#{id}"
       )
 
-    {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     call = %PreparedCall{
       id: id,

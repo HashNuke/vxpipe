@@ -89,7 +89,7 @@ defmodule Vxpipe.Persistence.FlowEntryMigrationTest do
               %Vxpipe.CallEngine.Error{
                 code: :invalid_flow,
                 details: %{"path" => ["schema_version"]}
-              }} = Vxpipe.CallEngine.Flow.new(migrated, resource_id: "77", revision: id)
+              }} = Vxpipe.CallEngine.FlowDefinition.new(migrated, resource_id: "77", revision: id)
     end
 
     [_, converted, _, _, _] = row(1)

@@ -6,8 +6,8 @@ defmodule Vxpipe.CallEngine.DirectLLMRoomTest do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    Flow,
-    FlowCompiler,
+    FlowDefinition,
+    FlowDefinitionCompiler,
     TestCallStartup,
     TestTenantCredentialSource,
     TestTurnCall
@@ -30,7 +30,7 @@ defmodule Vxpipe.CallEngine.DirectLLMRoomTest do
         end)
 
       assert {:ok, spec} =
-               Flow.new(%{source | participants: participants},
+               FlowDefinition.new(%{source | participants: participants},
                  resource_id: "direct-model-room",
                  revision: 1
                )
@@ -45,7 +45,7 @@ defmodule Vxpipe.CallEngine.DirectLLMRoomTest do
                  actor_id: "direct-model-room-test"
                )
 
-      assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+      assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
 
       bindings = %{
         {plan.tenant_id, selection.provider, "room-model"} => %{

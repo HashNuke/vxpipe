@@ -3,9 +3,9 @@ defmodule Vxpipe.CallEngine.CallLoad.Room do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
-    FlowCompiler,
+    FlowDefinitionCompiler,
     TestCallStartup,
     TestTransferConnection
   }
@@ -55,7 +55,7 @@ defmodule Vxpipe.CallEngine.CallLoad.Room do
       end
 
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "agent"},
       defaults: %{model_type: model_type, capabilities: defaults_capabilities},
@@ -76,7 +76,7 @@ defmodule Vxpipe.CallEngine.CallLoad.Room do
       limits: %{max_duration_ms: 100_000}
     }
 
-    {:ok, spec} = Flow.new(source, resource_id: "call-load", revision: 1)
+    {:ok, spec} = FlowDefinition.new(source, resource_id: "call-load", revision: 1)
 
     {:ok, invocation} =
       CallInvocation.new(%{flow: %{id: "call-load", revision: 1}, transport: %{type: "web"}},
@@ -84,7 +84,7 @@ defmodule Vxpipe.CallEngine.CallLoad.Room do
         actor_id: "load-actor"
       )
 
-    {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 

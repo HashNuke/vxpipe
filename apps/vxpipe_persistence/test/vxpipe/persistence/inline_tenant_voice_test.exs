@@ -674,7 +674,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
   test "runtime source resolves exact tenant bindings and checks revocation on every activation",
        ctx do
     {:ok, flow} =
-      Vxpipe.CallEngine.Flow.new(source(), resource_id: "source-test", revision: 1)
+      Vxpipe.CallEngine.FlowDefinition.new(source(), resource_id: "source-test", revision: 1)
 
     selection = flow.default_capabilities.model_inference
     options = [credential_source: {Vxpipe.Calls.ProviderCredentialSource, ctx.options}]

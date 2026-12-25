@@ -10,7 +10,7 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech
   alias Vxpipe.CallEngine.Capability.SpeechToSpeech.Tree
   alias Vxpipe.CallEngine.Command.{AttachConnection, SendText}
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, RemoteMCPFixture, TestCallStartup}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, RemoteMCPFixture, TestCallStartup}
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestDuplexClock, TestTransferConnection}
   alias Vxpipe.Providers.MorseCode.{DuplexSTSSession, STSSession}
 
@@ -346,7 +346,7 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
       end
 
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: defaults,
@@ -388,7 +388,7 @@ defmodule Vxpipe.CallEngine.ToolContractRoom do
       }
     }
 
-    assert {:ok, spec} = Flow.new(source, resource_id: "tool-contract", revision: 1)
+    assert {:ok, spec} = FlowDefinition.new(source, resource_id: "tool-contract", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(

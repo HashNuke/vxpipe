@@ -1,12 +1,12 @@
 defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
+  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler}
 
   test "compiles actual providers and whole-selection overrides without a profile registry" do
     source = source()
 
-    assert {:ok, flow} = Flow.new(source, resource_id: "inline", revision: 1)
+    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "inline", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -15,7 +15,7 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
                actor_id: "operator-inline"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
     selection = plan.participants["assistant"].capabilities.model_inference
     assert selection.provider == "google"
     assert selection.model == "gemini-2.5-flash"
@@ -34,8 +34,8 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
         model_inference: %{provider: "fixture", model: "echo", options: %{}}
       })
 
-    assert {:ok, flow} = Flow.new(overridden, resource_id: "inline", revision: 1)
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, flow} = FlowDefinition.new(overridden, resource_id: "inline", revision: 1)
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
     selection = plan.participants["assistant"].capabilities.model_inference
     assert selection.provider == "fixture"
     assert selection.options == %{}
@@ -44,7 +44,7 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
 
   test "VAD inherits as part of the whole selection and an omitted override defaults to false" do
     source = put_in(source(), [:defaults, :capabilities, :speech_to_text, :vad], true)
-    assert {:ok, spec} = Flow.new(source, resource_id: "inline", revision: 1)
+    assert {:ok, spec} = FlowDefinition.new(source, resource_id: "inline", revision: 1)
     assert compile_spec(spec).participants["caller"].capabilities.speech_to_text.vad
 
     source =
@@ -52,7 +52,7 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
         speech_to_text: %{provider: "morse", model: "morse"}
       })
 
-    assert {:error, error} = Flow.new(source, resource_id: "inline", revision: 1)
+    assert {:error, error} = FlowDefinition.new(source, resource_id: "inline", revision: 1)
     assert error.details["path"] == ["participants", "caller", "capabilities"]
 
     staff_source =
@@ -65,7 +65,9 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
         speech_to_text: %{provider: "morse", model: "morse"}
       })
 
-    assert {:ok, staff_spec} = Flow.new(staff_source, resource_id: "inline", revision: 1)
+    assert {:ok, staff_spec} =
+             FlowDefinition.new(staff_source, resource_id: "inline", revision: 1)
+
     refute staff_spec.participants["support"].capabilities.speech_to_text.vad
     assert staff_spec.participants["support"].capabilities.speech_to_text.provider == "morse"
     assert staff_spec.default_capabilities.speech_to_text.vad
@@ -88,7 +90,7 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
           }
         ] do
       input = put_in(source(), [:defaults, :capabilities, :model_inference], selection)
-      assert {:error, error} = Flow.new(input, resource_id: "inline", revision: 1)
+      assert {:error, error} = FlowDefinition.new(input, resource_id: "inline", revision: 1)
       assert Enum.take(error.details["path"], 3) == path
       refute inspect(error) =~ "private-marker"
     end
@@ -101,12 +103,12 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
         google_thinking_level: "high"
       })
 
-    assert {:error, _} = Flow.new(input, resource_id: "inline", revision: 1)
+    assert {:error, _} = FlowDefinition.new(input, resource_id: "inline", revision: 1)
 
     input =
       put_in(source(), [:defaults, :capabilities, :speech_to_text, :options, :encoding], "mp3")
 
-    assert {:error, _} = Flow.new(input, resource_id: "inline", revision: 1)
+    assert {:error, _} = FlowDefinition.new(input, resource_id: "inline", revision: 1)
   end
 
   defp compile_spec(spec) do
@@ -117,13 +119,13 @@ defmodule Vxpipe.CallEngine.Flow.InlineCapabilitiesTest do
                actor_id: "operator-inline"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 
   defp source do
     %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       name: "Inline tenant voice",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{

@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.PreparedCallFactory do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.{Flow, CallInvocation, ResolvedCallPlan}
+  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, ResolvedCallPlan}
 
   alias Vxpipe.Calls.{
     CallPlanCompiler,
@@ -17,7 +17,7 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
   def build(%FlowRevision{} = revision, initial_variables, transport, options)
       when is_map(initial_variables) and transport in [:web, :telephony] and is_list(options) do
     with {:ok, flow} <-
-           Flow.new(revision.source,
+           FlowDefinition.new(revision.source,
              resource_id: revision.flow_id,
              revision: revision.revision
            ),
@@ -49,7 +49,7 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
   # An outgoing callee either has a fixed number in its flow or takes the request's
   # `to`. The resolved number is pinned into the plan, so the dial and the plan digest
   # agree on whom this call reaches.
-  defp outgoing_destination(%Flow{direction: :outgoing} = flow, to) do
+  defp outgoing_destination(%FlowDefinition{direction: :outgoing} = flow, to) do
     callee = Map.fetch!(flow.participants, flow.entry_caller)
 
     case {callee.connection.number, to} do

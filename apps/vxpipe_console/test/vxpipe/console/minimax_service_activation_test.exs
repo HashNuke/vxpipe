@@ -1,7 +1,7 @@
 defmodule Vxpipe.Console.MiniMaxServiceActivationTest do
   use ExUnit.Case, async: false
 
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, PlanStartup}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler, PlanStartup}
   alias Vxpipe.Calls.{Administration, ProviderCredentials, ProviderCredentialSource}
 
   alias Vxpipe.Persistence.{
@@ -57,7 +57,7 @@ defmodule Vxpipe.Console.MiniMaxServiceActivationTest do
              )
 
     assert {:ok, spec} =
-             Flow.new(publication.source,
+             FlowDefinition.new(publication.source,
                resource_id: publication.flow_id,
                revision: publication.revision
              )
@@ -72,7 +72,7 @@ defmodule Vxpipe.Console.MiniMaxServiceActivationTest do
                actor_id: "operator-test"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     opening = plan.participants["__entry__"].capabilities.text_to_speech
     assert opening.provider == "minimax" and opening.credential_name == "voice"
@@ -129,7 +129,7 @@ defmodule Vxpipe.Console.MiniMaxServiceActivationTest do
 
   defp source do
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "MiniMax voice",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,

@@ -96,7 +96,7 @@ defmodule Vxpipe.Calls.STSTransferPublicationTest do
 
   defp source(mode) do
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "handler"},
       defaults: %{
         model_type: "speech_to_speech",

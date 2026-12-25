@@ -5,7 +5,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    Flow,
+    FlowDefinition,
     RemoteMCPFixture,
     ParticipantCapabilitySupervisor
   }
@@ -708,7 +708,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
         else: %{}
 
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{model_type: "speech_to_speech", capabilities: caller_models},
@@ -768,7 +768,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSMCPRoomTest do
         source
       end
 
-    assert {:ok, spec} = Flow.new(source, resource_id: "native-mcp", revision: 1)
+    assert {:ok, spec} = FlowDefinition.new(source, resource_id: "native-mcp", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(

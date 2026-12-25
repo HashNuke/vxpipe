@@ -1,7 +1,7 @@
 defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowDefinition
   alias Vxpipe.CallEngine.Flow.CapabilityRequirements
   alias Vxpipe.Console.Test.ConfiguredTelephonyFixture
 
@@ -39,12 +39,14 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
     sources = ConfiguredTelephonyFixture.sts_sources(fixture, "twilio", "telnyx")
 
     for {name, source} <- sources do
-      assert {:ok, spec} = Flow.new(source, resource_id: "live-sts-#{name}", revision: 1)
+      assert {:ok, spec} =
+               FlowDefinition.new(source, resource_id: "live-sts-#{name}", revision: 1)
+
       assert CapabilityRequirements.missing_models(spec) == []
     end
 
     assert {:ok, outgoing} =
-             Flow.new(sources.outgoing, resource_id: "live-sts-outgoing", revision: 1)
+             FlowDefinition.new(sources.outgoing, resource_id: "live-sts-outgoing", revision: 1)
 
     assert CapabilityRequirements.model_type(
              outgoing.participants["assistant"],
@@ -52,7 +54,7 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
            ) == :speech_to_speech
 
     assert {:ok, incoming} =
-             Flow.new(sources.incoming, resource_id: "live-sts-incoming", revision: 1)
+             FlowDefinition.new(sources.incoming, resource_id: "live-sts-incoming", revision: 1)
 
     assert CapabilityRequirements.model_type(incoming.participants["assistant"], incoming) ==
              :llm
@@ -84,7 +86,9 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
     sources = ConfiguredTelephonyFixture.sts_sources(fixture, "twilio", "telnyx", :barge_in)
 
     for {name, source} <- sources do
-      assert {:ok, spec} = Flow.new(source, resource_id: "live-barge-#{name}", revision: 1)
+      assert {:ok, spec} =
+               FlowDefinition.new(source, resource_id: "live-barge-#{name}", revision: 1)
+
       assert CapabilityRequirements.missing_models(spec) == []
 
       assert CapabilityRequirements.model_type(spec.participants["assistant"], spec) ==
@@ -117,7 +121,9 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
       )
 
     for {name, source} <- sources do
-      assert {:ok, spec} = Flow.new(source, resource_id: "live-long-#{name}", revision: 1)
+      assert {:ok, spec} =
+               FlowDefinition.new(source, resource_id: "live-long-#{name}", revision: 1)
+
       assert CapabilityRequirements.missing_models(spec) == []
       assert source.limits.max_duration_ms == 780_000
     end
@@ -163,7 +169,9 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
         ConfiguredTelephonyFixture.sts_sources(fixture, "twilio", "telnyx", scenario, "google")
 
       for {name, source} <- sources do
-        assert {:ok, spec} = Flow.new(source, resource_id: "gemini-#{name}", revision: 1)
+        assert {:ok, spec} =
+                 FlowDefinition.new(source, resource_id: "gemini-#{name}", revision: 1)
+
         assert CapabilityRequirements.missing_models(spec) == []
       end
 
@@ -212,7 +220,9 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
     sources = ConfiguredTelephonyFixture.sts_sources(fixture, "telnyx", "telnyx-b")
 
     for {name, source} <- sources do
-      assert {:ok, spec} = Flow.new(source, resource_id: "telnyx-pair-#{name}", revision: 1)
+      assert {:ok, spec} =
+               FlowDefinition.new(source, resource_id: "telnyx-pair-#{name}", revision: 1)
+
       assert CapabilityRequirements.missing_models(spec) == []
     end
 
@@ -230,7 +240,7 @@ defmodule Vxpipe.Console.ConfiguredTelephonyTransferFixtureTest do
     sources = ConfiguredTelephonyFixture.transfer_sources(fixture)
 
     for {name, source} <- sources do
-      assert {:ok, spec} = Flow.new(source, resource_id: "live-#{name}", revision: 1)
+      assert {:ok, spec} = FlowDefinition.new(source, resource_id: "live-#{name}", revision: 1)
       assert CapabilityRequirements.missing_models(spec) == []
       refute Map.has_key?(source, :wait_sounds)
       assert source.media_policy == %{save_transcripts: true, record_audio: false}

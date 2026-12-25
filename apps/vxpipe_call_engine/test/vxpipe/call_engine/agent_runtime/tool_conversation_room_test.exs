@@ -6,9 +6,9 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
-    FlowCompiler,
+    FlowDefinitionCompiler,
     TestAgentRuntimeModelProvider,
     TestBlockingTool,
     TestTransferConnection
@@ -669,7 +669,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
       if conversation_mode, do: Map.put(tool, :conversation_mode, conversation_mode), else: tool
 
     input = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{
         model_type: "llm",
@@ -708,7 +708,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
       end
 
     assert {:ok, flow} =
-             Flow.new(input, resource_id: "tool-mode-flow", revision: 1)
+             FlowDefinition.new(input, resource_id: "tool-mode-flow", revision: 1)
 
     room_id = unique_id("room-agent-runtime-tool-mode")
 
@@ -732,7 +732,7 @@ defmodule Vxpipe.CallEngine.AgentRuntime.ToolConversationRoomTest do
       }
     }
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries)
     plan
   end
 

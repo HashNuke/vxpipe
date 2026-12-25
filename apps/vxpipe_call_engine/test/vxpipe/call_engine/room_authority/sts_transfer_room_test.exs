@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomAuthority}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler, RoomAuthority}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.ParticipantCapabilitySupervisor
   alias Vxpipe.CallEngine.Speech.Session
@@ -445,7 +445,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
         else: %{}
 
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{model_type: "speech_to_speech", capabilities: caller_models},
@@ -480,7 +480,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
       }
     }
 
-    assert {:ok, spec} = Flow.new(source, resource_id: "sts-transfer", revision: 1)
+    assert {:ok, spec} = FlowDefinition.new(source, resource_id: "sts-transfer", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -489,7 +489,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
                actor_id: "actor-sts-transfer"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
     caller = Map.fetch!(plan.participants, "caller")
     agent = Map.fetch!(plan.participants, "assistant")
     destination = Map.fetch!(plan.participants, "billing")
@@ -608,7 +608,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
     speech = %{provider: "openai", model: "gpt-live-1", options: %{}}
 
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
@@ -643,7 +643,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
       }
     }
 
-    assert {:ok, spec} = Flow.new(source, resource_id: "sts-transfer", revision: 1)
+    assert {:ok, spec} = FlowDefinition.new(source, resource_id: "sts-transfer", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -652,7 +652,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.STSTransferRoomTest do
                actor_id: "actor-sts-transfer"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
     caller = Map.fetch!(plan.participants, "caller")
     agent = Map.fetch!(plan.participants, "assistant")
     destination = Map.fetch!(plan.participants, "billing")

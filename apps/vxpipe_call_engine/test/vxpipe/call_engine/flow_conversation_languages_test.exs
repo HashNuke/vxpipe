@@ -1,12 +1,12 @@
 defmodule Vxpipe.CallEngine.FlowConversationLanguagesTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{Flow, FlowCompiler, CallInvocation}
+  alias Vxpipe.CallEngine.{FlowDefinition, FlowDefinitionCompiler, CallInvocation}
 
   defp base_source(overrides \\ %{}) do
     Map.merge(
       %{
-        schema_version: Flow.schema_version(),
+        schema_version: FlowDefinition.schema_version(),
         name: "Example",
         incoming_call: %{caller: "caller", handled_by: "assistant"},
         defaults: %{
@@ -36,7 +36,7 @@ defmodule Vxpipe.CallEngine.FlowConversationLanguagesTest do
   end
 
   defp new_spec(source) do
-    Flow.new(source, resource_id: "spec-conversation", revision: 1)
+    FlowDefinition.new(source, resource_id: "spec-conversation", revision: 1)
   end
 
   test "absent preserves legacy per-model languages" do
@@ -217,7 +217,7 @@ defmodule Vxpipe.CallEngine.FlowConversationLanguagesTest do
              )
 
     assert {:ok, plan} =
-             FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+             FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     plan
   end
@@ -236,7 +236,7 @@ defmodule Vxpipe.CallEngine.FlowConversationLanguagesTest do
                room_id: "room-01"
              )
 
-    FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
   end
 
   test "compiler revalidates forged root conversation_languages with a path-aware error" do

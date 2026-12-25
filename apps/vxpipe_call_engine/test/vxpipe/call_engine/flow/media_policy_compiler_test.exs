@@ -1,14 +1,14 @@
 defmodule Vxpipe.CallEngine.Flow.MediaPolicyCompilerTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowDefinition
   alias Vxpipe.CallEngine.Flow.MediaPolicy
   alias Vxpipe.CallEngine.CallInvocation
-  alias Vxpipe.CallEngine.FlowCompiler
+  alias Vxpipe.CallEngine.FlowDefinitionCompiler
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.ResolvedCallPlan.MediaPolicy, as: ResolvedMediaPolicy
 
-  @schema_version Flow.schema_version()
+  @schema_version FlowDefinition.schema_version()
 
   test "preserves omitted fields and explicit empty route maps" do
     input =
@@ -20,12 +20,12 @@ defmodule Vxpipe.CallEngine.Flow.MediaPolicyCompilerTest do
       )
 
     assert {:ok, flow} =
-             Flow.new(input, resource_id: "support", revision: 8)
+             FlowDefinition.new(input, resource_id: "support", revision: 8)
 
     assert {:ok, ^flow} =
              input
              |> JSON.encode!()
-             |> Flow.from_json(resource_id: "support", revision: 8)
+             |> FlowDefinition.from_json(resource_id: "support", revision: 8)
 
     assert %MediaPolicy{
              audio_routes: %{},
@@ -80,7 +80,7 @@ defmodule Vxpipe.CallEngine.Flow.MediaPolicyCompilerTest do
       )
 
     assert {:ok, flow} =
-             Flow.new(input, resource_id: "support", revision: 8)
+             FlowDefinition.new(input, resource_id: "support", revision: 8)
 
     assert {:ok, invocation} =
              CallInvocation.new(invocation_input(),
@@ -88,7 +88,7 @@ defmodule Vxpipe.CallEngine.Flow.MediaPolicyCompilerTest do
                actor_id: "actor-demo"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries())
 
     caller_id = plan.participants["caller"].participant_id
     reception_id = plan.participants["reception"].participant_id
@@ -158,13 +158,13 @@ defmodule Vxpipe.CallEngine.Flow.MediaPolicyCompilerTest do
               %Error{
                 code: :invalid_flow,
                 details: %{"path" => ^path}
-              }} = Flow.new(input, resource_id: "support", revision: 8)
+              }} = FlowDefinition.new(input, resource_id: "support", revision: 8)
     end
   end
 
   test "compiler rejects a forged media policy instead of trusting constructed structs" do
     assert {:ok, flow} =
-             Flow.new(flow_input(), resource_id: "support", revision: 8)
+             FlowDefinition.new(flow_input(), resource_id: "support", revision: 8)
 
     forged_policy = %{flow.media_policy | record_audio: :enabled}
     forged_flow = %{flow | media_policy: forged_policy}
@@ -179,7 +179,7 @@ defmodule Vxpipe.CallEngine.Flow.MediaPolicyCompilerTest do
             %Error{
               code: :flow_resolution_failed,
               details: %{"path" => ["media_policy"]}
-            }} = FlowCompiler.compile(forged_flow, invocation, registries())
+            }} = FlowDefinitionCompiler.compile(forged_flow, invocation, registries())
   end
 
   defp flow_input do

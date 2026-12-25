@@ -265,7 +265,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
   def error("describe_flow_schema", :unsupported_flow_schema),
     do: %{
       code: "unsupported_flow_schema",
-      supported_version: Vxpipe.CallEngine.Flow.schema_version()
+      supported_version: Vxpipe.CallEngine.FlowDefinition.schema_version()
     }
 
   def error(name, reason) when name in ["list_flows", "get_flow"] do

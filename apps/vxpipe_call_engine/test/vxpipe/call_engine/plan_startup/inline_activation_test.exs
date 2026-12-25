@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.PlanStartup.InlineActivationTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler, PlanStartup}
+  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler, PlanStartup}
   alias Vxpipe.Providers.Deepgram.TTSSession, as: TTSFluxSession
   alias Vxpipe.Providers.Deepgram.STTSession, as: FluxSession
   alias Vxpipe.Providers.Rime.TTSSession, as: RimeTTSSession
@@ -847,7 +847,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.InlineActivationTest do
          }
        ) do
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       wait_sounds: nil,
       defaults: %{
@@ -877,7 +877,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.InlineActivationTest do
       }
     }
 
-    {:ok, flow} = Flow.new(source, resource_id: "activation", revision: 1)
+    {:ok, flow} = FlowDefinition.new(source, resource_id: "activation", revision: 1)
 
     {:ok, invocation} =
       CallInvocation.new(
@@ -886,7 +886,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.InlineActivationTest do
         actor_id: "operator-inline"
       )
 
-    {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 end

@@ -7,10 +7,10 @@ defmodule Vxpipe.CallEngine.HumanBriefingDestinationVoiceRoomTest do
   alias Vxpipe.CallEngine.Archive.Fact
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
     ConnectionAttachment,
-    FlowCompiler,
+    FlowDefinitionCompiler,
     TestAudioOutputSink,
     TestTransferConnection,
     TestCollectingArchiveWriter,
@@ -442,7 +442,7 @@ defmodule Vxpipe.CallEngine.HumanBriefingDestinationVoiceRoomTest do
     }
 
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "reception"},
       wait_sounds: %{call_setup: nil},
       defaults: %{model_type: "llm", capabilities: %{text_to_speech: tts(@call_voice)}},
@@ -470,11 +470,11 @@ defmodule Vxpipe.CallEngine.HumanBriefingDestinationVoiceRoomTest do
     }
 
   defp compile_flow(source) do
-    assert {:ok, flow} = Flow.new(source, resource_id: "briefing-flow", revision: 1)
+    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "briefing-flow", revision: 1)
 
     if Map.has_key?(source.participants, "__entry__") do
       assert [[%{owner: "human-support", purpose: :staff_briefing}]] =
-               Flow.CapabilityRequirements.credential_groups(flow)
+               Vxpipe.CallEngine.Flow.CapabilityRequirements.credential_groups(flow)
     end
 
     assert {:ok, invocation} =
@@ -486,7 +486,7 @@ defmodule Vxpipe.CallEngine.HumanBriefingDestinationVoiceRoomTest do
                call_id: unique_id("call")
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 

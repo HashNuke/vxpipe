@@ -340,7 +340,7 @@ defmodule Vxpipe.Gateway.HTTP.EndpointTest do
       resource_id: "sample-call",
       revision: 1,
       flow: %{
-        schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+        schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
         incoming_call: %{caller: "caller", handled_by: "receiver"},
         defaults: %{
           model_type: "llm",

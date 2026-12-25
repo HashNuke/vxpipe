@@ -8,10 +8,10 @@ defmodule Vxpipe.CallEngine.LiveInspectionTest do
   alias Vxpipe.CallEngine.LiveInspection.{Buffer, Port}
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
     CallVariables,
-    FlowCompiler
+    FlowDefinitionCompiler
   }
 
   @identity %{
@@ -197,7 +197,7 @@ defmodule Vxpipe.CallEngine.LiveInspectionTest do
     resource_id = "inspection-flow-#{suffix}"
 
     flow_input = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
         model_type: "llm",
@@ -243,7 +243,7 @@ defmodule Vxpipe.CallEngine.LiveInspectionTest do
     }
 
     assert {:ok, flow} =
-             Flow.new(flow_input, resource_id: resource_id, revision: 1)
+             FlowDefinition.new(flow_input, resource_id: resource_id, revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -262,7 +262,7 @@ defmodule Vxpipe.CallEngine.LiveInspectionTest do
       host_tools: %{}
     }
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries)
     plan
   end
 

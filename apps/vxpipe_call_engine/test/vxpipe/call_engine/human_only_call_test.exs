@@ -4,9 +4,9 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
-    FlowCompiler,
+    FlowDefinitionCompiler,
     Error,
     RoomAuthority,
     RoomMixer,
@@ -485,7 +485,7 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
     room_id = unique_id("room-human-only")
 
     input = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{model_type: "llm", capabilities: %{}},
@@ -498,7 +498,10 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
     }
 
     assert {:ok, flow} =
-             Flow.new(Map.merge(input, overrides), resource_id: "human-only", revision: 1)
+             FlowDefinition.new(Map.merge(input, overrides),
+               resource_id: "human-only",
+               revision: 1
+             )
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -514,7 +517,7 @@ defmodule Vxpipe.CallEngine.HumanOnlyCallTest do
              )
 
     registries = %{host_tools: %{}}
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries)
     plan
   end
 

@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.PromptToolAvailabilityTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{Error, Flow, FlowCompiler}
+  alias Vxpipe.CallEngine.{Error, FlowDefinition, FlowDefinitionCompiler}
   alias Vxpipe.CallEngine.CallVariables.Binding, as: VariablesBinding
   import Vxpipe.CallEngine.Test.PromptMentionFixtures
 
@@ -32,20 +32,23 @@ defmodule Vxpipe.CallEngine.Flow.PromptToolAvailabilityTest do
     speech = put_in(both_paths, [:defaults, :model_type], "speech_to_speech")
 
     opts = [resource_id: "support", revision: 1]
-    assert {:ok, _} = Flow.new(both_paths, opts)
+    assert {:ok, _} = FlowDefinition.new(both_paths, opts)
 
     assert {:error,
             %Error{details: %{"path" => ["participants", "reception", "prompt_mentions", "0"]}}} =
-             Flow.new(speech, opts)
+             FlowDefinition.new(speech, opts)
 
     assert {:ok, _} =
-             Flow.new(put_in(speech, [:participants, "reception", :prompt_mentions], []), opts)
+             FlowDefinition.new(
+               put_in(speech, [:participants, "reception", :prompt_mentions], []),
+               opts
+             )
 
     # A previously parsed plan still undergoes the registration check at compile time.
-    {:ok, text_flow} = Flow.new(both_paths, opts)
+    {:ok, text_flow} = FlowDefinition.new(both_paths, opts)
 
     {:ok, speech_base} =
-      Flow.new(put_in(speech, [:participants, "reception", :prompt_mentions], []), opts)
+      FlowDefinition.new(put_in(speech, [:participants, "reception", :prompt_mentions], []), opts)
 
     forged = %{text_flow | default_model_type: speech_base.default_model_type}
 
@@ -54,7 +57,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptToolAvailabilityTest do
               code: :flow_resolution_failed,
               details: %{"path" => ["participants", "reception", "prompt_mentions", "0"]}
             }} =
-             FlowCompiler.compile(forged, invocation(), %{host_tools: %{}})
+             FlowDefinitionCompiler.compile(forged, invocation(), %{host_tools: %{}})
   end
 
   test "variable mentions follow permission-derived actions exposed by Binding" do
@@ -73,7 +76,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptToolAvailabilityTest do
     ]
 
     read_input = variable_flow_input(read_prompt, read_mentions)
-    assert {:ok, read_flow} = Flow.new(read_input, resource_id: "support", revision: 1)
+    assert {:ok, read_flow} = FlowDefinition.new(read_input, resource_id: "support", revision: 1)
 
     read_grants = read_flow.participants["reception"].variable_permissions.grants
     read_names = read_grants |> VariablesBinding.actions() |> Enum.map(& &1.definition().name)
@@ -81,7 +84,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptToolAvailabilityTest do
     assert read_names == ["read_variables"]
 
     assert {:ok, read_plan} =
-             FlowCompiler.compile(read_flow, invocation(), %{host_tools: %{}})
+             FlowDefinitionCompiler.compile(read_flow, invocation(), %{host_tools: %{}})
 
     assert read_plan.participants["reception"].prompt == "Check read_variables."
 
@@ -103,7 +106,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptToolAvailabilityTest do
     denied_input = variable_flow_input(update_prompt, update_mentions)
 
     assert {:error, %Error{details: %{"path" => denied_path}}} =
-             Flow.new(denied_input, resource_id: "support", revision: 1)
+             FlowDefinition.new(denied_input, resource_id: "support", revision: 1)
 
     assert denied_path == ["participants", "reception", "prompt_mentions", "0"]
 
@@ -114,7 +117,8 @@ defmodule Vxpipe.CallEngine.Flow.PromptToolAvailabilityTest do
         "case" => ["read", "write"]
       })
 
-    assert {:ok, allowed_flow} = Flow.new(allowed_input, resource_id: "support", revision: 1)
+    assert {:ok, allowed_flow} =
+             FlowDefinition.new(allowed_input, resource_id: "support", revision: 1)
 
     allowed_grants = allowed_flow.participants["reception"].variable_permissions.grants
 
@@ -127,7 +131,7 @@ defmodule Vxpipe.CallEngine.Flow.PromptToolAvailabilityTest do
     assert allowed_names == ["read_variables", "update_variable", "update_variables"]
 
     assert {:ok, allowed_plan} =
-             FlowCompiler.compile(allowed_flow, invocation(), %{host_tools: %{}})
+             FlowDefinitionCompiler.compile(allowed_flow, invocation(), %{host_tools: %{}})
 
     assert allowed_plan.participants["reception"].prompt == "Set update_variables."
   end

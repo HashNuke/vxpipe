@@ -6,9 +6,9 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
   alias Vxpipe.CallEngine.ConnectionAttachment
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
-    FlowCompiler
+    FlowDefinitionCompiler
   }
 
   alias Vxpipe.CallEngine.Media.AudioOutputFrame
@@ -675,7 +675,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
 
   defp compile_plan(options \\ []) do
     flow_input = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
@@ -724,7 +724,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
       end
 
     assert {:ok, flow} =
-             Flow.new(flow_input,
+             FlowDefinition.new(flow_input,
                resource_id: unique_id("flow"),
                revision: 1
              )
@@ -746,7 +746,7 @@ defmodule Vxpipe.Gateway.Telephony.MediaSessionTest do
       host_tools: %{}
     }
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries)
     plan
   end
 

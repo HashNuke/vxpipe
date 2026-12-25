@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.RoomMixerPolicyPreparationTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler, RoomMixer}
+  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler, RoomMixer}
   alias Vxpipe.CallEngine.Media.NormalizedFrame
   alias Vxpipe.CallEngine.MediaPolicy.{Authority, Enforcer, Snapshot}
   alias Vxpipe.CallEngine.Readiness.Collector
@@ -430,9 +430,9 @@ defmodule Vxpipe.CallEngine.RoomMixerPolicyPreparationTest do
     participants = put_in(participants["joining"][:while_present], joining_policy)
 
     assert {:ok, flow} =
-             Flow.new(
+             FlowDefinition.new(
                %{
-                 schema_version: Flow.schema_version(),
+                 schema_version: FlowDefinition.schema_version(),
                  incoming_call: %{caller: "caller", handled_by: "receiver"},
                  defaults: %{
                    model_type: "llm",
@@ -460,7 +460,7 @@ defmodule Vxpipe.CallEngine.RoomMixerPolicyPreparationTest do
              )
 
     assert {:ok, plan} =
-             FlowCompiler.compile(flow, invocation, %{
+             FlowDefinitionCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 

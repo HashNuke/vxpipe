@@ -4,7 +4,7 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
   @moduletag timeout: 60_000
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.Event.ParticipantTranscription
   alias Vxpipe.CallEngine.Media.AudioFrame
@@ -132,7 +132,7 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
     assert private?, "publication leaked credential"
 
     assert {:ok, spec} =
-             Flow.new(publication.source,
+             FlowDefinition.new(publication.source,
                resource_id: publication.flow_id,
                revision: publication.revision
              )
@@ -147,7 +147,7 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
                actor_id: "mistral-room-test"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     {plan, [credential_source: {ProviderCredentialSource, options}]}
   end
@@ -161,7 +161,7 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
     }
 
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "Mistral configured room",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       conversation_languages: ["en-US"],

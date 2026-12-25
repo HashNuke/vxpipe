@@ -4,8 +4,8 @@ defmodule Vxpipe.Persistence.EntryOpeningCodecTest do
   alias Vxpipe.CallEngine.{
     CallInvocation,
     Error,
-    Flow,
-    FlowCompiler,
+    FlowDefinition,
+    FlowDefinitionCompiler,
     PlanStartup,
     TestCallStartup
   }
@@ -41,7 +41,7 @@ defmodule Vxpipe.Persistence.EntryOpeningCodecTest do
 
   test "a stored staff handler survives strict decoding" do
     {_, plan} = compile_entry_flow(%{type: "none"})
-    handler = %Flow.PhoneHandler{fallback: "desk"}
+    handler = %Vxpipe.CallEngine.Flow.PhoneHandler{fallback: "desk"}
     caller = plan.participants["caller"]
 
     staff = %{
@@ -248,7 +248,7 @@ defmodule Vxpipe.Persistence.EntryOpeningCodecTest do
     }
 
     source = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{
         model_type: "llm",
@@ -265,7 +265,7 @@ defmodule Vxpipe.Persistence.EntryOpeningCodecTest do
       }
     }
 
-    assert {:ok, flow} = Flow.new(source, resource_id: "entry-codec", revision: 1)
+    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "entry-codec", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -278,7 +278,7 @@ defmodule Vxpipe.Persistence.EntryOpeningCodecTest do
                actor_id: "actor-codec"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
     {flow, plan}
   end
 

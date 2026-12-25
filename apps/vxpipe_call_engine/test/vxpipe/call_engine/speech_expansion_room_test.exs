@@ -5,8 +5,8 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    Flow,
-    FlowCompiler,
+    FlowDefinition,
+    FlowDefinitionCompiler,
     TestCallStartup,
     TestEchoModelProvider,
     TestTenantCredentialSource,
@@ -350,7 +350,8 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
   end
 
   defp compile_start(source, provider) do
-    assert {:ok, spec} = Flow.new(source, resource_id: "speech-expansion-room", revision: 1)
+    assert {:ok, spec} =
+             FlowDefinition.new(source, resource_id: "speech-expansion-room", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -362,7 +363,7 @@ defmodule Vxpipe.CallEngine.SpeechExpansionRoomTest do
                actor_id: "speech-expansion-test"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
     bindings = %{{plan.tenant_id, provider, "default"} => %{"api_key" => "synthetic-room-key"}}
 
     assert {:ok, room} =

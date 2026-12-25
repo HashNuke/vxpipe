@@ -318,7 +318,7 @@ defmodule Vxpipe.Console.TestDataRequestFlow do
 
   def source do
     %{
-      "schema_version" => CallEngine.Flow.schema_version(),
+      "schema_version" => CallEngine.FlowDefinition.schema_version(),
       "name" => "CRM",
       "incoming_call" => %{"caller" => "caller", "handled_by" => "intake"},
       "defaults" => %{

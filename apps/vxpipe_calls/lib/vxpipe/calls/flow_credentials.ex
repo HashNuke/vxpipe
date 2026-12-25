@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.FlowCredentials do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.{Flow, Error, ResolvedCallPlan}
+  alias Vxpipe.CallEngine.{FlowDefinition, Error, ResolvedCallPlan}
   alias Vxpipe.CallEngine.Flow.CapabilityRequirements
 
   alias Vxpipe.Calls.{
@@ -17,7 +17,7 @@ defmodule Vxpipe.Calls.FlowCredentials do
 
   def with_active(%FlowRevision{} = revision, options, operation) do
     with {:ok, flow} <-
-           Flow.new(revision.source,
+           FlowDefinition.new(revision.source,
              resource_id: revision.flow_id,
              revision: revision.revision
            ) do
@@ -33,7 +33,7 @@ defmodule Vxpipe.Calls.FlowCredentials do
       ) do
     with true <- revision.tenant_key == plan.tenant_id,
          {:ok, flow} <-
-           Flow.new(revision.source,
+           FlowDefinition.new(revision.source,
              resource_id: revision.flow_id,
              revision: revision.revision
            ) do
@@ -52,7 +52,7 @@ defmodule Vxpipe.Calls.FlowCredentials do
     end
   end
 
-  def with_active(%Flow{} = flow, tenant_key, options, operation) do
+  def with_active(%FlowDefinition{} = flow, tenant_key, options, operation) do
     with_active_services(flow, tenant_key, options, fn ->
       with_active_capabilities(flow, tenant_key, options, operation)
     end)
@@ -114,7 +114,7 @@ defmodule Vxpipe.Calls.FlowCredentials do
     end
   end
 
-  def pin(%Flow{} = flow, %ResolvedCallPlan{} = plan, options) do
+  def pin(%FlowDefinition{} = flow, %ResolvedCallPlan{} = plan, options) do
     flow
     |> CapabilityRequirements.credential_groups()
     |> Enum.reduce_while({:ok, %{}}, fn [first | _] = uses, {:ok, bindings} ->
@@ -137,7 +137,7 @@ defmodule Vxpipe.Calls.FlowCredentials do
     end
   end
 
-  def check(%Flow{} = flow, tenant_key, options) do
+  def check(%FlowDefinition{} = flow, tenant_key, options) do
     with :ok <- check_capabilities(flow, tenant_key, options) do
       flow
       |> service_requirements()

@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.CallClaims do
   @moduledoc "Published-flow call preparation with tenant-wide idempotent claims."
 
-  alias Vxpipe.CallEngine.Flow
+  alias Vxpipe.CallEngine.FlowDefinition
 
   alias Vxpipe.Calls.{
     CallManagementAuthorization,
@@ -96,7 +96,7 @@ defmodule Vxpipe.Calls.CallClaims do
 
   defp transport(revision, mode) do
     with {:ok, flow} <-
-           Flow.new(revision.source,
+           FlowDefinition.new(revision.source,
              resource_id: revision.flow_id,
              revision: revision.revision
            ) do

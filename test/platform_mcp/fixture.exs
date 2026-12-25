@@ -290,7 +290,10 @@ defmodule Vxpipe.PlatformMCPFixture do
         )
 
       {:ok, flow} =
-        Vxpipe.CallEngine.Flow.new(outbound_source(), resource_id: "ownership", revision: 1)
+        Vxpipe.CallEngine.FlowDefinition.new(outbound_source(),
+          resource_id: "ownership",
+          revision: 1
+        )
 
       id = "acceptance-#{System.unique_integer([:positive])}"
 

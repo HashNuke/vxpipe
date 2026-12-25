@@ -12,7 +12,7 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
   }
 
   @spec compile(
-          Vxpipe.CallEngine.Flow.t(),
+          Vxpipe.CallEngine.FlowDefinition.t(),
           Vxpipe.CallEngine.CallInvocation.t(),
           keyword()
         ) ::

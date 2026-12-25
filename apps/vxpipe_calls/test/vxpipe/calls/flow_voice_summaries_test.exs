@@ -740,7 +740,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
 
   defp voice_source(extra_participants) do
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "Voice summaries",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{

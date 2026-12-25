@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.TelephonyPlanBindingsTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{Flow, CallInvocation}
+  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation}
   alias Vxpipe.Calls.{CallPlanCompiler, TestTelephonyServiceRepository}
 
   setup do
@@ -126,7 +126,7 @@ defmodule Vxpipe.Calls.TelephonyPlanBindingsTest do
   end
 
   defp flow(input),
-    do: Flow.new(input, resource_id: "flow-pinned", revision: 1)
+    do: FlowDefinition.new(input, resource_id: "flow-pinned", revision: 1)
 
   defp source do
     phone = %{

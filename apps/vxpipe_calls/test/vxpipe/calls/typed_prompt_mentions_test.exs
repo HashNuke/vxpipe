@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.TypedPromptMentionsTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
   alias Vxpipe.CallEngine.AgentRuntime.ToolDescriptors
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.Calls.{SavedMCPCompilationCatalog, SavedMCPToolNames}
@@ -145,11 +145,11 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
       }
     }
 
-    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
 
     {:ok, catalog} = compilation_catalog(records)
     registries = %{host_tools: %{}, mcp_integrations: catalog}
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries)
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries)
     assert plan.participants["reception"].prompt == "Use finder and #{alias_b}."
 
     assert {:ok, descriptors} =
@@ -165,7 +165,7 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
       })
 
     assert {:error, %Error{details: %{"path" => path}}} =
-             Flow.new(stale, resource_id: "support", revision: 1)
+             FlowDefinition.new(stale, resource_id: "support", revision: 1)
 
     assert path == ["participants", "reception", "prompt_mentions", "0"]
   end
@@ -224,7 +224,7 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
       }
     }
 
-    assert {:ok, flow} = Flow.new(flow_input, resource_id: "support", revision: 1)
+    assert {:ok, flow} = FlowDefinition.new(flow_input, resource_id: "support", revision: 1)
     {upgraded, sources} = SavedMCPToolNames.prepare_registration(flow, names)
     assert upgraded.participants["reception"].tools |> Map.keys() == [new_alias]
 
@@ -233,7 +233,9 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
 
     # Old alias still compiles through the preserved mapping to the new registration.
     assert {:ok, plan} =
-             FlowCompiler.compile(upgraded, invocation(), registries, prompt_sources: sources)
+             FlowDefinitionCompiler.compile(upgraded, invocation(), registries,
+               prompt_sources: sources
+             )
 
     assert Map.has_key?(plan.participants["reception"].tools, new_alias)
     assert plan.participants["reception"].prompt == "Use #{new_alias} now."
@@ -244,9 +246,13 @@ defmodule Vxpipe.Calls.TypedPromptMentionsTest do
 
     for {suffix, expected} <- [{padding, :ok}, {padding <> "x", :error}] do
       padded = put_in(flow_input, [:participants, "reception", :prompt], prompt <> suffix)
-      assert {:ok, parsed} = Flow.new(padded, resource_id: "support", revision: 1)
+      assert {:ok, parsed} = FlowDefinition.new(padded, resource_id: "support", revision: 1)
       {registered, sources} = SavedMCPToolNames.prepare_registration(parsed, names)
-      result = FlowCompiler.compile(registered, invocation(), registries, prompt_sources: sources)
+
+      result =
+        FlowDefinitionCompiler.compile(registered, invocation(), registries,
+          prompt_sources: sources
+        )
 
       case expected do
         :ok ->

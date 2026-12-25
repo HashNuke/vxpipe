@@ -88,7 +88,7 @@ defmodule Vxpipe.Gateway.MCP.FlowToolsTest do
     args = %{tenant_key: ctx.tenant.key}
     run = fn id, name, input -> invoke(ctx.endpoint, session, id, name, input) |> result() end
     assert %{"structuredContent" => schema} = run.(2, "describe_flow_schema", args)
-    assert schema["schema_version"] == Vxpipe.CallEngine.Flow.schema_version()
+    assert schema["schema_version"] == Vxpipe.CallEngine.FlowDefinition.schema_version()
     assert "transfer_notice" in schema["sections"]["human"]["fields"]
 
     assert %{"fallback" => "optional participant ID of one agent or a different staff phone"} =

@@ -523,7 +523,7 @@ defmodule Vxpipe.Console.GuardrailInspectionEndpointTest do
 
   defp spec do
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "Guardrail inspection",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{

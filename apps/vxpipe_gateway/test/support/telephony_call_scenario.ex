@@ -1,7 +1,7 @@
 defmodule Vxpipe.Gateway.TelephonyCallScenario do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
+  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler}
   alias Vxpipe.Calls.{PreparedCall, TelephonyAdmissionClaim}
 
   alias Vxpipe.Gateway.Telephony.{
@@ -111,9 +111,9 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
       end
 
     {:ok, flow} =
-      Flow.new(
+      FlowDefinition.new(
         %{
-          schema_version: Flow.schema_version(),
+          schema_version: FlowDefinition.schema_version(),
           incoming_call: %{caller: "caller", handled_by: "reception"},
           defaults: %{model_type: "llm", capabilities: %{speech_to_text: caller_speech}},
           media_policy: %{record_audio: Keyword.has_key?(options, :recording)},
@@ -180,7 +180,7 @@ defmodule Vxpipe.Gateway.TelephonyCallScenario do
       )
 
     {:ok, plan} =
-      FlowCompiler.compile(flow, invocation, %{
+      FlowDefinitionCompiler.compile(flow, invocation, %{
         host_tools: host_tools
       })
 

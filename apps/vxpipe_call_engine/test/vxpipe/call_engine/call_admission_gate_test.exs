@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.CallAdmissionGateTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomAuthority}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler, RoomAuthority}
 
   setup do
     original = Application.fetch_env!(:vxpipe_call_engine, CallEngine.Application)
@@ -196,7 +196,7 @@ defmodule Vxpipe.CallEngine.CallAdmissionGateTest do
         }
 
     input = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
         model_type: "llm",
@@ -221,7 +221,7 @@ defmodule Vxpipe.CallEngine.CallAdmissionGateTest do
       limits: %{max_duration_ms: 60_000}
     }
 
-    assert {:ok, spec} = Flow.new(input, resource_id: "gated-startup", revision: 1)
+    assert {:ok, spec} = FlowDefinition.new(input, resource_id: "gated-startup", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -236,7 +236,7 @@ defmodule Vxpipe.CallEngine.CallAdmissionGateTest do
                room_id: "room-#{System.unique_integer([:positive])}"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 end

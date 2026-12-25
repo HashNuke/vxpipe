@@ -194,7 +194,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
 
     for {source, path} <- cases do
       assert {:error, error} =
-               Vxpipe.CallEngine.Flow.new(source, resource_id: "test", revision: 1)
+               Vxpipe.CallEngine.FlowDefinition.new(source, resource_id: "test", revision: 1)
 
       assert error.details["path"] == path
 
@@ -363,7 +363,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesTest do
           })
         ] do
       assert {:error, error} =
-               Vxpipe.CallEngine.Flow.new(source, resource_id: "test", revision: 1)
+               Vxpipe.CallEngine.FlowDefinition.new(source, resource_id: "test", revision: 1)
 
       response =
         request(:post, @tenant_path, "tenant-key", %{"source" => source}, {:error, error})

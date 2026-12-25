@@ -3,8 +3,8 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    Flow,
-    FlowCompiler,
+    FlowDefinition,
+    FlowDefinitionCompiler,
     ParticipantCapabilitySupervisor,
     RoomCapabilitySupervisor,
     RoomParticipantSupervisor,
@@ -373,9 +373,9 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
 
   defp compile_plan do
     assert {:ok, flow} =
-             Flow.new(
+             FlowDefinition.new(
                %{
-                 schema_version: Flow.schema_version(),
+                 schema_version: FlowDefinition.schema_version(),
                  wait_sounds: %{call_setup: nil},
                  incoming_call: %{caller: "caller", handled_by: "reception"},
                  defaults: %{
@@ -437,7 +437,7 @@ defmodule Vxpipe.CallEngine.RoomAuthority.ParticipantTransfer.HumanDestinationPr
                room_id: unique_id("room")
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 

@@ -4,9 +4,9 @@ defmodule Vxpipe.CallEngine.TelephonyCallStartupTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    Flow,
+    FlowDefinition,
     CallInvocation,
-    FlowCompiler,
+    FlowDefinitionCompiler,
     TestCallLifecycleTimer
   }
 
@@ -45,7 +45,7 @@ defmodule Vxpipe.CallEngine.TelephonyCallStartupTest do
 
   defp compile_plan do
     flow_input = %{
-      schema_version: Flow.schema_version(),
+      schema_version: FlowDefinition.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
         model_type: "llm",
@@ -78,7 +78,7 @@ defmodule Vxpipe.CallEngine.TelephonyCallStartupTest do
     }
 
     assert {:ok, flow} =
-             Flow.new(flow_input,
+             FlowDefinition.new(flow_input,
                resource_id: "inbound-phone",
                revision: 1
              )
@@ -100,7 +100,7 @@ defmodule Vxpipe.CallEngine.TelephonyCallStartupTest do
       host_tools: %{}
     }
 
-    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries)
     plan
   end
 end

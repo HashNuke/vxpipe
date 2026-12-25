@@ -1,7 +1,7 @@
 defmodule Vxpipe.Console.SonioxServiceActivationTest do
   use ExUnit.Case, async: false
 
-  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, PlanStartup}
+  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler, PlanStartup}
   alias Vxpipe.Calls.{Administration, ProviderCredentials, ProviderCredentialSource}
 
   alias Vxpipe.Persistence.{
@@ -58,7 +58,7 @@ defmodule Vxpipe.Console.SonioxServiceActivationTest do
              )
 
     assert {:ok, spec} =
-             Flow.new(publication.source,
+             FlowDefinition.new(publication.source,
                resource_id: publication.flow_id,
                revision: publication.revision
              )
@@ -73,7 +73,7 @@ defmodule Vxpipe.Console.SonioxServiceActivationTest do
                actor_id: "operator-test"
              )
 
-    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     runtime_options = [
       owner: self(),
@@ -174,7 +174,7 @@ defmodule Vxpipe.Console.SonioxServiceActivationTest do
 
   defp source do
     %{
-      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
+      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
       name: "Soniox voice",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       conversation_languages: ~w(yue-Hant-HK cmn-TW cmn-CN fr-CA),
