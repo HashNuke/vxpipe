@@ -8,10 +8,16 @@
     "50ce4d04-1aaf-457c-aa44-78bbb15c3fef": {
       "name": "VxPipe",
       "source": {
-        "image": "ghcr.io/vxpipe/vxpipe:0.8.1"
+        "image": "ghcr.io/vxpipe/vxpipe:0.8.2"
       },
       "build": {},
       "deploy": {
+        "limitOverride": {
+          "containers": {
+            "cpu": 1,
+            "memoryBytes": 1000000000
+          }
+        },
         "healthcheckPath": "/healthz",
         "healthcheckTimeout": 300,
         "preDeployCommand": [
@@ -91,6 +97,12 @@
       },
       "build": {},
       "deploy": {
+        "limitOverride": {
+          "containers": {
+            "cpu": 0.5,
+            "memoryBytes": 1000000000
+          }
+        },
         "requiredMountPath": "/var/lib/postgresql/data"
       },
       "networking": {},

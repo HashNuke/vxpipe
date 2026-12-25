@@ -5,10 +5,38 @@ sidebar:
   order: 2
 ---
 
-Use one VxPipe container, a PostgreSQL service with a persistent volume and
-a private [Railway Bucket](https://docs.railway.com/storage-buckets). Keep
-all three in the same project and environment. Live calls belong to one
-process, so start with one replica.
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/NQUh1I)
+
+The template provisions VxPipe, PostgreSQL with persistent storage and a
+private [Railway Bucket](https://docs.railway.com/storage-buckets). Choose a
+bucket region near your services and select **Deploy**. Start with one VxPipe
+replica because live calls belong to one process.
+
+Once deployment finishes, [back up your installation keys](#first-deployment-secrets)
+and [create your first Superadmin](#create-the-first-superadmin). The template
+already configures the services and variables described below.
+
+## Optional resource limits
+
+Railway uses your plan’s default limits when you deploy the template. You can
+change the maximum CPU and memory available to each replica after deployment.
+For a small installation, try these starting limits.
+
+| Service | CPU | Memory |
+| --- | ---: | ---: |
+| VxPipe | 1 vCPU | 1 GB |
+| Postgres | 0.5 vCPU | 1 GB |
+
+1. Let active calls finish before applying changes. A redeployment interrupts calls.
+2. Open **VxPipe → Settings → Deploy → Replica Limits** in your Railway project.
+   Set the CPU and memory limits, then repeat for **Postgres**.
+3. Review and deploy the staged changes. Confirm both services are healthy
+   and reopen **Replica Limits** on each service to verify the saved values.
+4. Check each service’s **Metrics** tab during typical call traffic, including
+   concurrent calls. Raise the limits if usage regularly approaches the cap.
+
+See [Railway’s replica limits](https://docs.railway.com/pricing/cost-control#replica-limits)
+and [service metrics](https://docs.railway.com/observability/metrics).
 
 ## Choose a region
 
@@ -122,8 +150,21 @@ Before accepting callers, check account setup, credential saving, a published fl
 ## Restart and recovery
 
 Application replacement ends in-memory call resources. Let active calls finish
-before a deployment. Keep database backups and encryption keys independently
-recoverable; preserve object storage across application replacements.
+before a deployment. Back up PostgreSQL and the private bucket separately.
+Keep a protected copy of the installation encryption key outside the database.
+
+### Verify a restore or clone
+
+1. Restore the database and bucket contents into an isolated environment.
+   Before starting VxPipe against restored data, confirm the clone has the
+   original `VXPIPE_ENCRYPTION_KEY`. A newly generated key cannot decrypt
+   credentials from the old database.
+2. Run `/app/bin/keys verify` in the restored VxPipe service. If verification
+   fails, stop and check that the database and key match. Do not reset the
+   keyring or share secrets in a support request.
+3. Check a saved credential and open a restored call detail or recording.
+   Verify the backup before sealing the key in Railway. You may be unable
+   to reveal a sealed variable later.
 
 Use the image version with its matching database schema. Follow the release's
 rollback instructions when a database migration cannot be reversed safely. See

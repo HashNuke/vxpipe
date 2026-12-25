@@ -15,7 +15,7 @@ hostname. Configure your reverse proxy to forward HTTP and WebSocket traffic to
 the application's internal port.
 
 Use the image `ghcr.io/vxpipe/vxpipe`. Replace `VERSION` in the commands below with
-the version number without the leading `v` (for example, `0.8.0`). The `latest`
+the version number without the leading `v` (for example, `0.8.2`). The `latest`
 tag follows the latest stable GitHub Release after its image passes verification.
 Pin a version or digest for repeatable deployments.
 

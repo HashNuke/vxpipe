@@ -40,6 +40,10 @@ def install(config):
     services = {s["name"]: s for s in config["services"].values()}
     app = services["VxPipe"]
     db = services["Postgres"]
+    for service, cpu in ((app, 1), (db, 0.5)):
+        limits = service["deploy"]["limitOverride"]["containers"]
+        assert limits["cpu"] == cpu, service["name"]
+        assert limits["memoryBytes"] == 1_000_000_000, service["name"]
     assert [b["name"] for b in config["buckets"].values()] == ["Bucket"]
     assert not db["networking"] and db["volumeMounts"]
     assert app["deploy"]["preDeployCommand"] == ["/app/bin/migrate"]
