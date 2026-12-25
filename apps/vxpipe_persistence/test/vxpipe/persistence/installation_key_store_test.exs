@@ -8,6 +8,26 @@ defmodule Vxpipe.Persistence.InstallationKeyStoreTest do
     %{root: root}
   end
 
+  test "an initialized ring records lifecycle times without changing them on restart", %{
+    root: root
+  } do
+    {:ok, first} = InstallationKeyStore.initialize(Repo, root)
+
+    times = fn ->
+      [[created, changed]] =
+        Repo.query!("SELECT initialized_at, changed_at FROM installation_keys").rows
+
+      {created, changed}
+    end
+
+    assert {%DateTime{} = created, %DateTime{} = changed} = times.()
+    {:ok, ^first} = InstallationKeyStore.initialize(Repo, root)
+    assert {^created, ^changed} = times.()
+    {:ok, _} = InstallationKeyStore.rotate(Repo, root, first.current_key_id)
+    assert {^created, %DateTime{} = rotated} = times.()
+    assert DateTime.compare(rotated, changed) == :gt
+  end
+
   test "a fresh installation initializes once, authenticates the writer and rejects a different root",
        %{root: root} do
     assert {:ok, ring} = InstallationKeyStore.initialize(Repo, root)
