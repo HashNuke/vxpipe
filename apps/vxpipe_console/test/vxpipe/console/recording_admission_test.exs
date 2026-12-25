@@ -153,7 +153,11 @@ defmodule Vxpipe.Console.RecordingAdmissionTest do
       "APP_HOST" => "console.example.test"
     }
 
-    previous = Map.new(variables, fn {key, _} -> {key, System.get_env(key)} end)
+    unset =
+      ~w(VXPIPE_CREDENTIAL_KEY_ID VXPIPE_CREDENTIAL_KEYS VXPIPE_ENCRYPTION_KEY VXPIPE_SETUP_TOKEN)
+
+    previous = Map.new(Map.keys(variables) ++ unset, &{&1, System.get_env(&1)})
+    Enum.each(unset, &System.delete_env/1)
     System.put_env(variables)
 
     on_exit(fn ->
