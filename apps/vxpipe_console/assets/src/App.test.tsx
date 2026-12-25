@@ -1180,11 +1180,18 @@ test("prevents closing a pending credential save and clears its draft after comp
   render(<App csrfToken="csrf-token" fetchImpl={fetchImpl} />);
   expect(await screen.findByText("No connected integrations")).toBeVisible();
   fireEvent.click(screen.getByRole("link", { name: "AI models" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Connect Google AI Studio" }));
+  const connect = await screen.findByRole("button", { name: "Connect Google AI Studio" });
+  await act(async () => { fireEvent.click(connect); });
   fireEvent.change(await screen.findByLabelText("API key"), {
     target: { value: "first-secret" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  // Hold the response until the credential request and its pending UI are both observable.
+  await waitFor(() => expect(fetchImpl).toHaveBeenCalledWith(
+    "/api/tenants/AAAAAAAAAAAAAAAA/credentials",
+    expect.objectContaining({ method: "POST" }),
+  ));
+  expect(await screen.findByRole("button", { name: "Saving…" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Close dialog" })).toBeDisabled();
   expect(await screen.findByLabelText("API key")).toBeDisabled();
 
