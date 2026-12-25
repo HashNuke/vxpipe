@@ -7,7 +7,7 @@ defmodule Vxpipe.Persistence.Schema.FlowRevision do
   schema "flow_revisions" do
     field(:revision, :integer)
     field(:schema_version, :string)
-    field(:source, :map)
+    field(:flow_definition, :map, source: :source)
     field(:source_digest, :string)
     field(:compiled_metadata, :map)
     field(:validation_errors, {:array, :map})
@@ -25,7 +25,7 @@ defmodule Vxpipe.Persistence.Schema.FlowRevision do
     |> cast(attributes, [
       :revision,
       :schema_version,
-      :source,
+      :flow_definition,
       :source_digest,
       :compiled_metadata,
       :validation_errors,
@@ -35,7 +35,7 @@ defmodule Vxpipe.Persistence.Schema.FlowRevision do
     |> validate_required([
       :revision,
       :schema_version,
-      :source,
+      :flow_definition,
       :source_digest,
       :compiled_metadata,
       :validation_errors,

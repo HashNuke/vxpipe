@@ -73,24 +73,24 @@ defmodule Vxpipe.Calls.FlowPreview do
     end
   end
 
-  defp isolate(%{source: %{"transfer_policy" => %{"recovery_destination" => destination}}})
+  defp isolate(%{flow_definition: %{"transfer_policy" => %{"recovery_destination" => destination}}})
        when not is_nil(destination),
        do: {:error, :recovery_unsupported}
 
-  defp isolate(%{source: %{"outgoing_call" => _}}), do: {:error, :outgoing_unsupported}
+  defp isolate(%{flow_definition: %{"outgoing_call" => _}}), do: {:error, :outgoing_unsupported}
 
   defp isolate(
-         %{source: %{"incoming_call" => %{"caller" => caller}, "participants" => people} = source} =
+         %{flow_definition: %{"incoming_call" => %{"caller" => caller}, "participants" => people} = flow_definition} =
            revision
        ) do
-    if local_media?(source) and Enum.all?(people, &local_tools?/1) do
+    if local_media?(flow_definition) and Enum.all?(people, &local_tools?/1) do
       changes =
         for {key, %{"type" => "human", "connection" => %{"service" => service}}} <- people,
             service != "web",
             do: key
 
       isolated =
-        Enum.reduce(changes, source, fn key, acc ->
+        Enum.reduce(changes, flow_definition, fn key, acc ->
           admission = if key == caller, do: "start_call", else: "transfer"
 
           put_in(acc, ["participants", key, "connection"], %{
@@ -100,7 +100,7 @@ defmodule Vxpipe.Calls.FlowPreview do
           })
         end)
 
-      {:ok, %{revision | source: isolated, routes: [], telephony_routes: []}, Enum.sort(changes)}
+      {:ok, %{revision | flow_definition: isolated, routes: [], telephony_routes: []}, Enum.sort(changes)}
     else
       @blocked
     end
@@ -108,11 +108,11 @@ defmodule Vxpipe.Calls.FlowPreview do
 
   defp isolate(_), do: @blocked
 
-  defp local_media?(source) do
-    waits = source["wait_sounds"] || %{}
+  defp local_media?(flow_definition) do
+    waits = flow_definition["wait_sounds"] || %{}
 
     Enum.all?(waits, fn {_, value} -> is_nil(value) end) and
-      get_in(source, ["participants", "__entry__", "opening", "type"]) in [nil, "none", "text"]
+      get_in(flow_definition, ["participants", "__entry__", "opening", "type"]) in [nil, "none", "text"]
   end
 
   defp local_tools?({_, person}) do

@@ -86,11 +86,11 @@ defmodule Vxpipe.Persistence.AdminStore do
         select: %{
           tenant_id: flow.tenant_id,
           id: type(flow.id, :string),
-          name: fragment("?->>'name'", latest.source),
+          name: fragment("?->>'name'", latest.flow_definition),
           latest_revision: latest.revision,
           published_revision: published.revision,
           published_version: flow.published_version,
-          unpublished_changes: fragment("? IS DISTINCT FROM ?", latest.source, published.source),
+          unpublished_changes: fragment("? IS DISTINCT FROM ?", latest.flow_definition, published.flow_definition),
           call_count: coalesce(calls.value, 0),
           updated_at: latest.inserted_at
         }
@@ -226,7 +226,7 @@ defmodule Vxpipe.Persistence.AdminStore do
                 service: r.service,
                 number: r.number,
                 flow_id: type(flow.id, :string),
-                flow_name: fragment("?->>'name'", revision.source),
+                flow_name: fragment("?->>'name'", revision.flow_definition),
                 flow_revision: revision.revision,
                 participant_ref: r.participant_ref,
                 ambiguous: fragment("count(*) OVER (PARTITION BY ?, ?) > 1", r.service, r.number)
@@ -398,7 +398,7 @@ defmodule Vxpipe.Persistence.AdminStore do
             [flow, _number, latest],
             fragment(
               "strpos(lower(coalesce(?->>'name', '')), lower(?)) > 0",
-              latest.source,
+              latest.flow_definition,
               ^query
             ) or
               fragment("strpos(lower(?), lower(?)) > 0", type(flow.id, :string), ^query)
@@ -428,12 +428,12 @@ defmodule Vxpipe.Persistence.AdminStore do
     |> where([flow], flow.tenant_id == ^tenant_id)
     |> order_by(
       [flow, _latest_number, latest],
-      asc: fragment("lower(?->>'name')", latest.source),
+      asc: fragment("lower(?->>'name')", latest.flow_definition),
       asc: flow.id
     )
     |> select(
       [flow, _latest_number, latest],
-      {type(flow.id, :string), fragment("?->>'name'", latest.source)}
+      {type(flow.id, :string), fragment("?->>'name'", latest.flow_definition)}
     )
   end
 
@@ -476,7 +476,7 @@ defmodule Vxpipe.Persistence.AdminStore do
             where:
               flow.tenant_id == ^tenant_id and
                 flow.id == ^FlowId.database_id(selected_id),
-            select: {type(flow.id, :string), fragment("?->>'name'", latest.source)}
+            select: {type(flow.id, :string), fragment("?->>'name'", latest.flow_definition)}
           )
 
         case repo.one(query) do
@@ -534,7 +534,7 @@ defmodule Vxpipe.Persistence.AdminStore do
       select: %{
         id: call.public_id,
         flow_id: type(flow.id, :string),
-        flow_name: fragment("?->>'name'", revision.source),
+        flow_name: fragment("?->>'name'", revision.flow_definition),
         flow_revision: revision.revision,
         state: call.state,
         created_at: call.created_at,

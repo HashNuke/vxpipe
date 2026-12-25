@@ -48,8 +48,8 @@ defmodule Vxpipe.Calls.FlowsTest do
     assert {:ok, draft} = Flows.save(tenant.key, source, options)
     assert draft.validation_errors == []
     assert {:ok, stored} = Flows.fetch(tenant.key, draft.flow_id, draft.revision, options)
-    assert stored.source["incoming_call"]["phone_handler"] == %{"fallback" => "second"}
-    assert stored.source["participants"]["desk"]["connection"]["ring_timeout_ms"] == 20000
+    assert stored.flow_definition["incoming_call"]["phone_handler"] == %{"fallback" => "second"}
+    assert stored.flow_definition["participants"]["desk"]["connection"]["ring_timeout_ms"] == 20000
     assert {:ok, published} = Flows.publish(tenant.key, draft.flow_id, draft.revision, options)
 
     assert published.compiled_metadata["participants"]["desk"]["connection"]["ring_timeout_ms"] ==
@@ -147,7 +147,7 @@ defmodule Vxpipe.Calls.FlowsTest do
     assert {:ok, valid} = FlowAuthoring.save(authority, tenant.key, source, options)
     assert valid.validation_errors == []
 
-    invalid_source = put_in(valid.source, ["participants", "assistant", "guardrails"], guardrails)
+    invalid_source = put_in(valid.flow_definition, ["participants", "assistant", "guardrails"], guardrails)
     path = ["defaults", "capabilities", "decisions"]
 
     assert {:ok, draft} =
@@ -172,7 +172,7 @@ defmodule Vxpipe.Calls.FlowsTest do
 
     invalid_revision = %{
       draft
-      | source: stored_source,
+      | flow_definition: stored_source,
         revision: draft.revision + 1,
         routes: []
     }
@@ -220,11 +220,11 @@ defmodule Vxpipe.Calls.FlowsTest do
     assert {:ok, stored} =
              Flows.fetch(tenant.key, draft.flow_id, draft.revision, options)
 
-    assert get_in(stored.source, ["defaults", "capabilities", "speech_to_text", "languages"]) == [
+    assert get_in(stored.flow_definition, ["defaults", "capabilities", "speech_to_text", "languages"]) == [
              "en"
            ]
 
-    assert get_in(stored.source, [
+    assert get_in(stored.flow_definition, [
              "participants",
              "staff",
              "capabilities",
@@ -287,7 +287,7 @@ defmodule Vxpipe.Calls.FlowsTest do
       assert {:ok, draft} = Flows.save(tenant.key, source, options)
       assert {:ok, stored} = Flows.fetch(tenant.key, draft.flow_id, 1, options)
 
-      assert get_in(stored.source, ["participants", "__entry__", "opening"]) == %{
+      assert get_in(stored.flow_definition, ["participants", "__entry__", "opening"]) == %{
                "type" => "text",
                "text" => "Keep this announcement."
              }
@@ -479,8 +479,7 @@ defmodule Vxpipe.Calls.FlowsTest do
       })
       |> Map.put(:tool_visibility_overrides, %{"assistant" => %{old => "full"}})
 
-    assert {:ok, flow} =
-             Vxpipe.CallEngine.FlowDefinition.new(input, resource_id: "notes", revision: 1)
+    assert {:ok, flow} = Vxpipe.CallEngine.FlowDefinition.new(input, resource_id: "notes", revision: 1)
 
     assert {:ok, invocation} =
              Vxpipe.CallEngine.CallInvocation.new(
@@ -573,7 +572,7 @@ defmodule Vxpipe.Calls.FlowsTest do
     assert {:ok, revision} =
              Flows.publish(data.tenant.key, draft.flow_id, draft.revision, options)
 
-    assert get_in(revision.source, ["participants", "assistant", "prompt_mentions"]) == mentions
+    assert get_in(revision.flow_definition, ["participants", "assistant", "prompt_mentions"]) == mentions
     assert {:ok, prepared} = Vxpipe.Calls.PreparedCallFactory.build(revision, %{}, :web, options)
     agent = prepared.plan.participants["assistant"]
     assert agent.prompt == "📝 Use #{effective} or #{occupied}."
@@ -598,7 +597,7 @@ defmodule Vxpipe.Calls.FlowsTest do
     assert {:ok, unchanged} =
              Flows.fetch(data.tenant.key, draft.flow_id, draft.revision, refreshed_options)
 
-    assert unchanged.source == revision.source
+    assert unchanged.flow_definition == revision.flow_definition
     assert unchanged.source_digest == revision.source_digest
   end
 
@@ -652,7 +651,7 @@ defmodule Vxpipe.Calls.FlowsTest do
              Flows.fetch(tenant.key, draft.flow_id, 2, options)
 
     assert {:ok, unchanged} = Flows.fetch(tenant.key, draft.flow_id, 1, options)
-    assert unchanged.source == draft.source
+    assert unchanged.flow_definition == draft.flow_definition
   end
 
   test "keeps a saved draft route unavailable until publication", %{
@@ -702,8 +701,8 @@ defmodule Vxpipe.Calls.FlowsTest do
 
     assert second.revision == 2
     assert {:ok, stored_first} = Flows.fetch(tenant.key, first.flow_id, 1, options)
-    assert stored_first.source["name"] == "Example"
-    assert second.source["name"] == "Changed"
+    assert stored_first.flow_definition["name"] == "Example"
+    assert second.flow_definition["name"] == "Changed"
 
     assert {:error, :route_unavailable} =
              Flows.resolve_route(other_tenant.key, first_route.key, options)
@@ -1114,8 +1113,8 @@ defmodule Vxpipe.Calls.FlowsTest do
     assert {:ok, modern} = Flows.save(tenant.key, source, options)
     assert {:ok, published} = Flows.publish(tenant.key, modern.flow_id, 1, options)
     assert {:ok, stored} = Flows.fetch(tenant.key, modern.flow_id, 1, options)
-    assert stored.source["schema_version"] == "20261128.01"
-    assert stored.source["incoming_call"] == %{"caller" => "caller", "handled_by" => "assistant"}
+    assert stored.flow_definition["schema_version"] == "20261128.01"
+    assert stored.flow_definition["incoming_call"] == %{"caller" => "caller", "handled_by" => "assistant"}
 
     assert [route] = published.routes
     assert {:ok, resolved} = Flows.resolve_route(tenant.key, route.key, options)
@@ -1157,7 +1156,7 @@ defmodule Vxpipe.Calls.FlowsTest do
 
     changed = %{
       revision
-      | source: put_in(revision.source, ["outgoing_call", "ring_timeout_ms"], 60_000)
+      | flow_definition: put_in(revision.flow_definition, ["outgoing_call", "ring_timeout_ms"], 60_000)
     }
 
     assert {:ok, second} =
@@ -1197,7 +1196,7 @@ defmodule Vxpipe.Calls.FlowsTest do
              )
 
     assert latest.revision == 2
-    assert latest.source["name"] == "Next"
+    assert latest.flow_definition["name"] == "Next"
 
     assert {:ok, %{flow: historical, published_revision: 1}} =
              Vxpipe.Calls.fetch_operator_flow(
@@ -1274,7 +1273,7 @@ defmodule Vxpipe.Calls.FlowsTest do
                Keyword.put(options, :revision, 1)
              )
 
-    assert historical.source == first.source
+    assert historical.flow_definition == first.flow_definition
     assert historical.source_digest == first.source_digest
 
     assert {:error, :not_found} =

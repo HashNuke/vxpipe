@@ -16,9 +16,9 @@ defmodule Vxpipe.Calls.DataRequestPolicy do
     end
   end
 
-  def publication(flow, tenant, options) do
-    with {:ok, bindings} <- resolve(flow.participants, tenant, options) do
-      if bindings == %{} or (is_binary(flow.name) and String.trim(flow.name) != ""),
+  def publication(flow_definition, tenant, options) do
+    with {:ok, bindings} <- resolve(flow_definition.participants, tenant, options) do
+      if bindings == %{} or (is_binary(flow_definition.name) and String.trim(flow_definition.name) != ""),
         do: {:ok, bindings},
         else:
           FlowValidation.invalid(
@@ -61,21 +61,21 @@ defmodule Vxpipe.Calls.DataRequestPolicy do
   def approved?(true), do: true
   def approved?(_), do: false
 
-  def pin(flow, revision, plan, options) do
-    with {:ok, bindings} <- resolve(flow.participants, revision.tenant_key, options) do
+  def pin(flow_definition, revision, plan, options) do
+    with {:ok, bindings} <- resolve(flow_definition.participants, revision.tenant_key, options) do
       if bindings == %{} do
         {:ok, plan}
       else
-        pin_publication(flow, revision, plan, bindings)
+        pin_publication(flow_definition, revision, plan, bindings)
       end
     end
   end
 
-  defp pin_publication(flow, revision, plan, bindings) do
+  defp pin_publication(flow_definition, revision, plan, bindings) do
     with %{version: version, revision: selected} when selected == revision.revision <-
            revision.publication,
          true <- not is_nil(revision.published_at),
-         identity = %{name: flow.name, flow_id: revision.flow_id, published_version: version},
+         identity = %{name: flow_definition.name, flow_id: revision.flow_id, published_version: version},
          prepared = %{
            plan
            | data_requests:

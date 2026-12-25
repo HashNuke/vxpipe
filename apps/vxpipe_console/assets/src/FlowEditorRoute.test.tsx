@@ -13,7 +13,7 @@ vi.mock("./admin/flowEditor/flow-canvas", () => ({ FlowCanvas: ({ onSelectNode }
 afterEach(() => { cleanup(); window.history.replaceState({}, "", "/admin"); });
 const source = { ...newFlow(modelCatalogFixture, { direction: "incoming" }).flowDefinition, name: "Original" };
 if (source.participants.p2?.type === "agent") source.participants.p2.prompt = "Handle appointment requests. Ask for the preferred date and time, confirm the caller’s details, and explain the next step clearly.";
-const stored = { flow_id: "1c94f0f7-05d5-4919-a7d5-01d7250e4caf", revision: 2, latest_revision: 2, published_revision: 1, source };
+const stored = { flow_id: "1c94f0f7-05d5-4919-a7d5-01d7250e4caf", revision: 2, latest_revision: 2, published_revision: 1, flow_definition: source };
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 function transport() {
   return vi.fn((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -59,7 +59,7 @@ test("new route creates a flow, replaces its URL without losing edits, and publi
   saveDraft();
   await screen.findByText("Draft saved");
   const submitted = fetch.mock.calls.find(([, init]) => init?.method === "POST");
-  expect(JSON.parse(String(submitted?.[1]?.body))).toEqual({ source: expect.any(Object), prompt_mentions_version: 1 });
+  expect(JSON.parse(String(submitted?.[1]?.body))).toEqual({ flow_definition: expect.any(Object), prompt_mentions_version: 1 });
   await waitFor(() => expect(window.location.pathname).toBe("/admin/tenants/AAAAAAAAAAAAAAAA/flows/1c94f0f7-05d5-4919-a7d5-01d7250e4caf"));
   expect(screen.getByRole("button", { name: "Edit flow name" })).toHaveTextContent("New draft");
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
@@ -221,7 +221,7 @@ test("New flow opens an unsaved incoming draft even with a phone service configu
   saveDraft();
   await screen.findByText("Draft saved");
   const submitted = fetch.mock.calls.find(([, init]) => init?.method === "POST");
-  const saved = JSON.parse(String(submitted?.[1]?.body)).source;
+  const saved = JSON.parse(String(submitted?.[1]?.body)).flow_definition;
   expect(saved.incoming_call).toEqual({ caller: "p1", handled_by: "p2" });
   expect(saved.outgoing_call).toBeUndefined();
   expect(saved.participants.p1.connection).toEqual({ service: "web", mode: "receive", admission: "start_call" });
@@ -250,7 +250,7 @@ test.each([
     initial.defaults!.capabilities!.speech_to_speech = selection;
   } else initial.defaults!.capabilities!.text_to_speech = selection;
   if (!sts) initial.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome" } };
-  let persisted = { ...stored, source: initial };
+  let persisted = { ...stored, flow_definition: initial };
   const fetch = transport(); const good = fetch.getMockImplementation()!;
   fetch.mockImplementation((input, init) => {
     const url = new URL(String(input), "https://console.test");
@@ -260,8 +260,8 @@ test.each([
     });
     if (url.pathname.endsWith("/voice-summaries")) {
       expect(url.searchParams.get("revision")).toBe(String(persisted.revision));
-      const current = persisted.source.defaults!.capabilities![capability]!;
-      const participant = persisted.source.participants.p2!.capabilities?.[capability] ?? current;
+      const current = persisted.flow_definition.defaults!.capabilities![capability]!;
+      const participant = persisted.flow_definition.participants.p2!.capabilities?.[capability] ?? current;
       function summary(value: typeof current) {
         const id = value.options?.voice;
         if (zenmux && id !== chosenId) return null;
@@ -288,7 +288,7 @@ test.each([
       throw new Error("Saved fields use the flow summary endpoint");
     }
     if (init?.method === "PUT") {
-      persisted = { ...persisted, revision: 3, latest_revision: 3, source: JSON.parse(String(init.body)).source };
+      persisted = { ...persisted, revision: 3, latest_revision: 3, flow_definition: JSON.parse(String(init.body)).flow_definition };
       return reply({ flow: persisted });
     }
     if (init?.method === "POST") return reply({ flow: { ...persisted, published_revision: 3 } });
@@ -322,8 +322,8 @@ test.each([
   const catalogsBeforePublish = fetch.mock.calls.filter(([path]) => /\/voices\?/.test(String(path))).length;
   fireEvent.click(screen.getByRole("button", { name: "Publish" }));
   await screen.findByText("Published");
-  if (!sts) expect(persisted.source.participants.__entry__?.opening).toEqual({ type: "text", text: "Welcome" });
-  const selected = site === "participant" ? persisted.source.participants.p2!.capabilities![capability] : persisted.source.defaults!.capabilities![capability];
+  if (!sts) expect(persisted.flow_definition.participants.__entry__?.opening).toEqual({ type: "text", text: "Welcome" });
+  const selected = site === "participant" ? persisted.flow_definition.participants.p2!.capabilities![capability] : persisted.flow_definition.defaults!.capabilities![capability];
   expect(selected).toEqual({ ...selection, options: { ...selection.options, voice: chosenId } });
   expect(fetch.mock.calls.filter(([path]) => /\/voices\?/.test(String(path)))).toHaveLength(catalogsBeforePublish);
   view.unmount(); render(<App csrfToken="csrf" fetchImpl={fetch} />); await navigateSite();
@@ -356,7 +356,7 @@ test("guardrails allow draft saves and block publication until a Decisions model
   agent.guardrails = { before_turn: [{ question: "Can the agent respond?", required_answer: "yes" }] };
   const fetch = transport(); const standard = fetch.getMockImplementation()!;
   fetch.mockImplementation((input, init) => String(input).endsWith(`/${stored.flow_id}`)
-    ? reply({ flow: { ...stored, source: savedSource } }) : standard(input, init));
+    ? reply({ flow: { ...stored, flow_definition: savedSource } }) : standard(input, init));
   render(<App csrfToken="csrf" fetchImpl={fetch} />);
   await screen.findByRole("button", { name: "Edit flow name" });
   expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
@@ -382,7 +382,7 @@ test("switching TTS models clears the selected voice and blocks both write actio
       return reply({ models: [original, other] });
     }
     if (url.pathname.endsWith(`/${stored.flow_id}`)) {
-      return reply({ flow: { ...stored, source: inlineVoiceSource, voice_summaries: {
+      return reply({ flow: { ...stored, flow_definition: inlineVoiceSource, voice_summaries: {
         defaults: { text_to_speech: inlineVoice }, participants: {},
       } } });
     }
@@ -424,7 +424,7 @@ test.each(ttsProviders)("switching a saved flow to $label respects that model’
   fetch.mockImplementation((input, init) => {
     const url = new URL(String(input), "https://console.test");
     if (url.pathname.endsWith(`/${stored.flow_id}`)) {
-      return reply({ flow: { ...stored, source: savedSource, voice_summaries: {
+      return reply({ flow: { ...stored, flow_definition: savedSource, voice_summaries: {
         defaults: { text_to_speech: cachedVoice }, participants: {},
       } } });
     }
@@ -472,7 +472,7 @@ test.each(["selected", "unselected", "no TTS"] as const)("a complete inline proj
   fetch.mockImplementation((input, init) => {
     if (String(input).endsWith(`/${stored.flow_id}`) && init?.method !== "PUT") {
       const voices = selection === "no TTS" ? {} : { text_to_speech: inlineVoice };
-      return reply({ flow: { ...stored, source: savedSource,
+      return reply({ flow: { ...stored, flow_definition: savedSource,
         voice_summaries: { defaults: voices, participants: selection === "no TTS" ? {} : { p2: voices } } } });
     }
     return standard(input, init);
@@ -491,7 +491,7 @@ test.each(["selected", "unselected", "no TTS"] as const)("a complete inline proj
     saveDraft();
     await screen.findByText("Draft saved");
     const save = fetch.mock.calls.find(([, init]) => init?.method === "PUT")?.[1];
-    expect(JSON.parse(String(save?.body))).toEqual({ source: { ...inlineVoiceSource, name: "Renamed flow" }, base_revision: 2, prompt_mentions_version: 1 });
+    expect(JSON.parse(String(save?.body))).toEqual({ flow_definition: { ...inlineVoiceSource, name: "Renamed flow" }, base_revision: 2, prompt_mentions_version: 1 });
   }
   expect(fetch.mock.calls.filter(([url]) => String(url).includes("/voice-summaries?"))).toHaveLength(0);
 });
@@ -508,7 +508,7 @@ test("a partial inline projection renders hits during fallback and retries only 
       return new Promise((resolve) => { settle = resolve; });
     }
     if (url.pathname.endsWith(`/${stored.flow_id}`)) {
-      return reply({ flow: { ...stored, source: inlineVoiceSource,
+      return reply({ flow: { ...stored, flow_definition: inlineVoiceSource,
         voice_summaries: { defaults: { text_to_speech: inlineVoice }, participants: { p2: { text_to_speech: null } } } } });
     }
     return standard(input, init);
@@ -549,7 +549,7 @@ test("renaming a participant while its summary is pending preserves its opened f
     const url = new URL(String(input), "https://console.test");
     if (url.pathname.endsWith("/voice-summaries")) return new Promise((resolve) => { settle = resolve; });
     if (url.pathname.endsWith(`/${stored.flow_id}`)) {
-      return reply({ flow: { ...stored, source: inlineVoiceSource,
+      return reply({ flow: { ...stored, flow_definition: inlineVoiceSource,
         voice_summaries: { defaults: { text_to_speech: inlineVoice }, participants: { p2: { text_to_speech: null } } } } });
     }
     return standard(input, init);
@@ -595,7 +595,7 @@ test("confirmed reload replaces the opened projection and aborts its pending fal
     if (url.pathname.endsWith(`/${stored.flow_id}`)) {
       const current = ++reads === 2;
       const voice = current ? { ...picked, name: "Reloaded voice" } : null;
-      return reply({ flow: { ...stored, revision: current ? 3 : 2, latest_revision: current ? 3 : 2, source: current ? reloadedSource : inlineVoiceSource,
+      return reply({ flow: { ...stored, revision: current ? 3 : 2, latest_revision: current ? 3 : 2, flow_definition: current ? reloadedSource : inlineVoiceSource,
         voice_summaries: { defaults: { text_to_speech: voice }, participants: { p2: { text_to_speech: voice } } } } });
     }
     return standard(input, init);
@@ -629,7 +629,7 @@ test("an invalid inline projection falls back once and a null batch result ends 
     const url = new URL(String(input), "https://console.test");
     if (url.pathname.endsWith("/voice-summaries")) return reply({ summaries: { '["text_to_speech"]': null } });
     if (url.pathname.endsWith(`/${stored.flow_id}`)) {
-      return reply({ flow: { ...stored, source: inlineVoiceSource, voice_summaries: {
+      return reply({ flow: { ...stored, flow_definition: inlineVoiceSource, voice_summaries: {
         defaults: { text_to_speech: { id: inlineVoice.id } }, participants: {},
       } } });
     }

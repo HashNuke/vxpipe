@@ -51,9 +51,9 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
     assert {:ok, reopened} =
              Vxpipe.Calls.fetch_flow(tenant.key, draft.flow_id, draft.revision, options)
 
-    assert reopened.source["conversation_languages"] == ["cmn-Hans-CN", "en-US"]
+    assert reopened.flow_definition["conversation_languages"] == ["cmn-Hans-CN", "en-US"]
 
-    assert get_in(reopened.source, [
+    assert get_in(reopened.flow_definition, [
              "defaults",
              "capabilities",
              "text_to_speech",
@@ -70,7 +70,7 @@ defmodule Vxpipe.Console.ZenmuxServiceActivationTest do
              )
 
     assert {:ok, spec} =
-             FlowDefinition.new(publication.source,
+             FlowDefinition.new(publication.flow_definition,
                resource_id: publication.flow_id,
                revision: publication.revision
              )

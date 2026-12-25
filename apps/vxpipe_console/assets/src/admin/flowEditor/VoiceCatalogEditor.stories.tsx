@@ -69,15 +69,15 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary
   }
   flowDefinition.defaults!.capabilities!.text_to_speech = selection;
   flowDefinition.participants.__entry__ = { type: "entry", opening: { type: "text", text: "Welcome to our office" } };
-  let saved = { source: flowDefinition, flow_id: "reception", revision: 1, latest_revision: 1, published_revision: 1 };
-  const storageKey = "storybook-mistral-reception-draft";
+  let saved = { flow_definition: flowDefinition, flow_id: "reception", revision: 1, latest_revision: 1, published_revision: 1 };
+  const storageKey = "storybook-mistral-reception-draft-v2";
   const previous = mistral && sessionStorage.getItem(storageKey);
   if (previous) saved = JSON.parse(previous);
   const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   let attempts = 0;
   let participantCached = !slowCatalog && !retrySummary;
   function selectedVoice() {
-    const current = saved.source.defaults?.capabilities?.text_to_speech;
+    const current = saved.flow_definition.defaults?.capabilities?.text_to_speech;
     const id = current?.options?.voice;
     const names: Record<string, string> = {
       "saved-private-voice": "Private reception voice", voice_447: "Margaret", voice_592: "Marie",
@@ -138,7 +138,7 @@ function createPreviewFetch(mistral: boolean, slowCatalog: boolean, retrySummary
       const providers = modelCatalogFixture[url.searchParams.get("capability") as CatalogCapability] ?? {};
       return url.pathname.endsWith("/models") ? reply({ models: providers[url.pathname.split("/").at(-2)!] }) : reply({ providers: Object.keys(providers).map(id => ({ id, credential_available: true })) });
     }
-    if (init?.method === "PUT") saved = { ...saved, source: JSON.parse(String(init.body)).source, revision: saved.revision + 1, latest_revision: saved.revision + 1 };
+    if (init?.method === "PUT") saved = { ...saved, flow_definition: JSON.parse(String(init.body)).flow_definition, revision: saved.revision + 1, latest_revision: saved.revision + 1 };
     if (init?.method === "POST") saved = { ...saved, published_revision: saved.revision };
     if (mistral && init?.method === "PUT") sessionStorage.setItem(storageKey, JSON.stringify(saved));
     if (init?.method === "PUT" || init?.method === "POST") return reply({ flow: saved });

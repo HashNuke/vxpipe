@@ -4,14 +4,14 @@ defmodule Vxpipe.Calls.FlowVoiceRequirements do
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.Providers.Registry
 
-  def validate(source) do
+  def validate(flow_definition) do
     participants =
-      for {id, participant} <- map(field(source, "participants")) do
+      for {id, participant} <- map(field(flow_definition, "participants")) do
         {selection(participant), ["participants", id, "capabilities", "text_to_speech"]}
       end
 
     fields = [
-      {selection(field(source, "defaults")), ["defaults", "capabilities", "text_to_speech"]}
+      {selection(field(flow_definition, "defaults")), ["defaults", "capabilities", "text_to_speech"]}
       | participants
     ]
 

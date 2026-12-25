@@ -47,6 +47,12 @@
 
 ### Changed
 
+- **Breaking** HTTP clients must send `flow_definition` when saving a flow
+  and read `flow.flow_definition` on detail requests. The old `source` field
+  is rejected. Platform MCP already uses `flow_definition`. The portable
+  document, IDs and revisions are unchanged.
+- Use `flow_definition` in the embedded `trusted_call` options and when reading
+  the output of `mix vxpipe.flow.show`.
 - In Elixir, replace `Vxpipe.CallEngine.Flow` and `FlowCompiler` with
   `Vxpipe.CallEngine.FlowDefinition` and `FlowDefinitionCompiler`.
 - Incoming flows now reject dialed or transfer-only staff as the first handler

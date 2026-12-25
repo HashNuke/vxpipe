@@ -51,7 +51,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     const saved = body.flow;
     if (!record(saved) || saved.flow_id !== id || !revision(saved.revision) || !revision(saved.latest_revision) ||
       !(saved.published_revision === null || revision(saved.published_revision))) throw new Error("Invalid saved revision");
-    const document = parseSource(stringifySourceJson(saved.source)!);
+    const document = parseSource(stringifySourceJson(saved.flow_definition)!);
     if (Number.isSafeInteger(saved.participant_key_floor) && Number(saved.participant_key_floor) > 0) {
       document.participantKeyFloor = Number(saved.participant_key_floor);
     }
@@ -72,7 +72,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
       ? `${target}/revisions/${request.revision}/publish`
       : target;
     const payload = request.action === "publish" ? {} : {
-      source: request.flowDefinition,
+      flow_definition: request.flowDefinition,
       // Modern editor marker: this browser understands typed prompt mentions
       // (qualified participant/tool bindings). Older browsers omit it, so the
       // server can fail their saves closed over typed predecessors.
@@ -112,7 +112,7 @@ export function createEditorApi(tenant: string, csrf: string, fetch: EditorFetch
     let questionIdsUnavailable = false;
     if (request.action === "save" && hasUnsavedQuestions(request.flowDefinition)) {
       try {
-        const flowDefinition = record(saved.source) ? parseSource(stringifySourceJson(saved.source)!).flowDefinition
+        const flowDefinition = record(saved.flow_definition) ? parseSource(stringifySourceJson(saved.flow_definition)!).flowDefinition
           : (await read(saved.flow_id, signal, saved.revision)).document.flowDefinition;
         if (savedIdsMatch(request.flowDefinition, flowDefinition)) savedSource = flowDefinition;
         else questionIdsUnavailable = true;

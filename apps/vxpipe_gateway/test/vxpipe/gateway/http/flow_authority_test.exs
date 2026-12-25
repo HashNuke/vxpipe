@@ -69,7 +69,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowAuthorityTest do
     assert {:ok, first} =
              TestMemoryRepository.fetch_revision(ctx.repository, ctx.tenant.key, id, 1)
 
-    assert first.source == source()
+    assert first.flow_definition == source()
   end
 
   test "requesting recording without installation storage warns instead of blocking publish",
@@ -86,7 +86,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowAuthorityTest do
     path = "/api/tenants/#{ctx.tenant.key}/flows"
 
     created =
-      conn(:post, path, JSON.encode!(%{"source" => source}))
+      conn(:post, path, JSON.encode!(%{"flow_definition" => source}))
       |> put_req_header("content-type", "application/json")
       |> put_req_header("authorization", "Bearer " <> @platform)
       |> Endpoint.call(unavailable)
@@ -114,7 +114,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowAuthorityTest do
     path = "/api/tenants/#{ctx.tenant.key}/flows"
 
     created =
-      conn(:post, path, JSON.encode!(%{"source" => source}))
+      conn(:post, path, JSON.encode!(%{"flow_definition" => source}))
       |> put_req_header("content-type", "application/json")
       |> put_req_header("authorization", "Bearer " <> @platform)
       |> Endpoint.call(ctx.endpoint)
@@ -209,7 +209,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowAuthorityTest do
   end
 
   defp request(ctx, method, path, secret) do
-    conn(method, path, JSON.encode!(%{"source" => source()}))
+    conn(method, path, JSON.encode!(%{"flow_definition" => source()}))
     |> put_req_header("content-type", "application/json")
     |> put_req_header("authorization", "Bearer " <> secret)
     |> Endpoint.call(ctx.endpoint)

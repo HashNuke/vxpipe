@@ -132,7 +132,7 @@ defmodule Vxpipe.Console.Integration.MistralConfiguredRoomTest do
     assert private?, "publication leaked credential"
 
     assert {:ok, spec} =
-             FlowDefinition.new(publication.source,
+             FlowDefinition.new(publication.flow_definition,
                resource_id: publication.flow_id,
                revision: publication.revision
              )

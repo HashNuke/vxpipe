@@ -93,7 +93,7 @@ defmodule Vxpipe.Calls.FlowAuthoringTest do
       assert second.flow_id == first.flow_id
       assert second.revision == 2
       assert {:ok, original} = Flows.fetch(tenant.key, first.flow_id, 1, options)
-      assert original.source == source
+      assert original.flow_definition == source
     end
   end
 end

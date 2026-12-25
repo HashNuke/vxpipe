@@ -144,7 +144,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
           :validation_errors
         ])
 
-      {:ok, Map.put(result, :flow_definition, flow.source)}
+      {:ok, Map.put(result, :flow_definition, flow.flow_definition)}
     end
   end
 

@@ -27,8 +27,7 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
       }
     }
 
-    assert {:ok, flow} =
-             Vxpipe.CallEngine.FlowDefinition.new(source, resource_id: "flow", revision: 1)
+    assert {:ok, flow} = Vxpipe.CallEngine.FlowDefinition.new(source, resource_id: "flow", revision: 1)
 
     assert {:error, %{code: :provider_credential_unavailable, details: details} = error} =
              Vxpipe.Calls.FlowCredentials.check(flow, "tenant", [])
@@ -105,25 +104,25 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
       options = Keyword.merge(options, flow_id: first.flow_id, base_revision: previous.revision)
       assert {:ok, saved} = FlowAuthoring.save(actor, tenant.key, next, options)
       assert {:ok, fetched} = Flows.fetch(tenant.key, first.flow_id, saved.revision, options)
-      assert fetched.source |> JSON.encode!() |> JSON.decode!() == fetched.source
+      assert fetched.flow_definition |> JSON.encode!() |> JSON.decode!() == fetched.flow_definition
 
-      assert get_in(fetched.source, ["participants", "agent", "capabilities", "text_to_speech"]) ==
+      assert get_in(fetched.flow_definition, ["participants", "agent", "capabilities", "text_to_speech"]) ==
                named_voice
 
       fetched
     end
 
-    native = save.(first, put_in(first.source, ["defaults", "model_type"], "speech_to_speech"))
-    assert native.source["defaults"]["capabilities"] == caps
+    native = save.(first, put_in(first.flow_definition, ["defaults", "model_type"], "speech_to_speech"))
+    assert native.flow_definition["defaults"]["capabilities"] == caps
 
     assert {:ok, _} =
              FlowAuthoring.publish(actor, tenant.key, native.flow_id, native.revision, options)
 
     overridden =
-      save.(native, put_in(native.source, ["participants", "agent", "model_type"], "llm"))
+      save.(native, put_in(native.flow_definition, ["participants", "agent", "model_type"], "llm"))
 
     {_, incomplete_source} =
-      pop_in(overridden.source, ["defaults", "capabilities", "speech_to_speech"])
+      pop_in(overridden.flow_definition, ["defaults", "capabilities", "speech_to_speech"])
 
     {_, inherited_source} = pop_in(incomplete_source, ["participants", "agent", "model_type"])
     incomplete = save.(overridden, inherited_source)
@@ -146,7 +145,7 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
                options
              )
 
-    restored = save.(incomplete, put_in(incomplete.source, ["defaults", "model_type"], "llm"))
+    restored = save.(incomplete, put_in(incomplete.flow_definition, ["defaults", "model_type"], "llm"))
     assert restored.validation_errors == []
 
     assert {:ok, _} =
@@ -447,7 +446,7 @@ defmodule Vxpipe.Calls.ModelDraftIssuesTest do
     assert {:ok, stored} = Flows.fetch(tenant.key, saved.flow_id, 1, options)
     assert stored.validation_errors == []
 
-    assert get_in(stored.source, [
+    assert get_in(stored.flow_definition, [
              "participants",
              "staff",
              "capabilities",

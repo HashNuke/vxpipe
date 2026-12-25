@@ -231,7 +231,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesTest do
   test "stored summaries are returned without resolving", %{tenant: tenant, options: options} do
     {:ok, draft} = Flows.save(tenant.key, voice_source(%{}), options)
 
-    for field <- FlowVoiceSummaries.voice_fields(draft.source) do
+    for field <- FlowVoiceSummaries.voice_fields(draft.flow_definition) do
       :ok =
         upsert(options, tenant.key, draft.flow_id, field.field_key, field.voice_id, %{
           "id" => field.voice_id,

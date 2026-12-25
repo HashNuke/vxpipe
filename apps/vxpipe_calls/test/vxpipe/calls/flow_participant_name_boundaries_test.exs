@@ -198,7 +198,7 @@ defmodule Vxpipe.Calls.FlowParticipantNameBoundariesTest do
     assert [telephony] = live.telephony_routes
     assert telephony.participant_ref == "phone"
     assert live.validation_warnings == []
-    assert first.source["media_policy"] == %{"record_audio" => true}
+    assert first.flow_definition["media_policy"] == %{"record_audio" => true}
 
     assert {:ok, resolved} =
              Flows.resolve_telephony_route(
@@ -211,11 +211,11 @@ defmodule Vxpipe.Calls.FlowParticipantNameBoundariesTest do
     assert resolved.flow_revision == 1
     assert resolved.participant_ref == "phone"
 
-    [guardrail_id] = guardrail_ids(first.source)
+    [guardrail_id] = guardrail_ids(first.flow_definition)
     first_digest = first.source_digest
 
     named =
-      first.source
+      first.flow_definition
       |> put_in(["participants", "assistant", "name"], "Billing desk")
       |> put_in(["participants", "phone", "name"], "Front desk")
 
@@ -224,18 +224,18 @@ defmodule Vxpipe.Calls.FlowParticipantNameBoundariesTest do
 
     assert draft.revision == 2
     assert draft.published_at == nil
-    assert map_size(draft.source["participants"]) == map_size(first.source["participants"])
+    assert map_size(draft.flow_definition["participants"]) == map_size(first.flow_definition["participants"])
 
-    assert draft.source["participants"]["assistant"]["name"] == "Billing desk"
-    assert draft.source["participants"]["phone"]["name"] == "Front desk"
-    assert draft.source["participants"]["caller"] == first.source["participants"]["caller"]
-    assert draft.source["media_policy"] == first.source["media_policy"]
+    assert draft.flow_definition["participants"]["assistant"]["name"] == "Billing desk"
+    assert draft.flow_definition["participants"]["phone"]["name"] == "Front desk"
+    assert draft.flow_definition["participants"]["caller"] == first.flow_definition["participants"]["caller"]
+    assert draft.flow_definition["media_policy"] == first.flow_definition["media_policy"]
 
     assert {:ok, old} = Flows.fetch(tenant.key, first.flow_id, 1, available)
-    assert old.source == first.source
+    assert old.flow_definition == first.flow_definition
     assert old.source_digest == first_digest
 
-    assert guardrail_ids(draft.source) == [guardrail_id]
+    assert guardrail_ids(draft.flow_definition) == [guardrail_id]
 
     assert {:ok, current} = Flows.resolve_route(tenant.key, route.key, available)
     assert current.flow_revision == 1
@@ -277,7 +277,7 @@ defmodule Vxpipe.Calls.FlowParticipantNameBoundariesTest do
     assert pinned.plan.flow_revision == 1
     assert pinned.plan.participants["assistant"].prompt == "Help the caller."
 
-    named = put_in(first.source, ["participants", "assistant", "name"], "Billing desk")
+    named = put_in(first.flow_definition, ["participants", "assistant", "name"], "Billing desk")
 
     assert {:ok, draft} =
              Flows.save(tenant.key, named, Keyword.put(options, :flow_id, first.flow_id))

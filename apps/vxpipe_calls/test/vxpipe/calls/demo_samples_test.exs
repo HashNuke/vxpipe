@@ -35,16 +35,13 @@ defmodule Vxpipe.Calls.DemoSamplesTest do
 
     for entry <- entries do
       assert entry.name == "Demo AI Receptionist"
-      assert entry.source.name == entry.name
+      assert entry.flow_definition.name == entry.name
       assert entry.version == 1
-      assert entry.source.schema_version == Vxpipe.CallEngine.FlowDefinition.schema_version()
-      assert entry.source.defaults.model_type == "llm"
+      assert entry.flow_definition.schema_version == Vxpipe.CallEngine.FlowDefinition.schema_version()
+      assert entry.flow_definition.defaults.model_type == "llm"
 
       assert {:ok, flow} =
-               Vxpipe.CallEngine.FlowDefinition.new(entry.source,
-                 resource_id: entry.id,
-                 revision: 1
-               )
+               Vxpipe.CallEngine.FlowDefinition.new(entry.flow_definition, resource_id: entry.id, revision: 1)
 
       assert flow.default_capabilities.model_inference.provider == "google"
       assert flow.default_capabilities.text_to_speech.model == "flux"
@@ -53,10 +50,7 @@ defmodule Vxpipe.Calls.DemoSamplesTest do
 
     assert Enum.all?(DemoSamples.catalog("zenmux"), fn entry ->
              {:ok, flow} =
-               Vxpipe.CallEngine.FlowDefinition.new(entry.source,
-                 resource_id: entry.id,
-                 revision: 1
-               )
+               Vxpipe.CallEngine.FlowDefinition.new(entry.flow_definition, resource_id: entry.id, revision: 1)
 
              flow.default_capabilities.model_inference.provider == "zenmux"
            end)

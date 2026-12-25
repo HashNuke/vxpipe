@@ -72,14 +72,14 @@ defmodule Vxpipe.Console.ElevenLabsServiceActivationTest do
                  options
                )
 
-      published_stt = publication.source["defaults"]["capabilities"]["speech_to_text"]
+      published_stt = publication.flow_definition["defaults"]["capabilities"]["speech_to_text"]
 
       if @vad == :omitted,
         do: refute(Map.has_key?(published_stt, "vad")),
         else: assert(published_stt["vad"] == @vad)
 
       assert {:ok, spec} =
-               FlowDefinition.new(publication.source,
+               FlowDefinition.new(publication.flow_definition,
                  resource_id: publication.flow_id,
                  revision: publication.revision
                )
@@ -197,7 +197,7 @@ defmodule Vxpipe.Console.ElevenLabsServiceActivationTest do
                )
 
       assert {:ok, spec} =
-               FlowDefinition.new(publication.source,
+               FlowDefinition.new(publication.flow_definition,
                  resource_id: publication.flow_id,
                  revision: publication.revision
                )

@@ -22,14 +22,14 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
              | :call_duration_settings_unavailable
              | :registries_unavailable
              | :mcp_catalog_unavailable}
-  def compile(flow, invocation, options) when is_list(options) do
+  def compile(flow_definition, invocation, options) when is_list(options) do
     with {:ok, registries} <- registries(options),
          {:ok, duration_options} <-
            CallDurationSettings.compiler_options(invocation.tenant_id, options),
-         {:ok, flow, engine_options} <- engine_options(flow, invocation.tenant_id, options),
+         {:ok, flow_definition, engine_options} <- engine_options(flow_definition, invocation.tenant_id, options),
          {:ok, plan} <-
            CallEngine.compile_flow(
-             flow,
+             flow_definition,
              invocation,
              registries,
              engine_options ++ duration_options ++ Keyword.take(options, [:draft_validation])
@@ -49,16 +49,16 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
     end
   end
 
-  defp engine_options(flow, tenant, options) do
+  defp engine_options(flow_definition, tenant, options) do
     case Keyword.fetch(options, :mcp_catalog_store) do
-      {:ok, catalog_store} -> {:ok, flow, [mcp_catalog_store: catalog_store]}
-      :error -> saved_catalog_options(flow, tenant, options)
+      {:ok, catalog_store} -> {:ok, flow_definition, [mcp_catalog_store: catalog_store]}
+      :error -> saved_catalog_options(flow_definition, tenant, options)
     end
   end
 
-  defp saved_catalog_options(flow, tenant, options) do
+  defp saved_catalog_options(flow_definition, tenant, options) do
     remote? =
-      Enum.any?(flow.participants, fn {_key, participant} ->
+      Enum.any?(flow_definition.participants, fn {_key, participant} ->
         Enum.any?(participant.tools, fn {_name, selection} -> selection.type == :mcp end)
       end)
 
@@ -66,12 +66,12 @@ defmodule Vxpipe.Calls.CallPlanCompiler do
       with {:ok, records} <- SavedMCPCatalog.records(tenant, options),
            {:ok, catalog} <- SavedMCPCompilationCatalog.from_records(tenant, records) do
         {upgraded, sources} =
-          SavedMCPToolNames.prepare_registration(flow, SavedMCPToolNames.from_records(records))
+          SavedMCPToolNames.prepare_registration(flow_definition, SavedMCPToolNames.from_records(records))
 
         {:ok, upgraded, [mcp_catalog_store: catalog, prompt_sources: sources]}
       end
     else
-      {:ok, flow, []}
+      {:ok, flow_definition, []}
     end
   end
 end

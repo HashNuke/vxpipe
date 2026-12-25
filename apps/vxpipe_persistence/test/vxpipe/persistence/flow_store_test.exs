@@ -97,7 +97,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     assert {:ok, second} =
              Flows.save(tenant.key, Map.put(flow_input(), :name, "Ready"), edit_options)
 
-    assert {:ok, third} = Flows.save(tenant.key, second.source, edit_options)
+    assert {:ok, third} = Flows.save(tenant.key, second.flow_definition, edit_options)
     assert third.publication.version == nil
     assert third.publication.history == []
 
@@ -111,7 +111,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     assert event.version == 1
 
     assert {:ok, changed} =
-             Flows.save(tenant.key, Map.put(third.source, "name", "Changed"), edit_options)
+             Flows.save(tenant.key, Map.put(third.flow_definition, "name", "Changed"), edit_options)
 
     assert changed.publication.version == 1
     assert changed.publication.unpublished_changes
@@ -122,7 +122,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
 
     assert listed.published_version == 1
     assert listed.unpublished_changes
-    assert {:ok, reverted} = Flows.save(tenant.key, third.source, edit_options)
+    assert {:ok, reverted} = Flows.save(tenant.key, third.flow_definition, edit_options)
     refute reverted.publication.unpublished_changes
 
     assert {:ok, {_, [listed], _}} =
@@ -184,8 +184,8 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     assert {:ok, %{flow: opened, participant_key_floor: 7}} =
              Vxpipe.Calls.fetch_operator_flow(operator, tenant.key, first.flow_id, options)
 
-    assert opened.source == second.source
-    refute Map.has_key?(opened.source, "participant_key_sequence")
+    assert opened.flow_definition == second.flow_definition
+    refute Map.has_key?(opened.flow_definition, "participant_key_sequence")
     assert {:ok, 7} = FlowStore.participant_key_floor(Repo, tenant.key, first.flow_id, 2)
     assert {:ok, 0} = FlowStore.participant_key_floor(Repo, tenant.key, first.flow_id, 0)
     assert {:ok, 0} = FlowStore.participant_key_floor(Repo, "other-tenant", first.flow_id, 2)
@@ -223,21 +223,21 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
 
     editor =
       Task.async(fn ->
-        renamed = put_in(first.source, ["participants", "assistant", "name"], "Front desk")
+        renamed = put_in(first.flow_definition, ["participants", "assistant", "name"], "Front desk")
         Flows.save(tenant.key, renamed, Keyword.put(update, :uuid_generator, route_id))
       end)
 
     assert_receive {:building_route, writer}, 5_000
 
     added =
-      first.source
-      |> put_in(["participants", "p1"], first.source["participants"]["assistant"])
+      first.flow_definition
+      |> put_in(["participants", "p1"], first.flow_definition["participants"]["assistant"])
       |> Map.put("participant_key_sequence", 1)
 
     assert {:ok, winner} = Flows.save(tenant.key, added, update)
     send(writer, :continue_save)
     assert Task.await(editor) == {:error, :revision_conflict}
-    assert winner.source == added
+    assert winner.flow_definition == added
     assert {:error, :not_found} = Flows.fetch(tenant.key, first.flow_id, 3, options)
   end
 
@@ -259,7 +259,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
       assert {:ok, draft} =
                Flows.save(
                  tenant.key,
-                 Map.put(first.source, "name", "Version #{number}"),
+                 Map.put(first.flow_definition, "name", "Version #{number}"),
                  edit_options
                )
 
@@ -276,7 +276,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     assert restored.publication.revision == first.revision
     assert restored.publication.unpublished_changes
     assert Enum.map(restored.publication.history, & &1.version) == [5, 4, 3]
-    assert restored.source == initial.source
+    assert restored.flow_definition == initial.flow_definition
 
     assert {:error, :not_found} =
              Flows.fetch("another-tenant", first.flow_id, first.revision, options)
@@ -295,7 +295,7 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
     assert {:ok, changed} =
              Flows.save(
                tenant.key,
-               Map.put(draft.source, "name", "Next"),
+               Map.put(draft.flow_definition, "name", "Next"),
                Keyword.put(options, :flow_id, draft.flow_id)
              )
 
@@ -368,8 +368,8 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
 
     assert second.revision == 2
     assert {:ok, stored_first} = Flows.fetch(tenant.key, first.flow_id, 1, options)
-    assert stored_first.source["name"] == "First"
-    assert second.source["name"] == "Second"
+    assert stored_first.flow_definition["name"] == "First"
+    assert second.flow_definition["name"] == "Second"
 
     assert {:ok, published_second} =
              Flows.publish(tenant.key, second.flow_id, 2, options)
@@ -404,17 +404,17 @@ defmodule Vxpipe.Persistence.FlowStoreTest do
           })
 
         assert {:ok, saved} = Flows.save(tenant.key, input, save_options)
-        assert saved.source["defaults"]["capabilities"]["speech_to_text"]["vad"] == vad
+        assert saved.flow_definition["defaults"]["capabilities"]["speech_to_text"]["vad"] == vad
 
         assert {:ok, published} =
                  Flows.publish(tenant.key, saved.flow_id, saved.revision, options)
 
-        assert published.source == saved.source
+        assert published.flow_definition == saved.flow_definition
 
         assert {:ok, fetched} =
                  Flows.fetch(tenant.key, saved.flow_id, saved.revision, options)
 
-        assert fetched.source == saved.source
+        assert fetched.flow_definition == saved.flow_definition
         saved.flow_id
       end)
 

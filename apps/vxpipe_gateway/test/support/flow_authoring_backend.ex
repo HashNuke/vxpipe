@@ -50,7 +50,7 @@ defmodule Vxpipe.Gateway.TestFlowAuthoringBackend do
       flow_id: id,
       revision: version,
       schema_version: "20260915.01",
-      source: %{private: "must-not-echo"},
+      flow_definition: %{private: "must-not-echo"},
       source_digest: "digest",
       compiled_metadata: %{private: "must-not-echo"},
       validation_errors: [%{"reason" => "must-not-echo"}],

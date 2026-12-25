@@ -81,7 +81,7 @@ defmodule Vxpipe.Persistence.DataDestinationRetirement do
 
   defp urls(repo, query) do
     sources =
-      repo.all(from(r in query, select: fragment("?->'participants'", r.source)), @private)
+      repo.all(from(r in query, select: fragment("?->'participants'", r.flow_definition)), @private)
 
     for participants <- sources,
         is_map(participants),

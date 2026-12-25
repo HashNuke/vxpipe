@@ -54,7 +54,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
       Vxpipe.Calls.save_authorized_flow(
         context.actor,
         context.tenant.key,
-        entry.source,
+        entry.flow_definition,
         context.options
       )
 
@@ -62,7 +62,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
       Vxpipe.Calls.save_authorized_flow(
         context.actor,
         context.tenant.key,
-        Map.put(entry.source, :name, "Renamed"),
+        Map.put(entry.flow_definition, :name, "Renamed"),
         Keyword.put(context.options, :flow_id, first.flow_id)
       )
 
@@ -70,7 +70,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
       Vxpipe.Calls.save_authorized_flow(
         context.actor,
         context.tenant.key,
-        entry.source,
+        entry.flow_definition,
         context.options
       )
 
@@ -78,7 +78,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
       Vxpipe.Calls.save_authorized_flow(
         context.actor,
         context.tenant.key,
-        entry.source,
+        entry.flow_definition,
         context.options
       )
 
@@ -118,7 +118,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
         Vxpipe.Calls.save_authorized_flow(
           context.actor,
           context.tenant.key,
-          Map.put(entry.source, :name, "Unrelated #{n}"),
+          Map.put(entry.flow_definition, :name, "Unrelated #{n}"),
           context.options
         )
     end
@@ -131,7 +131,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
       Vxpipe.Calls.save_authorized_flow(
         context.actor,
         context.tenant.key,
-        Map.put(entry.source, :name, "Customized"),
+        Map.put(entry.flow_definition, :name, "Customized"),
         Keyword.put(context.options, :flow_id, sample.flow_id)
       )
 
@@ -171,7 +171,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
                DemoSamples.install(context.actor, context.tenant.key, context.options)
 
       assert {:ok, flow} = FlowStore.fetch_revision(Repo, context.tenant.key, id, 1)
-      capabilities = flow.source["defaults"]["capabilities"]
+      capabilities = flow.flow_definition["defaults"]["capabilities"]
 
       assert Map.new(capabilities, fn {kind, selection} -> {kind, selection["provider"]} end) ==
                @expected
@@ -206,7 +206,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
                  1
                )
 
-      assert source.source["defaults"]["capabilities"]["model_inference"]["provider"] == @provider
+      assert source.flow_definition["defaults"]["capabilities"]["model_inference"]["provider"] == @provider
     end
   end
 
@@ -235,7 +235,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
              Vxpipe.Calls.save_authorized_flow(
                context.actor,
                context.tenant.key,
-               entry.source,
+               entry.flow_definition,
                context.options
                |> Keyword.put(:flow_id, id)
              )
@@ -272,7 +272,7 @@ defmodule Vxpipe.Persistence.DemoSamplesTest do
 
     {:ok, flow} = FlowStore.fetch_revision(Repo, context.tenant.key, id, 1)
 
-    assert Enum.all?(flow.source["defaults"]["capabilities"], fn {_, config} ->
+    assert Enum.all?(flow.flow_definition["defaults"]["capabilities"], fn {_, config} ->
              config["credential_name"] == "alternate"
            end)
   end

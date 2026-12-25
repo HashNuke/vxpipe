@@ -7,7 +7,7 @@ import { createEditorApi } from "./editor-api";
 import { validateSource } from "./validation";
 
 const reply = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status }));
-const stored = { flow_id: "hello", revision: 2, latest_revision: 3, published_revision: 1, source: editorFixture.flowDefinition };
+const stored = { flow_id: "hello", revision: 2, latest_revision: 3, published_revision: 1, flow_definition: editorFixture.flowDefinition };
 
 test("reads immutable source and historical metadata with scoped, abortable requests", async () => {
   const fetch = vi.fn(() => reply({ flow: stored }));
@@ -33,7 +33,7 @@ test("create, append and publish use exact bodies and CSRF; failures retain fiel
   const signal = new AbortController().signal;
   const request = { id: 1, action: "save" as const, flowDefinition: editorFixture.flowDefinition };
   expect(await api.execute(request, signal)).toEqual({ status: 201, flowId: "hello", revision: 2 });
-  expect(fetch).toHaveBeenLastCalledWith("/api/tenants/tenant/flows", expect.objectContaining({ method: "POST", headers: expect.objectContaining({ "x-csrf-token": "csrf" }), body: JSON.stringify({ source: editorFixture.flowDefinition, prompt_mentions_version: 1 }) }));
+  expect(fetch).toHaveBeenLastCalledWith("/api/tenants/tenant/flows", expect.objectContaining({ method: "POST", headers: expect.objectContaining({ "x-csrf-token": "csrf" }), body: JSON.stringify({ flow_definition: editorFixture.flowDefinition, prompt_mentions_version: 1 }) }));
   await api.execute({ ...request, flowId: "hello" }, signal);
   expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining("/flows/hello"), expect.objectContaining({ method: "PUT" }));
   await api.execute({ ...request, action: "publish", flowId: "hello", revision: 2 }, signal);
@@ -74,7 +74,7 @@ test("a no-op editor save preserves an API-authored integer enum beyond Number p
     } } } },
   };
   // Use the actual JSON spelling returned by the server, not an already rounded JS number.
-  const response = JSON.stringify({ flow: { ...stored, source: flowDefinition } })
+  const response = JSON.stringify({ flow: { ...stored, flow_definition: flowDefinition } })
     .replace('"EXACT_INTEGER"', "9007199254740993");
   const fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
     init?.method === "PUT" ? reply({ flow: stored }, 201) : Promise.resolve(new Response(response)));
@@ -126,14 +126,14 @@ test("reads and writes publication metadata independently from immutable revisio
 
 test("a previous-schema response is rejected on schema_version", async () => {
   const flowDefinition = { ...editorFixture.flowDefinition, schema_version: "20261004.01" };
-  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, latest_revision: stored.revision, source: flowDefinition } }));
+  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, latest_revision: stored.revision, flow_definition: flowDefinition } }));
   const signal = new AbortController().signal;
   await expect(api.read("hello", signal)).rejects.toThrow(/schema version/i);
 });
 
 test("viewing a specific revision shows the standard saved revision notice", async () => {
   const flowDefinition = structuredClone(editorFixture.flowDefinition);
-  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, source: flowDefinition } }));
+  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, flow_definition: flowDefinition } }));
   const snapshot = await api.read("hello", new AbortController().signal, stored.revision);
   expect(snapshot.document.notice).toBe("Viewing revision 2. This saved revision is read-only.");
 });
@@ -143,7 +143,7 @@ test("save returns assigned question IDs from the exact written revision", async
   const q = { question: "In scope?", required_answer: "yes" as const };
   const draft = setGuardrailQuestions(editorFixture, "intake", "before_turn", [q]);
   const written = setGuardrailQuestions(draft, "intake", "before_turn", [{ ...q, id: "q_saved" }]);
-  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, source: written.flowDefinition } }, 201));
+  const api = createEditorApi("tenant", "csrf", () => reply({ flow: { ...stored, flow_definition: written.flowDefinition } }, 201));
   const result = await api.execute({ id: 1, action: "save", flowDefinition: draft.flowDefinition }, new AbortController().signal);
   expect(result.savedSource).toEqual(written.flowDefinition);
 });
@@ -166,7 +166,7 @@ test("a revision fetch decodes persisted draft issues on read", async () => {
 test("reads a literal __proto__ participant and its missing summary with exact integer source", async () => {
   const participant = { ...editorFixture.flowDefinition.participants.intake, exact_integer: "EXACT_INTEGER" };
   const flowDefinition = { ...editorFixture.flowDefinition, participants: { ["__proto__"]: participant } };
-  const response = JSON.stringify({ flow: { ...stored, source: flowDefinition, voice_summaries: {
+  const response = JSON.stringify({ flow: { ...stored, flow_definition: flowDefinition, voice_summaries: {
     defaults: {}, participants: { ["__proto__"]: { text_to_speech: null } },
   } } }).replaceAll('"__proto__"', '"__pr\\u006fto__"').replace('"EXACT_INTEGER"', "9007199254740993");
 

@@ -63,7 +63,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
     assert call.plan.participants["assistant"].capabilities.model_inference.provider == "google"
     assert call.plan.participants["caller"].capabilities.speech_to_text.provider == "deepgram"
     refute :erlang.term_to_binary(call) =~ "inline-private-marker"
-    refute JSON.encode!(draft.source) =~ "inline-private-marker"
+    refute JSON.encode!(draft.flow_definition) =~ "inline-private-marker"
 
     assert {:ok, claim} =
              Calls.claim_join_token(
@@ -182,7 +182,7 @@ defmodule Vxpipe.Persistence.InlineTenantVoiceTest do
       assert {:ok, current} =
                Calls.fetch_flow(ctx.tenant.key, draft.flow_id, 1, options)
 
-      assert current.source == draft.source
+      assert current.flow_definition == draft.flow_definition
       refute_received :authoring_inference
     end
   end

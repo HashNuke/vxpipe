@@ -38,11 +38,11 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
             voice_id: String.t()
           }
         ]
-  def voice_fields(source) when is_map(source) do
-    defaults_parent = value(source, "defaults")
+  def voice_fields(flow_definition) when is_map(flow_definition) do
+    defaults_parent = value(flow_definition, "defaults")
     defaults = value(defaults_parent, "capabilities")
     default_model_type = value(defaults_parent, "model_type")
-    participants = value(source, "participants") || %{}
+    participants = value(flow_definition, "participants") || %{}
 
     agents =
       for {id, agent} <- Enum.sort(participants),
@@ -60,8 +60,8 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
           do: field
 
     initial_human =
-      value(value(source, "incoming_call"), "caller") ||
-        value(value(source, "outgoing_call"), "callee")
+      value(value(flow_definition, "incoming_call"), "caller") ||
+        value(value(flow_definition, "outgoing_call"), "callee")
 
     humans =
       for {id, human} <- Enum.sort(participants),
@@ -122,7 +122,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
   def cached(%FlowRevision{} = stored, repository) do
     empty = %{participants: %{}, defaults: %{}}
 
-    case voice_fields(stored.source) do
+    case voice_fields(stored.flow_definition) do
       [] ->
         {:ok, empty}
 
@@ -225,7 +225,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummaries do
       end
 
       result =
-        for field <- voice_fields(stored.source),
+        for field <- voice_fields(stored.flow_definition),
             response = cached_response(by_key[field.field_key], field) || lookup.(field),
             into: %{},
             do: {field.field_key, response}

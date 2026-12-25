@@ -128,7 +128,7 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
             number <= through_revision,
             reduce: 0 do
           high ->
-            max(high, Vxpipe.Calls.FlowKeySequence.floor(revision.source))
+            max(high, Vxpipe.Calls.FlowKeySequence.floor(revision.flow_definition))
         end
 
       {:ok, floor}
@@ -160,7 +160,7 @@ defmodule Vxpipe.Calls.TestMemoryRepository do
 
         kept_keys =
           Enum.map(
-            Vxpipe.Calls.FlowVoiceSummaries.voice_fields(revision.source),
+            Vxpipe.Calls.FlowVoiceSummaries.voice_fields(revision.flow_definition),
             & &1.field_key
           )
 
