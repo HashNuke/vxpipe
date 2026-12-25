@@ -25,7 +25,7 @@ function recoveryFixture(brokenLogo: boolean, outage: boolean) {
     const inventory = await response.json();
     if (url.searchParams.get("category") === "calendar") {
       inventory.page.items = [{ id: "tools", kind: "mcp", name: "Tools server", connection: { endpoint: "https://mcp.example.test/mcp" },
-        connections: [], mcp_connections: [], can_connect: false, logo_url: "https://127.0.0.1:1/missing-logo.png" }];
+        connections: [], mcp_connections: [], can_connect: false }];
       Object.assign(inventory.page.pagination, { total_items: 1, start_index: 1, end_index: 1 });
     }
     return Response.json(inventory);

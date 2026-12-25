@@ -114,7 +114,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.PageTest do
     assert {:ok, ^page} = Page.validate(page, continuation)
   end
 
-  test "URL fields must satisfy URI format in addition to their HTTPS prefix" do
+  test "invalid URLs and malformed artwork identifiers are rejected" do
     page =
       @examples
       |> Path.join("integrations-directory.search.example.json")
@@ -127,7 +127,8 @@ defmodule Vxpipe.Console.IntegrationsDirectory.PageTest do
     for invalid <- [
           put_in(mcp, ["connection", "endpoint"], "https://not a host/mcp"),
           Map.put(mcp, "documentation_url", "https://not a host"),
-          Map.put(mcp, "logo_url", "https://not a host/logo.png"),
+          Map.put(mcp, "asset_key", "../other"),
+          Map.put(mcp, "asset_format", "png?query"),
           Map.put(mcp, "setup_url", "https://not a host/setup")
         ] do
       assert {:error, :invalid_page} =

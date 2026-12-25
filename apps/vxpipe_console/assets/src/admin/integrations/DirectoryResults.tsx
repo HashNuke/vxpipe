@@ -53,7 +53,7 @@ export function DirectoryResults({
       {items.length === 0 ? hasSipRows ? null : <div className="service-directory-empty" role="status"><h3>{connected ? "No connected integrations" : "No matching integrations"}</h3><p>{connected ? "Browse AI models or Telephony to connect an integration." : "Try a different search or category."}</p></div> : <div className="service-directory-list">{items.map(item => {
         const native = item.provider;
         return <article className="service-directory-row" aria-label={item.name} key={item.id}>
-          {native ? <ServiceLogo provider={native} name={item.name} /> : <DirectoryLogo key={item.logoUrl ?? "none"} url={item.logoUrl} />}
+          {native ? <ServiceLogo key={item.logoUrl ?? native} provider={native} name={item.name} logoUrl={item.logoUrl} /> : <DirectoryLogo key={item.logoUrl ?? "none"} url={item.logoUrl} />}
           <div className="service-directory-name"><h3>{item.name}</h3>{native && item.capabilities.length > 0 ? <div className="setup-tags service-directory-capabilities">{item.capabilities.map(capability => <span key={capability}>{capabilityLabels[capability]}</span>)}</div> : <p>{item.summary}</p>}</div>
           <div className="directory-row-actions">{item.mcpConnections.map(connection => {
             const { inheritedReadOnly } = connection;

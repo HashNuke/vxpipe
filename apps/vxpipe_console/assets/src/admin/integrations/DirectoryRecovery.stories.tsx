@@ -8,7 +8,6 @@ const meta = { title: "Vxpipe/Console/Integrations/Directory recovery", componen
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// Browsers block this local unsafe port before network I/O.
 export const BrokenLogo: Story = { args: { brokenLogo: true } };
 
 export const DirectoryUnavailable: Story = { args: { outage: true } };

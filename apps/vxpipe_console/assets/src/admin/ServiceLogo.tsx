@@ -53,26 +53,30 @@ const serviceFavicons: Record<ServiceProvider, string | null> = {
 export function ServiceLogo({
   name,
   provider,
+  logoUrl,
 }: {
   name: string;
   provider: ServiceProvider;
+  logoUrl?: string;
 }) {
-  const [failedIcon, setFailedIcon] = useState<string | null>(null);
-  const favicon = serviceFavicons[provider];
-  const showFavicon = favicon !== null && failedIcon !== favicon;
+  const [storedFailed, setStoredFailed] = useState(false);
+  const [bundledFailed, setBundledFailed] = useState(false);
+  const stored = storedFailed ? undefined : logoUrl;
+  const favicon = stored ?? (bundledFailed ? null : serviceFavicons[provider]);
 
   return (
     <span
       aria-label={`${name} service logo`}
       className={`service-logo service-logo--${provider}`}
-      data-logo-source={showFavicon ? "official" : "placeholder"}
+      data-logo-source={favicon ? "official" : "placeholder"}
       role="img"
     >
-      {showFavicon ? (
+      {favicon ? (
         <img
           alt=""
           className="service-logo-image"
-          onError={() => setFailedIcon(favicon)}
+          referrerPolicy="no-referrer"
+          onError={() => stored ? setStoredFailed(true) : setBundledFailed(true)}
           src={favicon}
         />
       ) : (

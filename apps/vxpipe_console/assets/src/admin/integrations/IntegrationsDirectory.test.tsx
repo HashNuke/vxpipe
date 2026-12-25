@@ -11,6 +11,32 @@ const page = { ...local, directory_status: "available", local_items: [], page: {
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 describe("production integrations directory", () => {
+  it("uses the stored native logo and falls back to the bundled artwork if it fails", async () => {
+    const logo = "https://storage.vxpipe.com/icons/google-ai/logo.png";
+    const inventory = { ...page, page: { ...page.page, items: [{ ...row, id: "google-ai", asset_key: "google-ai", asset_format: "png", logo_url: "https://vendor.invalid/bad.png" }] } };
+    render(<MemoryRouter initialEntries={["/platform/services/ai"]}><IntegrationsDirectory tenantKey={null} fetchImpl={async () => response(inventory)} onManage={vi.fn()} /></MemoryRouter>);
+    const card = await screen.findByRole("article", { name: row.name });
+    const image = card.querySelector("img")!;
+    expect(image).toHaveAttribute("src", logo);
+    expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+    fireEvent.error(image);
+    expect(card.querySelector("img")).toHaveAttribute("src", expect.stringContaining("google-ai-studio"));
+    fireEvent.error(card.querySelector("img")!);
+    expect(card.querySelector("img")).toBeNull();
+  });
+
+  it("ignores vendor source URLs and uses bundled icons when no logo is published", async () => {
+    const mistral = { ...row, id: "mistral", name: "Mistral", connection: { provider_id: "mistral" }, asset_key: "..", asset_format: "png", icon_url: "https://mistral.ai/favicon.ico" };
+    const morse = { ...row, id: "morse-code-api", name: "MorseCode API", connection: { provider_id: "morse_code_api" } };
+    const inventory = { ...local, local_items: [mistral, morse] };
+    render(<MemoryRouter initialEntries={["/platform/services/ai"]}><IntegrationsDirectory tenantKey={null} fetchImpl={async () => response(inventory)} onManage={vi.fn()} /></MemoryRouter>);
+    const brand = await screen.findByRole("article", { name: "Mistral" });
+    expect(brand.querySelector("img")).toHaveAttribute("src", expect.stringContaining("mistral.png"));
+    const fallback = screen.getByRole("article", { name: "MorseCode API" });
+    expect(fallback.querySelector("img")).toBeNull();
+    expect(fallback.querySelector("[data-logo-source]")).toHaveAttribute("data-logo-source", "placeholder");
+  });
+
   it.each([
     ["/platform/services/ai", "AI models"],
     ["/platform/services/search?q=model", "Search results"],
@@ -41,10 +67,10 @@ describe("production integrations directory", () => {
   });
 
   it("replaces failed directory logos with a neutral icon and retries a new logo URL", async () => {
-    let logo = "https://logos.example.test/missing.png";
+    let format = "png";
     const fetcher = vi.fn(async (url: RequestInfo | URL) => response(String(url).endsWith("/categories") ? { categories: [] } : {
       ...page, tenant: { key: "tenant-a", name: "Tenant A" }, mcp_connections: [],
-      page: { ...page.page, items: [{ id: "tools", kind: "mcp", name: "Tools server", connection: { endpoint: "https://mcp.example.test/mcp" }, connections: [], mcp_connections: [], can_connect: false, logo_url: logo }] },
+      page: { ...page.page, items: [{ id: "tools", kind: "mcp", name: "Tools server", connection: { endpoint: "https://mcp.example.test/mcp" }, connections: [], mcp_connections: [], can_connect: false, asset_key: "tools", asset_format: format }] },
     }));
     const view = (revision: number) => <MemoryRouter initialEntries={["/t/tenant-a/services/calendar"]}><IntegrationsDirectory tenantKey="tenant-a" fetchImpl={fetcher} onManage={vi.fn()} revision={revision} /></MemoryRouter>;
     const { rerender } = render(view(1));
@@ -54,9 +80,9 @@ describe("production integrations directory", () => {
     fireEvent.error(image);
     expect(article.querySelector("img")).toBeNull();
     expect(article.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    logo = "https://logos.example.test/replacement.png";
+    format = "svg";
     rerender(view(2));
-    await waitFor(() => expect(article.querySelector("img")).toHaveAttribute("src", logo));
+    await waitFor(() => expect(article.querySelector("img")).toHaveAttribute("src", "https://storage.vxpipe.com/icons/tools/logo.svg"));
   });
 
   it.each(["invalid_cursor", "cursor_mismatch"])("restarts %s pages while preserving the search", async code => {

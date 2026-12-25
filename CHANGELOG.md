@@ -4,6 +4,7 @@
 
 ### Changed
 
+- The integrations page shows logos from VxPipe storage and uses bundled artwork or the plug icon when a logo is missing or unavailable.
 - Console now fetches integrations from `https://directory.vxpipe.com`. You can remove `VXPIPE_INTEGRATIONS_DIRECTORY_ORIGIN` from existing deployments.
 - On an empty installation, Console opens guided setup for a Demo tenant automatically. Creating a tenant by name opens the same guide for that tenant, with options to connect services or go straight to its dashboard.
 - The first-account form now labels the **Local setup proof** field **Setup token**.

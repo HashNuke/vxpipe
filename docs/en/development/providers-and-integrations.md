@@ -232,6 +232,13 @@ bounds and the adapter filter before counting and paginating. A new VxPipe
 release needs no matching directory release or version registration. Console
 checks each returned provider against the installed registry before use.
 
+For AI, telephony and MCP entries with published artwork, the directory returns
+`asset_key` (the integration slug) and `asset_format` (the file extension). Console
+loads `https://storage.vxpipe.com/icons/<asset_key>/logo.<asset_format>`. If the
+directory is unavailable, the fields are missing or the image fails to load,
+Console uses bundled provider artwork or the default plug. Vendor icon URLs
+in definitions are for the importer only.
+
 Console reads `https://directory.vxpipe.com/v1/categories` and
 `https://directory.vxpipe.com/v1/integrations`. Schema version 1 supports
 fixed HTTPS URLs, labeled dropdowns and custom URL setup.
