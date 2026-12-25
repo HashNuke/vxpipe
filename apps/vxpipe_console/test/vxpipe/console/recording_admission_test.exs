@@ -5,8 +5,8 @@ defmodule Vxpipe.Console.RecordingAdmissionTest do
 
   alias Vxpipe.CallEngine.{
     CallInvocation,
-    FlowDefinition,
-    FlowDefinitionCompiler,
+    Flow,
+    FlowCompiler,
     RoomRecording,
     TestCallStartup
   }
@@ -189,7 +189,7 @@ defmodule Vxpipe.Console.RecordingAdmissionTest do
     input =
       Map.merge(
         %{
-          schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+          schema_version: Vxpipe.CallEngine.Flow.schema_version(),
           incoming_call: %{caller: "caller", handled_by: "receiver"},
           wait_sounds: nil,
           defaults: %{model_type: "llm", capabilities: %{}},
@@ -198,7 +198,7 @@ defmodule Vxpipe.Console.RecordingAdmissionTest do
         policy
       )
 
-    assert {:ok, spec} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    assert {:ok, spec} = Flow.new(input, resource_id: "support", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -207,7 +207,7 @@ defmodule Vxpipe.Console.RecordingAdmissionTest do
                actor_id: "actor"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
     plan
   end
 end

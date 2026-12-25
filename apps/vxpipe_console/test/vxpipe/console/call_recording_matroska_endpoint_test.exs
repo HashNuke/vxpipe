@@ -338,7 +338,7 @@ defmodule Vxpipe.Console.CallRecordingMatroskaEndpointTest do
 
   defp spec_source do
     %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Matroska endpoint acceptance",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{

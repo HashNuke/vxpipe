@@ -7,7 +7,7 @@ defmodule Vxpipe.Calls.Flows do
   A tenant key argument by itself is a resource locator, not authentication.
   """
 
-  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, Error}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, Error}
 
   alias Vxpipe.Calls.{
     CallPlanCompiler,
@@ -32,43 +32,43 @@ defmodule Vxpipe.Calls.Flows do
   @prompt_mentions_version 1
 
   @spec save(String.t(), map(), keyword()) :: {:ok, FlowRevision.t()} | {:error, term()}
-  def save(tenant_key, flow_definition, options \\ [])
+  def save(tenant_key, source, options \\ [])
 
-  def save(tenant_key, flow_definition, options) when is_map(flow_definition) do
-    with {:ok, flow_repository, flow_definition} <- draft_inputs(tenant_key, flow_definition, options),
+  def save(tenant_key, source, options) when is_map(source) do
+    with {:ok, flow_repository, source} <- draft_inputs(tenant_key, source, options),
          {:ok, flow_id} <- flow_id(flow_repository, options) do
-      save_loop(flow_repository, tenant_key, flow_id, flow_definition, options, @maximum_attempts)
+      save_loop(flow_repository, tenant_key, flow_id, source, options, @maximum_attempts)
     end
   end
 
   def save(_tenant_key, _source, _options), do: {:error, :invalid_flow_source}
 
-  def validate(tenant_key, flow_definition, options) when is_map(flow_definition) do
-    with {:ok, repository, flow_definition} <- draft_inputs(tenant_key, flow_definition, options),
+  def validate(tenant_key, source, options) when is_map(source) do
+    with {:ok, repository, source} <- draft_inputs(tenant_key, source, options),
          {:ok, id, next} <- validation_target(repository, tenant_key, options),
          {:ok, prepared, prior, _assigned} <-
-           prepare_source(repository, tenant_key, id, next, flow_definition, options, nil),
+           prepare_source(repository, tenant_key, id, next, source, options, nil),
          {:ok, checked} <- check_draft(tenant_key, id, next, prepared, prior, options) do
-      flow_definition = checked.flow_definition
+      flow = checked.flow
 
       {:ok,
        %{
          validation_errors: checked.errors,
-         publication_blockers: checked.errors ++ publication_issues(flow_definition, tenant_key, options),
+         publication_blockers: checked.errors ++ publication_issues(flow, tenant_key, options),
          validation_warnings: checked.warnings,
          effective: %{
-           direction: flow_definition.direction,
-           record_audio: flow_definition.media_policy.record_audio,
-           save_transcripts: flow_definition.media_policy.save_transcripts,
+           direction: flow.direction,
+           record_audio: flow.media_policy.record_audio,
+           save_transcripts: flow.media_policy.save_transcripts,
            max_duration_ms: checked.max_duration_ms,
-           attempt_timeout_ms: flow_definition.transfer_policy.attempt_timeout_ms
+           attempt_timeout_ms: flow.transfer_policy.attempt_timeout_ms
          }
        }}
     end
   end
 
-  defp publication_issues(flow_definition, tenant_key, options) do
-    case Vxpipe.Calls.DataRequestPolicy.publication(flow_definition, tenant_key, options) do
+  defp publication_issues(flow, tenant_key, options) do
+    case Vxpipe.Calls.DataRequestPolicy.publication(flow, tenant_key, options) do
       {:ok, _bindings} -> []
       {:error, %Error{} = error} -> [Error.to_public(error)]
     end
@@ -86,16 +86,16 @@ defmodule Vxpipe.Calls.Flows do
     end
   end
 
-  defp draft_inputs(tenant_key, flow_definition, options) do
-    with :ok <- public_source(flow_definition),
+  defp draft_inputs(tenant_key, source, options) do
+    with :ok <- public_source(source),
          {:ok, credential_repository} <- Repositories.fetch(options, :credential_repository),
          {:ok, _tenant} <-
            Repositories.call(credential_repository, :fetch_tenant, [tenant_key]),
          {:ok, flow_repository} <-
            Repositories.fetch(options, :flow_repository),
-         {:ok, flow_definition} <- json_safe(flow_definition),
-         :ok <- validate_voice_requirements(flow_definition, options) do
-      {:ok, flow_repository, flow_definition}
+         {:ok, source} <- json_safe(source),
+         :ok <- validate_voice_requirements(source, options) do
+      {:ok, flow_repository, source}
     else
       {:error, :not_found} -> {:error, :tenant_not_found}
       {:error, _reason} = error -> error
@@ -118,8 +118,8 @@ defmodule Vxpipe.Calls.Flows do
     with {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, stored} <-
            Repositories.call(repository, :fetch_revision, [tenant_key, flow_id, revision]),
-         {:ok, flow_definition} <- FlowDefinition.new(stored.flow_definition, resource_id: flow_id, revision: revision),
-         {:ok, current, references} <- FlowCallerIds.check(flow_definition, tenant_key, options) do
+         {:ok, flow} <- Flow.new(stored.source, resource_id: flow_id, revision: revision),
+         {:ok, current, references} <- FlowCallerIds.check(flow, tenant_key, options) do
       errors =
         Enum.reject(stored.validation_errors, &FlowCallerIds.stored_issue?/1) ++
           Enum.map(current, &Error.to_public/1)
@@ -127,12 +127,12 @@ defmodule Vxpipe.Calls.Flows do
       if errors != [] and errors == stored.validation_errors and references == %{} do
         {:error, {:flow_not_publishable, errors}}
       else
-        publish_checked(repository, flow_definition, stored, errors, references, options)
+        publish_checked(repository, flow, stored, errors, references, options)
       end
     end
   end
 
-  defp publish_checked(repository, flow_definition, stored, errors, references, options) do
+  defp publish_checked(repository, flow, stored, errors, references, options) do
     lock_options =
       Keyword.merge(options,
         outbound_number_required?: errors == [],
@@ -140,11 +140,11 @@ defmodule Vxpipe.Calls.Flows do
         caller_id_service_references: references
       )
 
-    with :ok <- validate_voice_requirements(stored.flow_definition, options),
+    with :ok <- validate_voice_requirements(stored.source, options),
          {:ok, _requests} <-
-           Vxpipe.Calls.DataRequestPolicy.publication(flow_definition, stored.tenant_key, options),
+           Vxpipe.Calls.DataRequestPolicy.publication(flow, stored.tenant_key, options),
          {:ok, result} <-
-           FlowCredentials.with_active(flow_definition, stored.tenant_key, lock_options, fn ->
+           FlowCredentials.with_active(flow, stored.tenant_key, lock_options, fn ->
              identity = [stored.tenant_key, stored.flow_id, stored.revision]
 
              with :ok <- refresh_errors(repository, identity, references, errors) do
@@ -155,7 +155,7 @@ defmodule Vxpipe.Calls.Flows do
            end) do
       case result do
         {:blocked, errors} -> {:error, {:flow_not_publishable, errors}}
-        published -> {:ok, %{published | validation_warnings: recording_warnings(flow_definition, options)}}
+        published -> {:ok, %{published | validation_warnings: recording_warnings(flow, options)}}
       end
     end
   end
@@ -198,26 +198,26 @@ defmodule Vxpipe.Calls.Flows do
     end
   end
 
-  defp guardrail_source(flow_definition, predecessor, options, nil) do
-    if FlowGuardrailIds.supported?(flow_definition) and FlowGuardrailIds.has_guardrail_questions?(flow_definition) do
+  defp guardrail_source(source, predecessor, options, nil) do
+    if FlowGuardrailIds.supported?(source) and FlowGuardrailIds.has_guardrail_questions?(source) do
       generator = Keyword.get(options, :guardrail_id_generator, &FlowGuardrailIds.default_id/0)
       known = FlowGuardrailIds.known_ids(predecessor)
 
       result =
         if predecessor,
-          do: FlowGuardrailIds.assign_update(flow_definition, known, generator),
-          else: FlowGuardrailIds.assign_new(flow_definition, generator)
+          do: FlowGuardrailIds.assign_update(source, known, generator),
+          else: FlowGuardrailIds.assign_new(source, generator)
 
       with {:ok, assigned} <- result do
         {:ok, assigned, {assigned["participants"], known}}
       end
     else
-      {:ok, flow_definition, nil}
+      {:ok, source, nil}
     end
   end
 
-  defp guardrail_source(flow_definition, predecessor, _options, {participants, known} = original) do
-    assigned = Map.put(flow_definition, "participants", participants)
+  defp guardrail_source(source, predecessor, _options, {participants, known} = original) do
+    assigned = Map.put(source, "participants", participants)
 
     with :ok <-
            FlowGuardrailIds.verify_persisted(
@@ -240,7 +240,7 @@ defmodule Vxpipe.Calls.Flows do
        ) do
     with {:ok, next} <- Repositories.call(repository, :next_revision, [tenant_key, flow_id]),
          :ok <- check_save_head(next, options),
-         {:ok, flow_definition, prior, assigned} <-
+         {:ok, source, prior, assigned} <-
            prepare_source(
              repository,
              tenant_key,
@@ -255,7 +255,7 @@ defmodule Vxpipe.Calls.Flows do
              tenant_key,
              flow_id,
              next,
-             flow_definition,
+             source,
              prior,
              options
            ) do
@@ -317,8 +317,8 @@ defmodule Vxpipe.Calls.Flows do
   # The guard scans raw stored bytes so historic revisions keep their exact
   # checks; only the new typed markers trigger it. Legacy participant and
   # variable occurrences never do.
-  defp typed_prompt_mentions?(%{} = flow_definition) do
-    case mention_participants(flow_definition) do
+  defp typed_prompt_mentions?(%{} = source) do
+    case mention_participants(source) do
       participants when is_map(participants) ->
         Enum.any?(participants, fn {_ref, participant} -> typed_participant?(participant) end)
 
@@ -329,8 +329,8 @@ defmodule Vxpipe.Calls.Flows do
 
   defp typed_prompt_mentions?(_source), do: false
 
-  defp mention_participants(flow_definition) do
-    Map.get(flow_definition, "participants", Map.get(flow_definition, :participants))
+  defp mention_participants(source) do
+    Map.get(source, "participants", Map.get(source, :participants))
   end
 
   defp typed_participant?(%{} = participant) do
@@ -356,28 +356,28 @@ defmodule Vxpipe.Calls.Flows do
          :ok <- check_browser_mentions_support(inputs.predecessor_source, options),
          {:ok, effective_source} <-
            FlowKeySequence.prepare(client_source, options, inputs),
-         {:ok, flow_definition, assigned} <-
+         {:ok, source, assigned} <-
            guardrail_source(effective_source, inputs.predecessor_source, options, guardrails) do
-      {:ok, flow_definition, inputs.predecessor_source, assigned}
+      {:ok, source, inputs.predecessor_source, assigned}
     end
   end
 
-  defp check_draft(tenant_key, flow_id, revision_number, flow_definition, predecessor, options) do
-    with {:ok, flow_definition} <-
-           FlowDefinition.new(flow_definition, resource_id: flow_id, revision: revision_number),
-         :ok <- preserve_direction(predecessor, flow_definition),
-         :ok <- FlowCredentials.check(flow_definition, tenant_key, options),
-         {:ok, caller_id_issues, references} <- FlowCallerIds.check(flow_definition, tenant_key, options),
+  defp check_draft(tenant_key, flow_id, revision_number, source, predecessor, options) do
+    with {:ok, flow} <-
+           Flow.new(source, resource_id: flow_id, revision: revision_number),
+         :ok <- preserve_direction(predecessor, flow),
+         :ok <- FlowCredentials.check(flow, tenant_key, options),
+         {:ok, caller_id_issues, references} <- FlowCallerIds.check(flow, tenant_key, options),
          {:ok, protocol} <- Vxpipe.CallEngine.AgentProtocol.capture(),
          {:ok, validation_errors, validation_warnings, duration} <-
            validate_draft(
-             flow_definition,
+             flow,
              tenant_key,
              Keyword.put(options, :agent_protocol, protocol)
            ) do
       {:ok,
        %{
-         flow_definition: flow_definition,
+         flow: flow,
          protocol: protocol,
          references: references,
          errors: validation_errors ++ Enum.map(caller_id_issues, &Error.to_public/1),
@@ -392,24 +392,24 @@ defmodule Vxpipe.Calls.Flows do
          tenant_key,
          flow_id,
          revision_number,
-         raw_flow_definition,
+         source,
          predecessor,
          options
        ) do
     with {:ok, checked} <-
-           check_draft(tenant_key, flow_id, revision_number, raw_flow_definition, predecessor, options) do
-      flow_definition = checked.flow_definition
-      routes = participant_routes(flow_definition, tenant_key, options)
-      telephony_routes = telephony_routes(flow_definition, tenant_key)
+           check_draft(tenant_key, flow_id, revision_number, source, predecessor, options) do
+      flow = checked.flow
+      routes = participant_routes(flow, tenant_key, options)
+      telephony_routes = telephony_routes(flow, tenant_key)
 
       revision = %FlowRevision{
         tenant_key: tenant_key,
         flow_id: flow_id,
         revision: revision_number,
-        schema_version: flow_definition.schema_version,
-        flow_definition: raw_flow_definition,
-        source_digest: source_digest(raw_flow_definition),
-        compiled_metadata: Map.put(compiled_metadata(flow_definition), "agent_protocol", checked.protocol),
+        schema_version: flow.schema_version,
+        source: source,
+        source_digest: source_digest(source),
+        compiled_metadata: Map.put(compiled_metadata(flow), "agent_protocol", checked.protocol),
         validation_errors: checked.errors,
         validation_warnings: checked.warnings,
         routes: routes,
@@ -423,7 +423,7 @@ defmodule Vxpipe.Calls.Flows do
 
       options = Keyword.put(options, :caller_id_service_references, checked.references)
 
-      FlowCredentials.with_active(flow_definition, tenant_key, options, fn ->
+      FlowCredentials.with_active(flow, tenant_key, options, fn ->
         Repositories.call(repository, :insert_revision, [tenant_key, revision, routes, renames])
       end)
     end
@@ -432,19 +432,19 @@ defmodule Vxpipe.Calls.Flows do
   defp fetch_prior_sources(_repository, _tenant_key, _flow_id, 1, _source),
     do: {:ok, %{predecessor_revision: nil, predecessor_source: nil, history_high: 0}}
 
-  defp fetch_prior_sources(repository, tenant_key, flow_id, next, flow_definition) do
+  defp fetch_prior_sources(repository, tenant_key, flow_id, next, source) do
     predecessor = next - 1
 
     with {:ok, stored} <-
            Repositories.call(repository, :fetch_revision, [tenant_key, flow_id, predecessor]) do
-      prior = stored.flow_definition
+      prior = stored.source
       occupied = FlowKeySequence.occupied(prior)
       floor = FlowKeySequence.watermark(prior)
 
       needs_history =
         is_nil(floor) and
-          (Map.has_key?(flow_definition, "participant_key_sequence") or
-             not MapSet.subset?(FlowKeySequence.occupied(flow_definition), occupied))
+          (Map.has_key?(source, "participant_key_sequence") or
+             not MapSet.subset?(FlowKeySequence.occupied(source), occupied))
 
       prior_floor =
         if needs_history and predecessor > 1,
@@ -476,7 +476,7 @@ defmodule Vxpipe.Calls.Flows do
     Enum.reduce_while(1..predecessor, {:ok, 0}, fn revision_number, {:ok, acc} ->
       case Repositories.call(repository, :fetch_revision, [tenant_key, flow_id, revision_number]) do
         {:ok, stored} ->
-          {:cont, {:ok, max(acc, FlowKeySequence.floor(stored.flow_definition))}}
+          {:cont, {:ok, max(acc, FlowKeySequence.floor(stored.source))}}
 
         {:error, _reason} = error ->
           {:halt, error}
@@ -484,45 +484,45 @@ defmodule Vxpipe.Calls.Flows do
     end)
   end
 
-  defp validate_voice_requirements(flow_definition, options) do
+  defp validate_voice_requirements(source, options) do
     if Keyword.get(options, :require_explicit_tts_voice, false),
-      do: FlowVoiceRequirements.validate(flow_definition),
+      do: FlowVoiceRequirements.validate(source),
       else: :ok
   end
 
   defp preserve_direction(nil, _flow), do: :ok
 
-  defp preserve_direction(predecessor, flow_definition) do
+  defp preserve_direction(predecessor, flow) do
     original = if is_map(predecessor["outgoing_call"]), do: :outgoing, else: :incoming
 
-    if flow_definition.direction == original do
+    if flow.direction == original do
       :ok
     else
       {:error,
        Error.new(:invalid_flow, "Call direction cannot be changed.",
          details: %{
-           "path" => ["#{flow_definition.direction}_call"],
+           "path" => ["#{flow.direction}_call"],
            "reason" => "cannot be changed after creation; create a new flow"
          }
        )}
     end
   end
 
-  defp validate_draft(flow_definition, tenant_key, options) do
-    errors = Enum.map(FlowDefinition.model_issues(flow_definition), &Error.to_public/1)
+  defp validate_draft(flow, tenant_key, options) do
+    errors = Enum.map(Flow.model_issues(flow), &Error.to_public/1)
 
     with {:ok, duration} <-
            validate_support(
-             flow_definition,
+             flow,
              tenant_key,
              Keyword.put(options, :draft_validation, true)
            ),
-         do: {:ok, errors, recording_warnings(flow_definition, options), duration}
+         do: {:ok, errors, recording_warnings(flow, options), duration}
   end
 
-  defp validate_support(flow_definition, tenant_key, options) do
+  defp validate_support(flow, tenant_key, options) do
     invocation_input = %{
-      flow: %{id: flow_definition.resource_id, revision: flow_definition.revision},
+      flow: %{id: flow.resource_id, revision: flow.revision},
       initial_variables: %{},
       transport: %{type: "web"}
     }
@@ -534,7 +534,7 @@ defmodule Vxpipe.Calls.Flows do
              call_id: "flow-validation-call",
              room_id: "flow-validation-room"
            ),
-         {:ok, plan} <- CallPlanCompiler.compile(flow_definition, invocation, options) do
+         {:ok, plan} <- CallPlanCompiler.compile(flow, invocation, options) do
       {:ok, plan.max_duration_ms}
     else
       {:error, %Error{} = error} -> {:error, error}
@@ -544,8 +544,8 @@ defmodule Vxpipe.Calls.Flows do
 
   # A writer can be disabled while storage is still available for playback.
   # Warnings never block publication.
-  defp recording_warnings(flow_definition, options) do
-    if flow_definition.media_policy.record_audio == true and not recording_available?(options) do
+  defp recording_warnings(flow, options) do
+    if flow.media_policy.record_audio == true and not recording_available?(options) do
       [
         %{
           "code" => "recording_unavailable",
@@ -573,20 +573,20 @@ defmodule Vxpipe.Calls.Flows do
   def effective_recording?(override?, _capture?, _storage?), do: override?
 
   defp with_current_warnings(%FlowRevision{} = stored, options) do
-    case FlowDefinition.new(stored.flow_definition,
+    case Flow.new(stored.source,
            resource_id: stored.flow_id,
            revision: stored.revision
          ) do
-      {:ok, flow_definition} ->
-        %{stored | validation_warnings: recording_warnings(flow_definition, options)}
+      {:ok, flow} ->
+        %{stored | validation_warnings: recording_warnings(flow, options)}
 
       {:error, _reason} ->
         stored
     end
   end
 
-  defp participant_routes(flow_definition, tenant_key, options) do
-    flow_definition.participants
+  defp participant_routes(flow, tenant_key, options) do
+    flow.participants
     |> Enum.filter(fn {_ref, participant} ->
       participant.connection && participant.connection.service == :web
     end)
@@ -594,8 +594,8 @@ defmodule Vxpipe.Calls.Flows do
       %ParticipantRoute{
         key: uuid(options),
         tenant_key: tenant_key,
-        flow_id: flow_definition.resource_id,
-        flow_revision: flow_definition.revision,
+        flow_id: flow.resource_id,
+        flow_revision: flow.revision,
         participant_ref: participant_ref,
         published_at: nil
       }
@@ -603,16 +603,16 @@ defmodule Vxpipe.Calls.Flows do
     |> Enum.sort_by(& &1.participant_ref)
   end
 
-  defp telephony_routes(flow_definition, tenant_key) do
-    flow_definition.participants
+  defp telephony_routes(flow, tenant_key) do
+    flow.participants
     |> Enum.filter(fn {_ref, participant} -> inbound_telephony?(participant.connection) end)
     |> Enum.map(fn {participant_ref, participant} ->
       connection = participant.connection
 
       %TelephonyRoute{
         tenant_key: tenant_key,
-        flow_id: flow_definition.resource_id,
-        flow_revision: flow_definition.revision,
+        flow_id: flow.resource_id,
+        flow_revision: flow.revision,
         participant_ref: participant_ref,
         service: connection.service,
         number: connection.number || connection.sip_credential_id,
@@ -645,9 +645,9 @@ defmodule Vxpipe.Calls.Flows do
   defp telephony_scope({:tenant, tenant_key}) when is_binary(tenant_key), do: :ok
   defp telephony_scope(_invalid), do: {:error, :invalid_telephony_route}
 
-  defp compiled_metadata(flow_definition) do
+  defp compiled_metadata(flow) do
     participants =
-      flow_definition.participants
+      flow.participants
       |> Map.delete("__entry__")
       |> Map.new(fn {ref, participant} ->
         connection =
@@ -663,14 +663,14 @@ defmodule Vxpipe.Calls.Flows do
       end)
 
     %{
-      "entry_caller" => flow_definition.entry_caller,
-      "entry_receiver" => flow_definition.entry_receiver,
-      "direction" => Atom.to_string(flow_definition.direction),
-      "ring_timeout_ms" => flow_definition.ring_timeout_ms,
+      "entry_caller" => flow.entry_caller,
+      "entry_receiver" => flow.entry_receiver,
+      "direction" => Atom.to_string(flow.direction),
+      "ring_timeout_ms" => flow.ring_timeout_ms,
       "participants" => participants,
-      "schema_version" => flow_definition.schema_version
+      "schema_version" => flow.schema_version
     }
-    |> maybe_put("phone_handler", phone_handler_metadata(flow_definition.phone_handler))
+    |> maybe_put("phone_handler", phone_handler_metadata(flow.phone_handler))
   end
 
   defp phone_handler_metadata(nil), do: nil
@@ -701,15 +701,15 @@ defmodule Vxpipe.Calls.Flows do
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
-  defp source_digest(flow_definition) do
-    flow_definition
+  defp source_digest(source) do
+    source
     |> JSON.encode!()
     |> then(&:crypto.hash(:sha256, &1))
     |> Base.encode16(case: :lower)
   end
 
-  defp public_source(flow_definition) do
-    case PrivateMaterial.path(flow_definition) do
+  defp public_source(source) do
+    case PrivateMaterial.path(source) do
       nil ->
         :ok
 
@@ -721,9 +721,9 @@ defmodule Vxpipe.Calls.Flows do
     end
   end
 
-  defp json_safe(flow_definition) do
+  defp json_safe(source) do
     try do
-      flow_definition
+      source
       |> JSON.encode!()
       |> JSON.decode()
     rescue

@@ -25,7 +25,7 @@ defmodule Vxpipe.Persistence.FlowPublicationConcurrencyTest do
                 flow_id: spec.id,
                 revision: number,
                 schema_version: "20261004.01",
-                flow_definition: %{"name" => "Source #{number}"},
+                source: %{"name" => "Source #{number}"},
                 source_digest: String.duplicate("a", 64),
                 compiled_metadata: %{},
                 validation_errors: []
@@ -68,8 +68,8 @@ defmodule Vxpipe.Persistence.FlowPublicationConcurrencyTest do
 
       assert Repo.get!(Flow, spec.id).published_version == 3
 
-      assert Enum.map(revisions, &Repo.get!(FlowRevision, &1.id).flow_definition) ==
-               Enum.map(revisions, & &1.flow_definition)
+      assert Enum.map(revisions, &Repo.get!(FlowRevision, &1.id).source) ==
+               Enum.map(revisions, & &1.source)
     end)
   end
 end

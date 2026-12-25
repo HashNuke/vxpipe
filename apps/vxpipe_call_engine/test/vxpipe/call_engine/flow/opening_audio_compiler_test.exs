@@ -1,19 +1,19 @@
 defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler, Error}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler, Error}
   alias Vxpipe.CallEngine.Flow.CapabilityRequirements
 
   test "current plans include a default Entry for the handler" do
     input = current_input()
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 7)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries())
+    assert {:ok, flow} = Flow.new(input, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
 
     assert %{kind: :entry, keypad_actions: [], wait_for_key_ms: 7000, on_no_key: :hangup} =
              entry = plan.participants["__entry__"]
 
     assert is_binary(entry.participant_id)
-    assert Vxpipe.CallEngine.Flow.Participant.transfer_allowlist(entry) == [plan.entry_receiver]
+    assert Flow.Participant.transfer_allowlist(entry) == [plan.entry_receiver]
     assert entry.while_present.record_audio == :inherit
     assert is_nil(entry.opening)
     assert is_nil(entry.capabilities.text_to_speech)
@@ -44,21 +44,16 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
       }
 
       source = put_in(source, [:participants, "__entry__"], entry)
-      assert {:ok, flow} = FlowDefinition.new(source, resource_id: "support", revision: 7)
+      assert {:ok, flow} = Flow.new(source, resource_id: "support", revision: 7)
 
-      assert Vxpipe.CallEngine.Flow.Participant.transfer_allowlist(flow.participants["__entry__"]) ==
-               [
-                 "reception",
-                 "caller"
-               ]
-
-      assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries())
-      resolved = Map.fetch!(plan.participants, "__entry__")
-
-      assert Vxpipe.CallEngine.Flow.Participant.transfer_allowlist(resolved) == [
+      assert Flow.Participant.transfer_allowlist(flow.participants["__entry__"]) == [
                "reception",
                "caller"
              ]
+
+      assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
+      resolved = Map.fetch!(plan.participants, "__entry__")
+      assert Flow.Participant.transfer_allowlist(resolved) == ["reception", "caller"]
 
       assert Enum.map(resolved.keypad_actions, &{&1.key, &1.pressed_by}) == [
                {"2", :caller},
@@ -98,12 +93,12 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
         }
       })
 
-    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "support", revision: 7)
+    assert {:ok, flow} = Flow.new(source, resource_id: "support", revision: 7)
 
     assert [{selection, ["defaults", "capabilities", "text_to_speech"]}] =
              CapabilityRequirements.credentials(flow)
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
     assert plan.participants["support"].capabilities.text_to_speech == selection
     assert is_nil(plan.participants["__entry__"].capabilities.text_to_speech)
   end
@@ -130,8 +125,8 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
       }
 
       input = put_in(input, [:participants, "support-human"], human)
-      assert {:ok, spec} = FlowDefinition.new(input, resource_id: "support", revision: 7)
-      assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation(), registries())
+      assert {:ok, spec} = Flow.new(input, resource_id: "support", revision: 7)
+      assert {:ok, plan} = FlowCompiler.compile(spec, invocation(), registries())
 
       assert plan.participants["caller"].capabilities.speech_to_text ==
                spec.default_capabilities.speech_to_text
@@ -144,10 +139,10 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
         path = ["participants", "caller", Atom.to_string(field)]
 
         assert {:error, %Error{details: %{"path" => ^path}}} =
-                 FlowDefinition.new(source, resource_id: "support", revision: 7)
+                 Flow.new(source, resource_id: "support", revision: 7)
 
         assert {:error, %Error{details: %{"path" => ["schema_version"]}}} =
-                 FlowDefinition.new(Map.put(source, :schema_version, "20261004.01"),
+                 Flow.new(Map.put(source, :schema_version, "20261004.01"),
                    resource_id: "support",
                    revision: 7
                  )
@@ -159,7 +154,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     input = Map.put(current_input(), :schema_version, "20261125.01")
 
     assert {:error, %Error{details: %{"path" => ["schema_version"]}}} =
-             FlowDefinition.new(input, resource_id: "support", revision: 7)
+             Flow.new(input, resource_id: "support", revision: 7)
   end
 
   test "E1 entry text opening parses and none canonicalizes to absence" do
@@ -168,7 +163,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     text_entry = %{type: "entry", opening: %{type: "text", text: "Hello"}}
 
     assert {:ok, flow} =
-             FlowDefinition.new(put_in(base, [:participants, "__entry__"], text_entry),
+             Flow.new(put_in(base, [:participants, "__entry__"], text_entry),
                resource_id: "support",
                revision: 7
              )
@@ -179,7 +174,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     none_entry = %{type: "entry", opening: %{type: "none"}}
 
     assert {:ok, none_flow} =
-             FlowDefinition.new(put_in(base, [:participants, "__entry__"], none_entry),
+             Flow.new(put_in(base, [:participants, "__entry__"], none_entry),
                resource_id: "support",
                revision: 7
              )
@@ -192,7 +187,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     }
 
     assert {:ok, file_flow} =
-             FlowDefinition.new(put_in(base, [:participants, "__entry__"], file_entry),
+             Flow.new(put_in(base, [:participants, "__entry__"], file_entry),
                resource_id: "support",
                revision: 7
              )
@@ -213,7 +208,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
           else: ["participants", "__entry__", "opening", "url"]
 
       assert {:error, %Error{details: %{"path" => ^path}}} =
-               FlowDefinition.new(
+               Flow.new(
                  put_in(base, [:participants, "__entry__"], %{type: "entry", opening: opening}),
                  resource_id: "support",
                  revision: 7
@@ -237,14 +232,14 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
           {%{type: "unknown", text: "hello"}, ["participants", "__entry__", "opening", "type"]}
         ] do
       assert {:error, %Error{code: :invalid_flow, details: %{"path" => ^path}}} =
-               FlowDefinition.new(
+               Flow.new(
                  put_in(base, [:participants, "__entry__"], %{type: "entry", opening: opening}),
                  resource_id: "support",
                  revision: 7
                )
     end
 
-    assert {:ok, flow} = FlowDefinition.new(base, resource_id: "support", revision: 7)
+    assert {:ok, flow} = Flow.new(base, resource_id: "support", revision: 7)
     assert Map.get(flow.participants, "__entry__") == nil
   end
 
@@ -252,7 +247,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     input = Map.put(flow_input(), :opening_audio, %{type: "text", text: "Notice"})
 
     assert {:error, %Error{details: %{"path" => ["opening_audio"]}}} =
-             FlowDefinition.new(input, resource_id: "support", revision: 7)
+             Flow.new(input, resource_id: "support", revision: 7)
   end
 
   test "E3 entry allows only text_to_speech capability" do
@@ -262,7 +257,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     ok_entry = %{type: "entry", capabilities: %{text_to_speech: tts}}
 
     assert {:ok, flow} =
-             FlowDefinition.new(put_in(base, [:participants, "__entry__"], ok_entry),
+             Flow.new(put_in(base, [:participants, "__entry__"], ok_entry),
                resource_id: "support",
                revision: 7
              )
@@ -275,7 +270,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     }
 
     assert {:error, %Error{}} =
-             FlowDefinition.new(put_in(base, [:participants, "__entry__"], bad_entry),
+             Flow.new(put_in(base, [:participants, "__entry__"], bad_entry),
                resource_id: "support",
                revision: 7
              )
@@ -293,8 +288,8 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
         opening: %{type: "text", text: "Hi"}
       })
 
-    assert {:ok, flow} = FlowDefinition.new(inherited, resource_id: "support", revision: 7)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries())
+    assert {:ok, flow} = Flow.new(inherited, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
     entry = plan.participants["__entry__"]
     assert entry.opening.type == :text
     assert entry.opening.text == "Hi"
@@ -319,7 +314,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
       })
 
     assert {:ok, credentialed_flow} =
-             FlowDefinition.new(credentialed_input, resource_id: "support", revision: 7)
+             Flow.new(credentialed_input, resource_id: "support", revision: 7)
 
     assert [{selection, ["defaults", "capabilities", "text_to_speech"]}] =
              CapabilityRequirements.credentials(credentialed_flow)
@@ -337,8 +332,8 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
         capabilities: %{text_to_speech: override_tts}
       })
 
-    assert {:ok, oflow} = FlowDefinition.new(overridden, resource_id: "support", revision: 7)
-    assert {:ok, oplan} = FlowDefinitionCompiler.compile(oflow, invocation(), registries())
+    assert {:ok, oflow} = Flow.new(overridden, resource_id: "support", revision: 7)
+    assert {:ok, oplan} = FlowCompiler.compile(oflow, invocation(), registries())
     oentry = oplan.participants["__entry__"]
     assert oentry.capabilities.text_to_speech.provider == "morse"
 
@@ -358,9 +353,9 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
         capabilities: %{text_to_speech: override_tts}
       })
 
-    assert {:ok, fflow} = FlowDefinition.new(file_input, resource_id: "support", revision: 7)
+    assert {:ok, fflow} = Flow.new(file_input, resource_id: "support", revision: 7)
     assert fflow.participants["__entry__"].capabilities.text_to_speech.provider == "morse"
-    assert {:ok, fplan} = FlowDefinitionCompiler.compile(fflow, invocation(), registries())
+    assert {:ok, fplan} = FlowCompiler.compile(fflow, invocation(), registries())
     fentry = fplan.participants["__entry__"]
     assert fentry.opening.type == :file_url
     assert is_nil(fentry.capabilities.text_to_speech)
@@ -368,9 +363,9 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     assert CapabilityRequirements.credentials(fflow) == []
 
     none_input = put_in(file_input, [:participants, "__entry__", :opening], %{type: "none"})
-    assert {:ok, nflow} = FlowDefinition.new(none_input, resource_id: "support", revision: 7)
+    assert {:ok, nflow} = Flow.new(none_input, resource_id: "support", revision: 7)
     assert is_nil(nflow.participants["__entry__"].opening)
-    assert {:ok, nplan} = FlowDefinitionCompiler.compile(nflow, invocation(), registries())
+    assert {:ok, nplan} = FlowCompiler.compile(nflow, invocation(), registries())
     nentry = nplan.participants["__entry__"]
     assert is_nil(nentry.opening)
     assert is_nil(nentry.capabilities.text_to_speech)
@@ -390,7 +385,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
         opening: %{type: "text", text: "Hi"}
       })
 
-    assert {:ok, flow} = FlowDefinition.new(base, resource_id: "support", revision: 7)
+    assert {:ok, flow} = Flow.new(base, resource_id: "support", revision: 7)
 
     assert [%{details: %{"path" => ["participants", "__entry__", "opening"]}} = error] =
              CapabilityRequirements.missing_models(flow)
@@ -401,7 +396,7 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
     assert error.details["reason"] =~ "Call settings"
 
     assert {:error, %Error{details: %{"path" => ["participants", "__entry__", "opening"]}}} =
-             FlowDefinitionCompiler.compile(flow, invocation(), registries())
+             FlowCompiler.compile(flow, invocation(), registries())
   end
 
   test "E8 STS defaults do not veto a spoken entry opening" do
@@ -416,22 +411,22 @@ defmodule Vxpipe.CallEngine.Flow.OpeningAudioCompilerTest do
       })
       |> put_in([:participants, "reception"], flow_input().participants["caller"])
 
-    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "support", revision: 7)
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation(), registries())
+    assert {:ok, flow} = Flow.new(source, resource_id: "support", revision: 7)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation(), registries())
     assert plan.participants["__entry__"].capabilities.text_to_speech.provider == "morse"
   end
 
   defp current_input do
     flow_input()
     |> Map.merge(%{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "reception"}
     })
   end
 
   defp flow_input do
     %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "reception"},
       defaults: %{
         model_type: "llm",

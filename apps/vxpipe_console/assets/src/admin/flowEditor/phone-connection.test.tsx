@@ -9,7 +9,7 @@ import type { PhoneNumberLoader } from "./inspectorTypes";
 afterEach(cleanup);
 function Harness({ configured = true, loader }: { configured?: boolean; loader?: PhoneNumberLoader }) {
   const [document, onChange] = useState(structuredClone(editorFixture));
-  return <><ConnectionPicker document={document} onChange={onChange} participantKey="caller" services={configured ? [{ key: "office", name: "Office", provider: "telnyx", sip_credentials: [{ id: "11111111-1234-4321-8000-098765432100", username: "demoSupport", service: "support" }] }] : []} loadNumbers={loader} /><output>{JSON.stringify(document.flowDefinition.participants.caller)}</output></>;
+  return <><ConnectionPicker document={document} onChange={onChange} participantKey="caller" services={configured ? [{ key: "office", name: "Office", provider: "telnyx", sip_credentials: [{ id: "11111111-1234-4321-8000-098765432100", username: "demoSupport", service: "support" }] }] : []} loadNumbers={loader} /><output>{JSON.stringify(document.source.participants.caller)}</output></>;
 }
 test("unconfigured carriers remain disabled in the dropdown and preserve WebRTC", () => {
   render(<Harness configured={false} />);
@@ -99,9 +99,9 @@ test("SIP reloads numbers for the chosen login and persists only its reference u
 
 test("a missing login on an outgoing callee cannot silently switch to Call Control", async () => {
   const document = structuredClone(editorFixture);
-  delete document.flowDefinition.incoming_call;
-  document.flowDefinition.outgoing_call = { callee: "caller", handled_by: "intake" };
-  document.flowDefinition.participants.caller = { type: "human", connection: {
+  delete document.source.incoming_call;
+  document.source.outgoing_call = { callee: "caller", handled_by: "intake" };
+  document.source.participants.caller = { type: "human", connection: {
     service: "removed", mode: "dial", sip_credential_id: "11111111-1234-4321-8000-098765432100",
   } };
   render(<ConnectionPicker document={document} onChange={vi.fn()} participantKey="caller" services={[{ key: "telnyx", name: "Telnyx", provider: "telnyx" }]} />);

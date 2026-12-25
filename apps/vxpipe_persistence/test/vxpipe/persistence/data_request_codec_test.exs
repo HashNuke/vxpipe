@@ -1,7 +1,7 @@
 defmodule Vxpipe.Persistence.DataRequestCodecTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.{FlowDefinition, ResolvedCallPlan}
+  alias Vxpipe.CallEngine.{Flow, ResolvedCallPlan}
   alias Vxpipe.Persistence.ResolvedPlanCodec
 
   test "a pre-mode data request decodes as agent-directed with the same plan bytes" do
@@ -35,7 +35,7 @@ defmodule Vxpipe.Persistence.DataRequestCodecTest do
   end
 
   defp plan(mode) do
-    settings = %Vxpipe.CallEngine.Flow.DataRequest{
+    settings = %Flow.DataRequest{
       url: "https://example.test/decide",
       timeout_seconds: 18,
       retry_limit: 1,
@@ -44,7 +44,7 @@ defmodule Vxpipe.Persistence.DataRequestCodecTest do
     }
 
     struct!(ResolvedCallPlan.__struct__(),
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       participants: %{},
       data_requests: %{"desk" => %{settings: settings}}
     )

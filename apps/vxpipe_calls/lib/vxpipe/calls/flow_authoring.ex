@@ -3,17 +3,17 @@ defmodule Vxpipe.Calls.FlowAuthoring do
   alias Vxpipe.Calls.{FlowAuthorization, Flows, Principal, UserAuthorization}
   alias Vxpipe.Identity.Principal, as: UserPrincipal
 
-  def save(authority, tenant_key, flow_definition, options) do
+  def save(authority, tenant_key, source, options) do
     with {:ok, options} <- authorize(authority, tenant_key, options),
          :ok <- existing_target(tenant_key, options) do
-      Flows.save(tenant_key, flow_definition, browser_options(authority, options))
+      Flows.save(tenant_key, source, browser_options(authority, options))
     end
   end
 
-  def validate(authority, tenant_key, flow_definition, options) do
+  def validate(authority, tenant_key, source, options) do
     with {:ok, options} <- authorize(authority, tenant_key, options),
          :ok <- existing_target(tenant_key, options) do
-      Flows.validate(tenant_key, flow_definition, browser_options(authority, options))
+      Flows.validate(tenant_key, source, browser_options(authority, options))
     end
   end
 

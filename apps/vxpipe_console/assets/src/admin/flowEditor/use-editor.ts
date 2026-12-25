@@ -67,6 +67,6 @@ export function useEditor(snapshot: EditorSnapshot, execute: ExecuteEditorReques
   }, [dispatch]);
   const dismissToast = useCallback(() => { dispatch({ type: "dismiss-toast" }); }, [dispatch]);
   const reportFeedback = useCallback((feedback: ActionFeedback) => { dispatch({ type: "feedback", feedback }); }, [dispatch]);
-  const issues = catalog ? [...state.clientIssues, ...voiceSelectionIssues(state.document.flowDefinition, catalog)] : state.clientIssues;
+  const issues = catalog ? [...state.clientIssues, ...voiceSelectionIssues(state.document.source, catalog)] : state.clientIssues;
   return { state, issues, dirty: isDirty(state), edit, save, publish, retry, load, dismissToast, reportFeedback };
 }

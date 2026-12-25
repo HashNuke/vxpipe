@@ -120,7 +120,7 @@ defmodule Vxpipe.Console.Test.SavedMCPTelephonyCase do
       })
 
     source = %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       defaults: %{model_type: "llm", capabilities: %{speech_to_text: caller_stt}},
       wait_sounds: nil,
       participants: Map.put(assistant.participants, "caller", caller),

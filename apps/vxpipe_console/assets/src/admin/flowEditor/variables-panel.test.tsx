@@ -5,16 +5,16 @@ import { VariablesPanel } from "./variables-panel";
 import { editorFixture } from "./editorFixtures";
 import type { SourceDocument } from "./types";
 afterEach(cleanup);
-const initial: SourceDocument = { ...editorFixture, flowDefinition: { ...editorFixture.flowDefinition,
+const initial: SourceDocument = { ...editorFixture, source: { ...editorFixture.source,
   call_variables: { sections: { contact: { schema: { type: "object", properties: { phone: { type: "string", minLength: 2 }, nested: { type: "array", items: { type: "integer", minimum: 1 } } }, required: ["phone"], additionalProperties: false } } } },
-  participants: { ...editorFixture.flowDefinition.participants,
+  participants: { ...editorFixture.source.participants,
     intake: { type: "agent", prompt: "Collect contact.phone", variable_permissions: { contact: ["read"] } },
     support: { type: "human", connection: { service: "phone", mode: "dial", number_from_variable: { section: "contact", variable: "phone" } } },
   },
 } };
 function Harness({ readOnly = false, initialDocument = initial }: { readOnly?: boolean; initialDocument?: SourceDocument }) {
   const [document, onChange] = useState({ ...initialDocument, readOnly });
-  return <><VariablesPanel document={document} onChange={onChange} /><output data-testid="source">{JSON.stringify(document.flowDefinition)}</output></>;
+  return <><VariablesPanel document={document} onChange={onChange} /><output data-testid="source">{JSON.stringify(document.source)}</output></>;
 }
 const saved = () => JSON.parse(screen.getByTestId("source").textContent!);
 async function choose(label: string, value: string) {
@@ -59,7 +59,7 @@ test("add and remove sections and fields preserve unrelated data and reject name
   render(<Harness />);
   fireEvent.click(screen.getByRole("button", { name: "Add section" }));
   const dialog = within(screen.getByRole("dialog", { name: "Add section" }));
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
   fireEvent.click(dialog.getByRole("button", { name: "Add section" }));
   expect(dialog.getByRole("alert")).toHaveTextContent("Enter a section name");
   fireEvent.change(dialog.getByRole("textbox", { name: "Section name" }), { target: { value: "contact" } });
@@ -96,10 +96,10 @@ test("required status appears on variable rows and cancelled section edits prese
   expect(screen.queryByRole("heading", { name: "Constraints" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "Section name" }), { target: { value: "changed" } });
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
   fireEvent.click(section.getByRole("button", { name: "Edit section contact" }));
   fireEvent.click(screen.getByRole("button", { name: "Save section" }));
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
 });
 
 test("cancelling a new section leaves source intact", () => {
@@ -108,7 +108,7 @@ test("cancelling a new section leaves source intact", () => {
   expect(screen.queryByRole("combobox", { name: "New section allowed values" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "Section name" }), { target: { value: "unused" } });
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
 });
 
 test("historical section schemas open for inspection without editing", () => {
@@ -118,7 +118,7 @@ test("historical section schemas open for inspection without editing", () => {
   expect(screen.getByRole("textbox", { name: "Section name" })).toBeDisabled();
   expect(screen.queryByRole("combobox", { name: "contact allowed values" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Save section" })).not.toBeInTheDocument();
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
 });
 
 test("new object variables use declared fields only without an additional properties control", async () => {
@@ -142,7 +142,7 @@ test("hidden constraints survive opening and saving nested variables", () => {
   expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
   expect(screen.queryByRole("checkbox", { name: /nullable/i })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save variable" }));
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
 });
 
 test.each(["Add variable to contact", "Add variable to section contact"])("variable modal stages additions, rejects duplicate names and discards cancelled edits from %s", (action) => {
@@ -153,7 +153,7 @@ test.each(["Add variable to contact", "Add variable to section contact"])("varia
   fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), { target: { value: "phone" } });
   fireEvent.click(dialog.getByRole("button", { name: "Add variable" }));
   expect(dialog.getByRole("alert")).toHaveTextContent("already exists");
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
   fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), { target: { value: "email" } });
   fireEvent.click(dialog.getByRole("button", { name: "Add variable" }));
   expect(saved().call_variables.sections.contact.schema.properties.email).toEqual({ type: "string" });
@@ -170,7 +170,7 @@ test("historical variable schemas open for inspection without editing", () => {
   expect(screen.getByRole("textbox", { name: "Name" })).toBeDisabled();
   expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Save variable" })).not.toBeInTheDocument();
-  expect(saved()).toEqual(initial.flowDefinition);
+  expect(saved()).toEqual(initial.source);
 });
 
 

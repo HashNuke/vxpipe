@@ -5,11 +5,11 @@ import type { InspectorProps } from "./inspectorTypes";
 
 const labels: Record<CatalogCapability, string> = { speech_to_text: "Speech to text", text_to_speech: "Text to speech", speech_to_speech: "Speech to speech", model_inference: "Language model", decisions: "Decisions" };
 export function ParticipantCapabilities({ document, onChange, issues, participantKey, catalog, kinds = ["speech_to_text"], required = false, disabled = false }: InspectorProps & { participantKey: string; catalog: ModelCatalog; kinds?: CatalogCapability[]; required?: boolean; disabled?: boolean }) {
-  const target = participant(document.flowDefinition, participantKey);
+  const target = participant(document.source, participantKey);
   const fields = kinds.map(kind => {
-    const inherited = document.flowDefinition.defaults?.capabilities?.[kind];
+    const inherited = document.source.defaults?.capabilities?.[kind];
     const field = (
-      <CapabilityFields conversationLanguages={document.flowDefinition.conversation_languages} kind={kind} path={["participants", participantKey, "capabilities", kind]} value={target.capabilities?.[kind] ?? inherited} catalog={catalog} issues={issues} disabled={document.readOnly || disabled}
+      <CapabilityFields conversationLanguages={document.source.conversation_languages} kind={kind} path={["participants", participantKey, "capabilities", kind]} value={target.capabilities?.[kind] ?? inherited} catalog={catalog} issues={issues} disabled={document.readOnly || disabled}
         inherited={inherited} defaultLabel={required && !inherited ? "Choose provider" : "Not configured"} defaultDisabled={required && !inherited}
         onChange={(selection) => onChange(setCapability(document, participantKey, kind, selection))} />
     );

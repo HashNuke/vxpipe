@@ -3,7 +3,7 @@ import { actionOutcome } from "./errorPresentation";
 import { editorFixture } from "./editorFixtures";
 
 test("publish success with recording_unavailable warns instead of silent success", () => {
-  const result = actionOutcome(editorFixture.flowDefinition, "publish", {
+  const result = actionOutcome(editorFixture.source, "publish", {
     status: 200,
     revision: 3,
     publication: { version: 6, revision: 3, unpublishedChanges: false, draftSavedAt: "2026-11-17T12:00:00Z", history: [] },
@@ -23,7 +23,7 @@ test("publish success with recording_unavailable warns instead of silent success
 });
 
 test("save success with recording_unavailable warns", () => {
-  const result = actionOutcome(editorFixture.flowDefinition, "save", {
+  const result = actionOutcome(editorFixture.source, "save", {
     status: 201,
     revision: 4,
     validationWarnings: [{ code: "recording_unavailable", path: ["media_policy", "record_audio"] }],

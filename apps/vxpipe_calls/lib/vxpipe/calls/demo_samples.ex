@@ -100,7 +100,7 @@ defmodule Vxpipe.Calls.DemoSamples do
   end
 
   defp create_entry(entry, actor, tenant_key, options) do
-    with {:ok, draft} <- FlowAuthoring.save(actor, tenant_key, entry.flow_definition, options),
+    with {:ok, draft} <- FlowAuthoring.save(actor, tenant_key, entry.source, options),
          {:ok, published} <-
            FlowAuthoring.publish(
              actor,
@@ -119,7 +119,7 @@ defmodule Vxpipe.Calls.DemoSamples do
     with {:ok, next} <- Repositories.call(repository, :next_revision, [tenant_key, id]),
          {:ok, latest} <- Flows.fetch(tenant_key, id, next - 1, options),
          true <- latest.tenant_key == tenant_key and latest.flow_id == id,
-         true <- latest.source_digest == source_digest(entry.flow_definition),
+         true <- latest.source_digest == source_digest(entry.source),
          {:ok, published} <- publish_if_needed(actor, tenant_key, latest, repository, options) do
       installed(entry, published)
     else
@@ -179,8 +179,8 @@ defmodule Vxpipe.Calls.DemoSamples do
       name: name,
       description: description,
       version: @catalog_version,
-      flow_definition: %{
-        schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      source: %{
+        schema_version: Vxpipe.CallEngine.Flow.schema_version(),
         name: name,
         incoming_call: %{caller: "caller", handled_by: "assistant"},
         defaults: %{
@@ -242,8 +242,8 @@ defmodule Vxpipe.Calls.DemoSamples do
   defp model_name("mistral"), do: "mistral-small-latest"
   defp model_name("fireworks"), do: "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b"
 
-  defp source_digest(flow_definition) do
-    flow_definition
+  defp source_digest(source) do
+    source
     |> JSON.encode!()
     |> JSON.decode!()
     |> JSON.encode!()

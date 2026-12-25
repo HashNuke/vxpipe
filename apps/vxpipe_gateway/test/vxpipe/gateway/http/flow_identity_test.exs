@@ -67,7 +67,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowIdentityTest do
     assert JSON.decode!(updated.resp_body)["flow"]["flow_id"] == id
     assert JSON.decode!(updated.resp_body)["flow"]["revision"] == 2
     assert {:ok, first_revision} = Flows.fetch(ctx.tenant.key, id, 1, ctx.options)
-    assert first_revision.flow_definition == source()
+    assert first_revision.source == source()
     {:ok, foreign} = Flows.save(ctx.other.key, source(), ctx.options)
 
     assert request(ctx, :put, ctx.path <> "/" <> foreign.flow_id, %{"flow_definition" => source()}).status ==

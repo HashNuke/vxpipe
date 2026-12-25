@@ -4,11 +4,11 @@ import { effectiveParticipantName } from "./participant-names";
 import { setSectionPermission } from "./variables";
 import type { InspectorProps } from "./inspectorTypes";
 export function SectionPermissionMatrix({ document, onChange, issues, agentKey }: InspectorProps & { agentKey?: string }) {
-  const declared = document.flowDefinition.call_variables?.sections ?? {};
-  const agents = Object.entries(document.flowDefinition.participants).filter(([key, value]) => value.type === "agent" && (!agentKey || key === agentKey));
+  const declared = document.source.call_variables?.sections ?? {};
+  const agents = Object.entries(document.source.participants).filter(([key, value]) => value.type === "agent" && (!agentKey || key === agentKey));
   const sections = [...new Set([...Object.keys(declared), ...agents.flatMap(([, value]) => value.type === "agent" ? Object.keys(value.variable_permissions ?? {}) : [])])];
   return <SectionPermissionMatrixView issues={issues} readOnly={document.readOnly}
-    agents={agents.map(([key]) => ({ key, label: agentKey ? "Access" : effectiveParticipantName(document.flowDefinition, key) }))}
+    agents={agents.map(([key]) => ({ key, label: agentKey ? "Access" : effectiveParticipantName(document.source, key) }))}
     rows={sections.map(section => ({
       section,
       missing: !Object.hasOwn(declared, section),
@@ -17,7 +17,7 @@ export function SectionPermissionMatrix({ document, onChange, issues, agentKey }
         const access = grants && Object.hasOwn(grants, section) ? grants[section] : undefined;
         return {
           key,
-          name: effectiveParticipantName(document.flowDefinition, key),
+          name: effectiveParticipantName(document.source, key),
           access: access?.some(permission => permission === "write") ? "write" : access?.includes("read") ? "read" : "",
           change: value => onChange(setSectionPermission(document, key, section,
             value === "write" ? ["read", "write"] : value === "read" ? ["read"] : undefined)),

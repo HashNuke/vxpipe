@@ -91,7 +91,7 @@ export function ConnectionPicker({
   const [phone, setPhone] = useState<NamedService>();
   const path = ["participants", participantKey, "connection"];
 
-  const caller = document.flowDefinition.participants[participantKey];
+  const caller = document.source.participants[participantKey];
   if (caller?.type !== "human") return null;
   const connection = caller.connection;
   const parent = services.find((s) =>
@@ -103,7 +103,7 @@ export function ConnectionPicker({
     (item) => item.service === connection.service && item.id === connection.sip_credential_id,
   );
   const selected = parent?.key ?? connection.service;
-  const role = connectionRole(document.flowDefinition, participantKey);
+  const role = connectionRole(document.source, participantKey);
   const incoming = role === "incoming";
   const outgoing = role === "outgoing";
   const label = {
@@ -116,7 +116,7 @@ export function ConnectionPicker({
   const callerId = connection.caller_id;
   const from =
     callerId?.type === "incoming_number"
-      ? incomingNumberFor(connection.service, document.flowDefinition)
+      ? incomingNumberFor(connection.service, document.source)
       : callerId?.number;
   const callerIdLabel = from
     ? "Caller ID · " + from + (callerId?.type === "incoming_number" ? " (incoming)" : "")
@@ -129,26 +129,26 @@ export function ConnectionPicker({
   const current = missingLogin ? undefined : options.find((item) => item.service === selected);
   const editing = phone?.key === selected;
   function assign(selection: ConnectionSelection) {
-    onChange(editSource(document, (flowDefinition) => {
-      const human = flowDefinition.participants[participantKey];
+    onChange(editSource(document, (source) => {
+      const human = source.participants[participantKey];
       if (human?.type === "human") {
         human.connection = selectedConnection(role, human.connection, selection);
       }
     }));
     setPhone(undefined);
   }
-  const agents = Object.entries(document.flowDefinition.participants).filter(([, value]) => value.type === "agent");
+  const agents = Object.entries(document.source.participants).filter(([, value]) => value.type === "agent");
   const senders = agents
     .filter(([, value]) => value.type === "agent" && value.transfers?.includes(participantKey))
-    .map(([key]) => effectiveParticipantName(document.flowDefinition, key));
+    .map(([key]) => effectiveParticipantName(document.source, key));
   const help =
     agents.length === 1
-      ? effectiveParticipantName(document.flowDefinition, agents[0]![0]) + " → Transfers"
+      ? effectiveParticipantName(document.source, agents[0]![0]) + " → Transfers"
       : "an agent’s Transfers tab";
   function changeExtension(value: string) {
     onChange(
-      editSource(document, (flowDefinition) => {
-        const human = flowDefinition.participants[participantKey];
+      editSource(document, (source) => {
+        const human = source.participants[participantKey];
         if (human?.type === "human") human.connection.number = value;
       }),
     );
@@ -183,7 +183,7 @@ export function ConnectionPicker({
           incoming={incoming}
           staffCallerId={role === "transfer" ? {
             current: editing ? callerId : undefined,
-            incomingNumber: (service) => incomingNumberFor(service, document.flowDefinition),
+            incomingNumber: (service) => incomingNumberFor(service, document.source),
           } : undefined}
           fixedService
           services={[phone]}

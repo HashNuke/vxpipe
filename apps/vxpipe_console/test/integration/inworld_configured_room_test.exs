@@ -4,7 +4,7 @@ defmodule Vxpipe.Console.Integration.InworldConfiguredRoomTest do
   @moduletag timeout: 90_000
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.Event.ParticipantTranscription
   alias Vxpipe.CallEngine.Media.AudioFrame
@@ -91,7 +91,7 @@ defmodule Vxpipe.Console.Integration.InworldConfiguredRoomTest do
     assert publication_private?, "publication exposed a credential"
 
     assert {:ok, spec} =
-             FlowDefinition.new(publication.flow_definition,
+             Flow.new(publication.source,
                resource_id: publication.flow_id,
                revision: publication.revision
              )
@@ -106,7 +106,7 @@ defmodule Vxpipe.Console.Integration.InworldConfiguredRoomTest do
                actor_id: "configured-inworld-test"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     assert {:ok, room} =
              Vxpipe.CallEngine.TestCallStartup.start_call_raw(plan,
@@ -123,7 +123,7 @@ defmodule Vxpipe.Console.Integration.InworldConfiguredRoomTest do
     }
 
     %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Configured Inworld room",
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{

@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import fixture from "../../../../../../examples/contracts/flow-editor-validation.json";
 import { locateIssue, actionOutcome } from "./errorPresentation";
-import type { FlowDefinition } from "./types";
-const flowDefinition = fixture.bases.incoming as FlowDefinition;
+import type { FlowSource } from "./types";
+const source = fixture.bases.incoming as FlowSource;
 
 const locations = [
   [["incoming_call", "phone_handler", "fallback"], "$settings", "connection", "Call settings › If unanswered"],
@@ -29,28 +29,28 @@ const locations = [
   [["tool_visibility_overrides", "assistant", "lookup"], "$settings", "advanced", "Call settings › Tool visibility"],
 ] as const;
 for (const [path, nodeId, tab, label] of locations) test(`issue placement: ${path.join(".")}`, () => {
-  expect(locateIssue(flowDefinition, [...path])).toMatchObject({ nodeId, tab, label, field: [...path] });
+  expect(locateIssue(source, [...path])).toMatchObject({ nodeId, tab, label, field: [...path] });
 });
 
 test("unknown fields and missing participants keep the backend reason and go to the issues list", () => {
   for (const path of [["new_field"], ["participants", "missing", "prompt"], ["participants", "assistant", "new_field"]]) {
-    expect(locateIssue(flowDefinition, path)).toBeNull();
-    expect(actionOutcome(flowDefinition, "save", { status: 422, error: { code: "invalid_flow", path, reason: "New server rule." } })).toMatchObject({ message: "Couldn't save: New server rule.", action: "show", location: null, issue: { path } });
+    expect(locateIssue(source, path)).toBeNull();
+    expect(actionOutcome(source, "save", { status: 422, error: { code: "invalid_flow", path, reason: "New server rule." } })).toMatchObject({ message: "Couldn't save: New server rule.", action: "show", location: null, issue: { path } });
   }
 });
 
 test("description issues stay in the issues list instead of targeting removed form fields", () => {
   for (const key of ["assistant", "support"]) {
-    expect(locateIssue(flowDefinition, ["participants", key, "description"])).toBeNull();
+    expect(locateIssue(source, ["participants", key, "description"])).toBeNull();
   }
 });
 
 test("success and local rejection outcomes carry revision and first issue", () => {
-  expect(actionOutcome(flowDefinition, "save", { status: 201, revision: 3 })).toMatchObject({ tone: "success", message: "Draft saved", persistent: false });
-  expect(actionOutcome(flowDefinition, "publish", { status: 200, revision: 3 })).toMatchObject({ tone: "success", message: "Published" });
+  expect(actionOutcome(source, "save", { status: 201, revision: 3 })).toMatchObject({ tone: "success", message: "Draft saved", persistent: false });
+  expect(actionOutcome(source, "publish", { status: 200, revision: 3 })).toMatchObject({ tone: "success", message: "Published" });
   const issue = { code: "invalid_flow", path: ["participants", "assistant", "prompt"], reason: "is required" };
-  expect(actionOutcome(flowDefinition, "save", { clientIssues: [issue, issue] })).toMatchObject({ message: "Fix 2 issues before saving", action: "show", location: { nodeId: "assistant" } });
-  expect(actionOutcome(flowDefinition, "publish", { status: 409, error: { ...issue, code: "flow_not_publishable" } })).toMatchObject({ message: "Couldn't publish: Agent assistant › Prompt is required", action: "show", persistent: true });
+  expect(actionOutcome(source, "save", { clientIssues: [issue, issue] })).toMatchObject({ message: "Fix 2 issues before saving", action: "show", location: { nodeId: "assistant" } });
+  expect(actionOutcome(source, "publish", { status: 409, error: { ...issue, code: "flow_not_publishable" } })).toMatchObject({ message: "Couldn't publish: Agent assistant › Prompt is required", action: "show", persistent: true });
 });
 
 const failures = [
@@ -68,11 +68,11 @@ const failures = [
   [0, "network_error", "Couldn't save. Try again", "retry"],
 ] as const;
 for (const [status, code, message, action] of failures) test(`action outcome: ${code}`, () => {
-  expect(actionOutcome(flowDefinition, "save", { status, error: { code, path: ["participants", "assistant", "prompt"], reason: "server fallback" } })).toMatchObject({ tone: "error", persistent: true, message, action });
+  expect(actionOutcome(source, "save", { status, error: { code, path: ["participants", "assistant", "prompt"], reason: "server fallback" } })).toMatchObject({ tone: "error", persistent: true, message, action });
 });
 
 test("provider failures identify the selection without leaking option values", () => {
-  const selected = structuredClone(flowDefinition);
+  const selected = structuredClone(source);
   selected.defaults = { model_type: "llm", capabilities: { model_inference: { provider: "fixture", model: "test" }, text_to_speech: { provider: "deepgram", model: "flux", options: { voice: "hannah", api_key: "never-show-this" } }, speech_to_text: { provider: "morse", model: "morse" } } };
   const result = actionOutcome(selected, "save", { status: 422, error: { code: "provider_credential_unavailable", path: ["defaults", "capabilities", "text_to_speech"] } });
   expect(result.message).toBe("No usable deepgram credential for this tenant");
@@ -81,16 +81,16 @@ test("provider failures identify the selection without leaking option values", (
 });
 
 test("an occupied number blocks publishing with a useful message while drafts remain editable", () => {
-  expect(actionOutcome(flowDefinition, "publish", { status: 409, error: { code: "phone_number_in_use" } })).toMatchObject({
+  expect(actionOutcome(source, "publish", { status: 409, error: { code: "phone_number_in_use" } })).toMatchObject({
     tone: "error", message: "This phone number is already assigned to another published flow. Choose a different number.",
   });
 });
 
 test("default display names avoid a duplicated role prefix", () => {
-  const named = structuredClone(flowDefinition);
+  const named = structuredClone(source);
   named.participants["assistant"] = { ...(named.participants["assistant"] as Record<string, unknown>), name: "Agent" } as never;
   expect(locateIssue(named, ["participants", "assistant", "prompt"])?.label).toBe("Agent › Prompt");
-  const second = structuredClone(flowDefinition);
+  const second = structuredClone(source);
   second.participants["assistant"] = { ...(second.participants["assistant"] as Record<string, unknown>), name: "Agent 2" } as never;
   expect(locateIssue(second, ["participants", "assistant", "prompt"])?.label).toBe("Agent 2 › Prompt");
 });

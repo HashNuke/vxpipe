@@ -4,9 +4,9 @@ defmodule Vxpipe.CallEngine.PlatformToolsRoomTest do
   alias Vxpipe.AgentRuntime.{ModelResponse, ToolCall}
 
   alias Vxpipe.CallEngine.{
-    FlowDefinition,
+    Flow,
     CallInvocation,
-    FlowDefinitionCompiler,
+    FlowCompiler,
     TestAgentRuntimeModelProvider,
     TestCallStartup,
     TestCollectingArchiveWriter,
@@ -98,7 +98,7 @@ defmodule Vxpipe.CallEngine.PlatformToolsRoomTest do
 
   defp compile_plan do
     input = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{
         model_type: "llm",
@@ -129,7 +129,7 @@ defmodule Vxpipe.CallEngine.PlatformToolsRoomTest do
     }
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "platform-tools-flow", revision: 1)
+             Flow.new(input, resource_id: "platform-tools-flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -148,7 +148,7 @@ defmodule Vxpipe.CallEngine.PlatformToolsRoomTest do
       host_tools: %{}
     }
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries)
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries)
     plan
   end
 

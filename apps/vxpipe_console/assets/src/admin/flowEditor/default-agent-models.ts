@@ -2,10 +2,10 @@ import type { CatalogCapability, ModelCatalog } from "../modelCatalog";
 import { agentModelKinds, type AgentModelMode } from "./agent-models";
 import { editSource } from "./editSource";
 import { recommendedSelection } from "./seed";
-import type { FlowDefinition, SourceDocument } from "./types";
+import type { FlowSource, SourceDocument } from "./types";
 
-export function defaultAgentModelMode(flowDefinition: FlowDefinition): AgentModelMode {
-  return flowDefinition.defaults?.model_type ?? "llm";
+export function defaultAgentModelMode(source: FlowSource): AgentModelMode {
+  return source.defaults?.model_type ?? "llm";
 }
 
 /** Switch only the call type and best-effort fill a missing selection for the new
@@ -13,8 +13,8 @@ export function defaultAgentModelMode(flowDefinition: FlowDefinition): AgentMode
  * stays a draft issue until the author configures it. Every stored default is
  * preserved, including inactive paths, and participant overrides are never touched. */
 export function setDefaultAgentModelMode(document: SourceDocument, mode: AgentModelMode, catalog: ModelCatalog, credentialNames: Record<string, string[]> = {}): SourceDocument {
-  return editSource(document, (flowDefinition) => {
-    const defaults = (flowDefinition.defaults ??= {});
+  return editSource(document, (source) => {
+    const defaults = (source.defaults ??= {});
     defaults.model_type = mode;
     const capabilities = (defaults.capabilities ??= {});
     for (const kind of agentModelKinds[mode]) {

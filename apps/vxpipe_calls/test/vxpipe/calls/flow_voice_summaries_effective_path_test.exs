@@ -118,7 +118,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesEffectivePathTest do
     }
 
     base = %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Voice A24",
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{
@@ -149,7 +149,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesEffectivePathTest do
     assert {:ok, draft} = Flows.save(tenant.key, base, options)
     assert {:ok, reloaded} = Flows.fetch(tenant.key, draft.flow_id, 1, options)
 
-    assert FlowVoiceSummaries.voice_fields(reloaded.flow_definition) ==
+    assert FlowVoiceSummaries.voice_fields(reloaded.source) ==
              FlowVoiceSummaries.voice_fields(base)
 
     json = JSON.encode!(base)
@@ -229,7 +229,7 @@ defmodule Vxpipe.Calls.FlowVoiceSummariesEffectivePathTest do
 
     assert restored.revision == 4
 
-    assert FlowVoiceSummaries.voice_fields(restored.flow_definition) ==
+    assert FlowVoiceSummaries.voice_fields(restored.source) ==
              FlowVoiceSummaries.voice_fields(base)
 
     assert {:ok, _} = Flows.publish(tenant.key, draft.flow_id, 4, options)

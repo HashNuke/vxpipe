@@ -1,18 +1,18 @@
 defmodule Vxpipe.CallEngine.Flow.CallVariablesCompilerTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.FlowDefinition
+  alias Vxpipe.CallEngine.Flow
   alias Vxpipe.CallEngine.Flow.VariableSection
   alias Vxpipe.CallEngine.CallInvocation
-  alias Vxpipe.CallEngine.FlowDefinitionCompiler
+  alias Vxpipe.CallEngine.FlowCompiler
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.ResolvedCallPlan
 
-  @schema_version FlowDefinition.schema_version()
+  @schema_version Flow.schema_version()
 
   test "compiles partial initial values and agent permissions into typed plan state" do
     assert {:ok, flow} =
-             FlowDefinition.new(flow_input(), resource_id: "support", revision: 1)
+             Flow.new(flow_input(), resource_id: "support", revision: 1)
 
     assert %VariableSection{name: "customer", schema: schema} =
              flow.call_variables.sections["customer"]
@@ -42,7 +42,7 @@ defmodule Vxpipe.CallEngine.Flow.CallVariablesCompilerTest do
              )
 
     assert {:ok, %ResolvedCallPlan{} = plan} =
-             FlowDefinitionCompiler.compile(flow, invocation, registries())
+             FlowCompiler.compile(flow, invocation, registries())
 
     assert plan.call_variables.sections["customer"].value == %{
              "id" => "customer-1",
@@ -63,12 +63,12 @@ defmodule Vxpipe.CallEngine.Flow.CallVariablesCompilerTest do
     flow_input = flow_input()
 
     assert {:ok, elixir_flow} =
-             FlowDefinition.new(flow_input, resource_id: "support", revision: 1)
+             Flow.new(flow_input, resource_id: "support", revision: 1)
 
     assert {:ok, json_flow} =
              flow_input
              |> JSON.encode!()
-             |> FlowDefinition.from_json(resource_id: "support", revision: 1)
+             |> Flow.from_json(resource_id: "support", revision: 1)
 
     assert elixir_flow == json_flow
 
@@ -129,7 +129,7 @@ defmodule Vxpipe.CallEngine.Flow.CallVariablesCompilerTest do
                   "default"
                 ]
               }
-            } = error} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+            } = error} = Flow.new(input, resource_id: "support", revision: 1)
 
     refute inspect(error) =~ "private-city"
   end
@@ -165,7 +165,7 @@ defmodule Vxpipe.CallEngine.Flow.CallVariablesCompilerTest do
 
     for {input, path} <- cases do
       assert {:error, %Error{code: :invalid_flow, details: %{"path" => ^path}}} =
-               FlowDefinition.new(input, resource_id: "support", revision: 1)
+               Flow.new(input, resource_id: "support", revision: 1)
     end
   end
 
@@ -190,7 +190,7 @@ defmodule Vxpipe.CallEngine.Flow.CallVariablesCompilerTest do
         )
 
       assert {:error, %Error{code: :invalid_flow, details: %{"path" => ^path}}} =
-               FlowDefinition.new(input, resource_id: "support", revision: 1)
+               Flow.new(input, resource_id: "support", revision: 1)
     end
   end
 
@@ -203,7 +203,7 @@ defmodule Vxpipe.CallEngine.Flow.CallVariablesCompilerTest do
     ]
 
     assert {:ok, flow} =
-             FlowDefinition.new(flow_input(), resource_id: "support", revision: 1)
+             Flow.new(flow_input(), resource_id: "support", revision: 1)
 
     for {initial_variables, path} <- invalid_values do
       invocation_input = %{
@@ -219,13 +219,13 @@ defmodule Vxpipe.CallEngine.Flow.CallVariablesCompilerTest do
                )
 
       assert {:error, %Error{code: :flow_resolution_failed, details: %{"path" => ^path}}} =
-               FlowDefinitionCompiler.compile(flow, invocation, registries())
+               FlowCompiler.compile(flow, invocation, registries())
     end
   end
 
   test "allows explicit empty sections and does not fill schema-required variables" do
     assert {:ok, flow} =
-             FlowDefinition.new(flow_input(), resource_id: "support", revision: 1)
+             Flow.new(flow_input(), resource_id: "support", revision: 1)
 
     invocation_input = %{
       flow: %{id: "support", revision: 1},
@@ -239,7 +239,7 @@ defmodule Vxpipe.CallEngine.Flow.CallVariablesCompilerTest do
                actor_id: "actor-demo"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
     assert plan.call_variables.sections["customer"].value == %{}
     assert plan.call_variables.sections["intake"].value == nil
   end

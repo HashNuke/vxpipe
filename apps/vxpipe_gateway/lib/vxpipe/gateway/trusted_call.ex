@@ -4,20 +4,20 @@ defmodule Vxpipe.Gateway.TrustedCall do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    FlowDefinition,
+    Flow,
     CallInvocation,
-    FlowDefinitionCompiler,
+    FlowCompiler,
     ResolvedCallPlan
   }
 
   alias Vxpipe.CallEngine.Flow.ToolVisibility
 
   @derive {Inspect, except: [:initial_variables]}
-  @enforce_keys [:flow_definition, :registries, :initial_variables]
+  @enforce_keys [:flow, :registries, :initial_variables]
   defstruct @enforce_keys ++ [tool_visibility_override: nil]
 
   @type t :: %__MODULE__{
-          flow_definition: FlowDefinition.t(),
+          flow: Flow.t(),
           registries: map(),
           initial_variables: map(),
           tool_visibility_override: nil | ToolVisibility.t()
@@ -29,7 +29,7 @@ defmodule Vxpipe.Gateway.TrustedCall do
          [] <-
            Keyword.keys(options) --
              [
-               :flow_definition,
+               :flow,
                :resource_id,
                :revision,
                :host_tools,
@@ -37,21 +37,21 @@ defmodule Vxpipe.Gateway.TrustedCall do
                :tool_visibility,
                :tool_visibility_overrides
              ],
-         flow_input when is_map(flow_input) <- Keyword.get(options, :flow_definition),
+         flow_input when is_map(flow_input) <- Keyword.get(options, :flow),
          resource_id when is_binary(resource_id) <- Keyword.get(options, :resource_id),
          revision when is_integer(revision) and revision > 0 <- Keyword.get(options, :revision),
          host_tools when is_map(host_tools) <- Keyword.get(options, :host_tools),
          initial_variables when is_map(initial_variables) <-
            Keyword.get(options, :initial_variables, %{}),
-         {:ok, flow_definition} <-
-           FlowDefinition.new(flow_input,
+         {:ok, flow} <-
+           Flow.new(flow_input,
              resource_id: resource_id,
              revision: revision
            ),
-         {:ok, tool_visibility_override} <- tool_visibility_override(options, flow_definition) do
+         {:ok, tool_visibility_override} <- tool_visibility_override(options, flow) do
       {:ok,
        %__MODULE__{
-         flow_definition: flow_definition,
+         flow: flow,
          registries: %{host_tools: host_tools},
          initial_variables: initial_variables,
          tool_visibility_override: tool_visibility_override
@@ -69,10 +69,10 @@ defmodule Vxpipe.Gateway.TrustedCall do
            Vxpipe.CallEngine.ResolvedCallPlan.ToolVisibility.t()}
           | {:error, Vxpipe.CallEngine.Error.t()}
   def start(%__MODULE__{} = trusted_call, principal, room_id) when is_list(principal) do
-    flow_definition = trusted_call.flow_definition
+    flow = trusted_call.flow
 
     invocation_input = %{
-      flow: %{id: flow_definition.resource_id, revision: flow_definition.revision},
+      flow: %{id: flow.resource_id, revision: flow.revision},
       initial_variables: trusted_call.initial_variables,
       transport: %{type: "web"}
     }
@@ -84,8 +84,8 @@ defmodule Vxpipe.Gateway.TrustedCall do
              room_id: room_id
            ),
          {:ok, %ResolvedCallPlan{} = plan} <-
-           FlowDefinitionCompiler.compile(
-             flow_definition,
+           FlowCompiler.compile(
+             flow,
              invocation,
              trusted_call.registries,
              compiler_options(trusted_call)
@@ -102,13 +102,13 @@ defmodule Vxpipe.Gateway.TrustedCall do
     end
   end
 
-  defp tool_visibility_override(options, flow_definition) do
+  defp tool_visibility_override(options, flow) do
     if Keyword.has_key?(options, :tool_visibility) or
          Keyword.has_key?(options, :tool_visibility_overrides) do
       ToolVisibility.new(
         Keyword.get(options, :tool_visibility, "hidden"),
         Keyword.get(options, :tool_visibility_overrides, %{}),
-        flow_definition.participants
+        flow.participants
       )
     else
       {:ok, nil}

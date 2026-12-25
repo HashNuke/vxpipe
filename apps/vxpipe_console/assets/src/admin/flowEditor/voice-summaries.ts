@@ -1,5 +1,5 @@
 import type { EditorFetch } from "./editor-api";
-import type { FlowDefinition } from "./types";
+import type { FlowSource } from "./types";
 import { isTransferDestination } from "./transfer-destination";
 import { record } from "./validationFields";
 
@@ -13,7 +13,7 @@ export type VoiceSummary = {
   credential_name: string;
 };
 export type VoiceSummaries = Record<string, VoiceSummary | null>;
-export type OpenedVoiceSummaries = { flowId: string; revision: number; summaries?: VoiceSummaries; flowDefinition?: FlowDefinition };
+export type OpenedVoiceSummaries = { flowId: string; revision: number; summaries?: VoiceSummaries; source?: FlowSource };
 
 export function participantVoiceFieldKey(participantId: string, capability: VoiceCapability): string {
   return JSON.stringify([participantId, capability]);
@@ -44,13 +44,13 @@ export function fieldKeyForVoicePath(path: string[], capability: VoiceCapability
   return undefined;
 }
 
-export function openedVoiceSelection(flowDefinition: FlowDefinition, path: string[], capability: VoiceCapability, openedKeys?: ReadonlyMap<string, string>) {
-  const fallback = flowDefinition.defaults?.capabilities?.[capability];
+export function openedVoiceSelection(source: FlowSource, path: string[], capability: VoiceCapability, openedKeys?: ReadonlyMap<string, string>) {
+  const fallback = source.defaults?.capabilities?.[capability];
   if (path[0] === "defaults") return fallback;
   if (path[0] === "participants" && path[1]) {
     const original = originalParticipantKey(path[1], openedKeys);
-    const participant = original === undefined || !Object.hasOwn(flowDefinition.participants, original)
-      ? undefined : flowDefinition.participants[original];
+    const participant = original === undefined || !Object.hasOwn(source.participants, original)
+      ? undefined : source.participants[original];
     if (participant?.type === "entry") {
       if (capability !== "text_to_speech") return undefined;
       if (participant.opening?.type !== "text") return undefined;
@@ -60,13 +60,13 @@ export function openedVoiceSelection(flowDefinition: FlowDefinition, path: strin
       // Briefing voice only: transfer-admitted humans inherit or override the
       // call TTS. Other humans get no briefing voice and human STS stays rejected.
       if (capability !== "text_to_speech") return undefined;
-      if (original === undefined || !isTransferDestination(flowDefinition, original)) return undefined;
+      if (original === undefined || !isTransferDestination(source, original)) return undefined;
       return participant.capabilities?.[capability] ?? fallback;
     }
     if (participant?.type === "agent") {
       // Effective-path only: a dormant override stays stored and editable, but it
       // has no effective voice summary until the agent switches to its path.
-      const effective = participant.model_type ?? flowDefinition.defaults?.model_type ?? "llm";
+      const effective = participant.model_type ?? source.defaults?.model_type ?? "llm";
       if (effective === "llm" && capability === "speech_to_speech") return undefined;
       if (effective === "speech_to_speech" && capability === "text_to_speech") return undefined;
       return participant.capabilities?.[capability] ?? fallback;

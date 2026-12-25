@@ -280,7 +280,7 @@ test("the prompt panel feeds catalog dotted tool labels into the combined picker
   function PanelHarness() {
     const [document, setDocument] = useState({
       readOnly: false,
-      flowDefinition: {
+      source: {
         schema_version: "20261128.01",
         defaults: { model_type: "llm", capabilities: {
           model_inference: { provider: "fixture", model: "test" },
@@ -322,7 +322,7 @@ test("the prompt panel feeds catalog dotted tool labels into the combined picker
 
 test("reopening a reused alias labels the saved target and follows connection renames", async () => {
   const { AgentPromptPanel } = await import("./agent-prompt-panel");
-  const document = {readOnly: false, flowDefinition: {participants: {agent: {
+  const document = {readOnly: false, source: {participants: {agent: {
     type: "agent", prompt: "@tool:tasks",
     tools: {tasks: {type: "mcp", integration: "home", tool: "remove_task"}},
     prompt_mentions: [{kind: "tool", text: "@tool:tasks", start: 0, end: 11,

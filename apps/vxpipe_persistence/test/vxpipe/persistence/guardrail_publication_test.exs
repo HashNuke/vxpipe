@@ -115,8 +115,8 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
     assert {:ok, draft} = Calls.save_flow(tenant.key, guarded, edit)
     assert {:ok, published} = Calls.publish_flow(tenant.key, id, 2, options)
     assert {:ok, fetched} = Calls.fetch_flow(tenant.key, id, 2, options)
-    assert fetched.flow_definition == published.flow_definition
-    assert fetched.flow_definition == draft.flow_definition
+    assert fetched.source == published.source
+    assert fetched.source == draft.source
     [route] = published.routes
     assert {:ok, call, _token} = Calls.prepare_call(principal, route.key, %{}, options)
     assert {:ok, stored} = Calls.fetch_call(tenant.key, call.id, options)
@@ -130,7 +130,7 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
           {"billing", :no, 70, nil}
         ] do
       [saved] =
-        get_in(fetched.flow_definition, [
+        get_in(fetched.source, [
           "participants",
           agent_key,
           "guardrails",
@@ -149,8 +149,8 @@ defmodule Vxpipe.Persistence.GuardrailPublicationTest do
 
     assert {:ok, old} = Calls.fetch_flow(tenant.key, id, 1, options)
     assert old.source_digest == original.source_digest
-    assert old.flow_definition == original.flow_definition
-    refute Map.has_key?(old.flow_definition["defaults"]["capabilities"], "decisions")
+    assert old.source == original.source
+    refute Map.has_key?(old.source["defaults"]["capabilities"], "decisions")
   end
 
   test "a closed guarded call publishes the rejected draft, dispatched feedback and reported usage from SQL",

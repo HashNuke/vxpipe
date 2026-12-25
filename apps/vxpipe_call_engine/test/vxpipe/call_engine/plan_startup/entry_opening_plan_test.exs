@@ -4,8 +4,8 @@ defmodule Vxpipe.CallEngine.PlanStartup.EntryOpeningPlanTest do
   alias Vxpipe.CallEngine.{
     CallInvocation,
     Error,
-    FlowDefinition,
-    FlowDefinitionCompiler,
+    Flow,
+    FlowCompiler,
     PlanStartup,
     RoomAuthority,
     TestCallStartup,
@@ -147,7 +147,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.EntryOpeningPlanTest do
         source
       end
 
-    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "entry-opening", revision: 1)
+    assert {:ok, flow} = Flow.new(source, resource_id: "entry-opening", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -162,7 +162,7 @@ defmodule Vxpipe.CallEngine.PlanStartup.EntryOpeningPlanTest do
                room_id: "room-#{System.unique_integer([:positive])}"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 

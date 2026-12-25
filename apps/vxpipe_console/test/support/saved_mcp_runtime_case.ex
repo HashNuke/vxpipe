@@ -467,7 +467,7 @@ defmodule Vxpipe.Console.Test.SavedMCPRuntimeCase do
 
   def source(id),
     do: %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{

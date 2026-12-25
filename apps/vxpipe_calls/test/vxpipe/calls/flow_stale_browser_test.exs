@@ -29,10 +29,10 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
 
   test "legacy browser update fails closed over qualified participant bindings", ctx do
     assert {:ok, first} = Flows.save(ctx.tenant.key, base_source(), browser(ctx.options))
-    store_revision(ctx, first.flow_id, qualified_source(first.flow_definition), 2)
+    store_revision(ctx, first.flow_id, qualified_source(first.source), 2)
 
     edit =
-      put_in(first.flow_definition, ["participants", "assistant", "prompt"], extended_prompt())
+      put_in(first.source, ["participants", "assistant", "prompt"], extended_prompt())
 
     assert {:error, :revision_conflict} =
              Flows.save(ctx.tenant.key, edit, update(browser(ctx.options), first.flow_id, 2))
@@ -42,9 +42,9 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
 
   test "legacy browser update fails closed over bound tool occurrences", ctx do
     assert {:ok, first} = Flows.save(ctx.tenant.key, base_source(), browser(ctx.options))
-    store_revision(ctx, first.flow_id, tool_source(first.flow_definition), 2)
+    store_revision(ctx, first.flow_id, tool_source(first.source), 2)
 
-    edit = Map.put(first.flow_definition, "name", "Legacy browser title")
+    edit = Map.put(first.source, "name", "Legacy browser title")
 
     assert {:error, :revision_conflict} =
              Flows.save(ctx.tenant.key, edit, update(browser(ctx.options), first.flow_id, 2))
@@ -54,22 +54,22 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
 
   test "modern browser signal may intentionally unbind typed mentions", ctx do
     assert {:ok, first} = Flows.save(ctx.tenant.key, base_source(), modern(ctx.options))
-    store_revision(ctx, first.flow_id, qualified_source(first.flow_definition), 2)
+    store_revision(ctx, first.flow_id, qualified_source(first.source), 2)
 
-    unbound = put_in(first.flow_definition, ["participants", "assistant", "prompt"], extended_prompt())
+    unbound = put_in(first.source, ["participants", "assistant", "prompt"], extended_prompt())
 
     assert {:ok, third} =
              Flows.save(ctx.tenant.key, unbound, update(modern(ctx.options), first.flow_id, 2))
 
     assert third.revision == 3
-    assert get_in(third.flow_definition, ["participants", "assistant", "prompt_mentions"]) == nil
+    assert get_in(third.source, ["participants", "assistant", "prompt_mentions"]) == nil
   end
 
   test "raw external authors save over typed bindings without a signal", ctx do
     assert {:ok, first} = Flows.save(ctx.tenant.key, base_source(), ctx.options)
-    store_revision(ctx, first.flow_id, qualified_source(first.flow_definition), 2)
+    store_revision(ctx, first.flow_id, qualified_source(first.source), 2)
 
-    edit = Map.put(first.flow_definition, "name", "Raw author title")
+    edit = Map.put(first.source, "name", "Raw author title")
 
     assert {:ok, third} =
              Flows.save(ctx.tenant.key, edit, update(ctx.options, first.flow_id, 2))
@@ -79,9 +79,9 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
 
   test "legacy browser still saves over legacy-only mentions", ctx do
     assert {:ok, first} = Flows.save(ctx.tenant.key, base_source(), browser(ctx.options))
-    store_revision(ctx, first.flow_id, legacy_mention_source(first.flow_definition), 2)
+    store_revision(ctx, first.flow_id, legacy_mention_source(first.source), 2)
 
-    edit = Map.put(first.flow_definition, "name", "Legacy mention title")
+    edit = Map.put(first.source, "name", "Legacy mention title")
 
     assert {:ok, third} =
              Flows.save(ctx.tenant.key, edit, update(browser(ctx.options), first.flow_id, 2))
@@ -91,9 +91,9 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
 
   test "stale base-less browser save does not rebase over a typed winner", ctx do
     assert {:ok, first} = Flows.save(ctx.tenant.key, base_source(), browser(ctx.options))
-    store_revision(ctx, first.flow_id, qualified_source(first.flow_definition), 2)
+    store_revision(ctx, first.flow_id, qualified_source(first.source), 2)
 
-    stale = Map.put(first.flow_definition, "name", "Stale browser title")
+    stale = Map.put(first.source, "name", "Stale browser title")
 
     assert {:error, :revision_conflict} =
              Flows.save(
@@ -107,7 +107,7 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
 
   test "stale browser retry refuses a concurrent typed winner", ctx do
     assert {:ok, first} = Flows.save(ctx.tenant.key, base_source(), browser(ctx.options))
-    winner = typed_winner_source(first.flow_definition)
+    winner = typed_winner_source(first.source)
 
     reads = :atomics.new(1, [])
 
@@ -134,7 +134,7 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
       )
 
     assert {:error, :revision_conflict} =
-             Flows.save(ctx.tenant.key, Map.put(first.flow_definition, "name", "Loser"), stale_options)
+             Flows.save(ctx.tenant.key, Map.put(first.source, "name", "Loser"), stale_options)
 
     assert :atomics.get(reads, 1) == 2
     assert {:error, :not_found} = Flows.fetch(ctx.tenant.key, first.flow_id, 3, ctx.options)
@@ -142,7 +142,7 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
 
   test "malformed browser marker saves as raw external author", ctx do
     assert {:ok, first} = Flows.save(ctx.tenant.key, base_source(), browser(ctx.options))
-    winner = typed_winner_source(first.flow_definition)
+    winner = typed_winner_source(first.source)
 
     assert {:ok, %{revision: 2}} =
              Flows.save(ctx.tenant.key, winner, update(ctx.options, first.flow_id, 1))
@@ -166,7 +166,7 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
 
   test "malformed modern signal still fails closed over typed bindings", ctx do
     assert {:ok, first} = Flows.save(ctx.tenant.key, base_source(), browser(ctx.options))
-    winner = typed_winner_source(first.flow_definition)
+    winner = typed_winner_source(first.source)
 
     assert {:ok, %{revision: 2}} =
              Flows.save(ctx.tenant.key, winner, update(ctx.options, first.flow_id, 1))
@@ -181,7 +181,7 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
     assert {:error, :revision_conflict} =
              Flows.save(
                ctx.tenant.key,
-               Map.put(first.flow_definition, "name", "Malformed version title"),
+               Map.put(first.source, "name", "Malformed version title"),
                malformed
              )
 
@@ -204,9 +204,9 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
     }
 
     assert {:ok, first} = FlowAuthoring.save(browser, ctx.tenant.key, base_source(), ctx.options)
-    store_revision(ctx, first.flow_id, qualified_source(first.flow_definition), 2)
+    store_revision(ctx, first.flow_id, qualified_source(first.source), 2)
 
-    edit = Map.put(first.flow_definition, "name", "Legacy edit")
+    edit = Map.put(first.source, "name", "Legacy edit")
     update = ctx.options |> Keyword.put(:flow_id, first.flow_id) |> Keyword.put(:base_revision, 2)
 
     assert {:error, :revision_conflict} =
@@ -286,7 +286,7 @@ defmodule Vxpipe.Calls.FlowStaleBrowserTest do
       flow_id: flow_id,
       revision: revision_number,
       schema_version: source["schema_version"],
-      flow_definition: source,
+      source: source,
       source_digest: "typed-predecessor",
       compiled_metadata: %{},
       validation_errors: [],

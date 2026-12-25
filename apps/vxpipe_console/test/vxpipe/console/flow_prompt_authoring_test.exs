@@ -78,7 +78,7 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
     incarnation_id = "mixed-test-#{id}"
 
     assert {:ok, flow} =
-             Vxpipe.CallEngine.FlowDefinition.new(historical_source, resource_id: id, revision: 1)
+             Vxpipe.CallEngine.Flow.new(historical_source, resource_id: id, revision: 1)
 
     assert {:ok, invocation} =
              Vxpipe.CallEngine.CallInvocation.new(
@@ -92,7 +92,7 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
              )
 
     assert {:ok, plan} =
-             Vxpipe.CallEngine.FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+             Vxpipe.CallEngine.FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
 
     assert plan.participants["reception"].prompt ==
              "## Escalation\n\nIf **case.status** is disputed, transfer to p4."

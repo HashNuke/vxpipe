@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.DataRequestTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.FlowDefinition
+  alias Vxpipe.CallEngine.Flow
 
   @settings %{url: "https://example.com/crm", success_field: %{section: "crm", variable: "found"}}
   @tool %{type: "platform", tool: "data_request", settings: @settings}
@@ -14,7 +14,7 @@ defmodule Vxpipe.CallEngine.Flow.DataRequestTest do
 
   defp source do
     %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "intake"},
       defaults: %{
         model_type: "llm",
@@ -44,7 +44,7 @@ defmodule Vxpipe.CallEngine.Flow.DataRequestTest do
     }
   end
 
-  defp parse(input), do: FlowDefinition.new(input, resource_id: "support", revision: 1)
+  defp parse(input), do: Flow.new(input, resource_id: "support", revision: 1)
 
   test "automatic retry is explicit and existing definitions stay agent-directed" do
     path = [:participants, "intake", :tools, "data_request", :settings, :retry_mode]
@@ -88,12 +88,7 @@ defmodule Vxpipe.CallEngine.Flow.DataRequestTest do
     }
 
     participants = put_in(parsed.participants["intake"].tools["lookup"], malformed).participants
-
-    assert {:error, _} =
-             Vxpipe.CallEngine.Flow.DataRequest.validate(
-               participants,
-               parsed.call_variables.sections
-             )
+    assert {:error, _} = Flow.DataRequest.validate(participants, parsed.call_variables.sections)
 
     assert {:error, _} =
              parse(put_in(input, [:participants, "billing", :tools], %{"other" => tool}))

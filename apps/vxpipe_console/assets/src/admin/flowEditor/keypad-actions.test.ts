@@ -4,7 +4,7 @@ import type { SourceDocument } from "./types";
 
 const document: SourceDocument = {
   readOnly: false,
-  flowDefinition: {
+  source: {
     schema_version: "20261128.01",
     defaults: {
       model_type: "llm",

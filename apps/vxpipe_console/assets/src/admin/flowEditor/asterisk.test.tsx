@@ -38,10 +38,10 @@ test("loading Asterisk accounts only updates the options in an open connection p
 
 test.each([undefined, "+12025550144"])("outgoing carrier changes preserve the destination (%s) and skip caller ID", async number => {
   const document = structuredClone(editorFixture);
-  delete document.flowDefinition.incoming_call;
-  document.flowDefinition.outgoing_call = { callee: "caller", handled_by: "intake" };
+  delete document.source.incoming_call;
+  document.source.outgoing_call = { callee: "caller", handled_by: "intake" };
   const destination = number ? { number } : {};
-  document.flowDefinition.participants.caller = {
+  document.source.participants.caller = {
     type: "human",
     connection: { service: "twilio", mode: "dial", ...destination },
   };
@@ -65,7 +65,7 @@ test.each([undefined, "+12025550144"])("outgoing carrier changes preserve the de
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Connection type" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "SIP: demoSupport" }));
   fireEvent.click(screen.getByRole("button", { name: "Use service" }));
-  expect(onChange.mock.lastCall?.[0].flowDefinition.participants.caller.connection).toEqual({
+  expect(onChange.mock.lastCall?.[0].source.participants.caller.connection).toEqual({
     service: "support", sip_credential_id: storyTelnyx.sip_credentials[0]!.id,
     mode: "dial", admission: "start_call", ...destination,
   });
@@ -74,10 +74,10 @@ test.each([undefined, "+12025550144"])("outgoing carrier changes preserve the de
 
 test("outgoing changes show the transport and clear a previous SIP login when choosing Twilio", () => {
   const document = structuredClone(editorFixture);
-  delete document.flowDefinition.incoming_call;
-  document.flowDefinition.outgoing_call = { callee: "caller", handled_by: "intake" };
+  delete document.source.incoming_call;
+  document.source.outgoing_call = { callee: "caller", handled_by: "intake" };
   const login = storyTelnyx.sip_credentials[0]!;
-  document.flowDefinition.participants.caller = {
+  document.source.participants.caller = {
     type: "human",
     connection: { service: login.service, mode: "dial", sip_credential_id: login.id },
   };
@@ -88,7 +88,7 @@ test("outgoing changes show the transport and clear a previous SIP login when ch
   expect(picker).toHaveTextContent("SIP · demoSupport");
   fireEvent.click(picker);
   fireEvent.click(screen.getByRole("option", { name: /Twilio/ }));
-  expect(onChange.mock.lastCall?.[0].flowDefinition.participants.caller.connection).toStrictEqual({
+  expect(onChange.mock.lastCall?.[0].source.participants.caller.connection).toStrictEqual({
     service: "twilio", mode: "dial", admission: "start_call",
   });
 });
@@ -115,7 +115,7 @@ function Editor({ entry }: { entry: boolean }) {
       ) : (
         <HumanInspector {...props} participantKey="specialist" onRenamed={() => {}} />
       )}
-      <output data-testid="source">{JSON.stringify(document.flowDefinition)}</output>
+      <output data-testid="source">{JSON.stringify(document.source)}</output>
     </>
   );
 }
@@ -134,9 +134,9 @@ test.each([true, false])(
       "data-field-path",
       JSON.stringify(["participants", entry ? "caller" : "specialist", "connection"]),
     );
-    const flowDefinition = JSON.parse(screen.getByTestId("source").textContent!);
+    const source = JSON.parse(screen.getByTestId("source").textContent!);
     const key = entry ? "caller" : "specialist";
-    expect(flowDefinition.participants[key].connection).toEqual({
+    expect(source.participants[key].connection).toEqual({
       service,
       connection_type: "sip",
       sip_credential_id: id,
@@ -145,17 +145,17 @@ test.each([true, false])(
         : { mode: "dial", admission: "transfer", number: "1002" }),
     });
     expect(
-      validateSource(flowDefinition).filter((issue) => issue.path.includes("connection") && issue.path.includes(key)),
+      validateSource(source).filter((issue) => issue.path.includes("connection") && issue.path.includes(key)),
     ).toEqual([]);
-    flowDefinition.participants[key].connection.number = "+14155550111";
+    source.participants[key].connection.number = "+14155550111";
     expect(
-      validateSource(flowDefinition).some((issue) => issue.path.includes("connection") && issue.path.includes(key)),
+      validateSource(source).some((issue) => issue.path.includes("connection") && issue.path.includes(key)),
     ).toBe(true);
   },
 );
 test("keeps a custom carrier key beginning with asterisk", () => {
-  const flowDefinition = structuredClone(editorFixture.flowDefinition);
-  const caller = flowDefinition.participants.caller!;
+  const source = structuredClone(editorFixture.source);
+  const caller = source.participants.caller!;
   if (caller.type !== "human") throw new Error("expected caller");
   caller.connection = {
     service: "asterisk_support",
@@ -164,7 +164,7 @@ test("keeps a custom carrier key beginning with asterisk", () => {
     number: "+14155550111",
   };
   expect(
-    validateSource(flowDefinition).filter(
+    validateSource(source).filter(
       (issue) => issue.path.includes("connection") && issue.path.includes("caller"),
     ),
   ).toEqual([]);

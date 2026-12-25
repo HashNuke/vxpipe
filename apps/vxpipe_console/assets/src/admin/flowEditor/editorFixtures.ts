@@ -2,7 +2,7 @@ import type { SourceDocument } from "./types";
 
 export const editorFixture: SourceDocument = {
   readOnly: false,
-  flowDefinition: {
+  source: {
     schema_version: "20261128.01",
     name: "New Patient Appointment Intake",
     incoming_call: { caller: "caller", handled_by: "intake" },
@@ -25,9 +25,9 @@ export const editorFixture: SourceDocument = {
 
 /** Storybook uses installed built-ins; host test doubles stay in unit-test fixtures. */
 export const editorStoryFixture = structuredClone(editorFixture);
-if (editorStoryFixture.flowDefinition.defaults?.capabilities) {
-  editorStoryFixture.flowDefinition.defaults.capabilities.model_inference = { provider: "google", model: "gemini-2.5-flash" };
+if (editorStoryFixture.source.defaults?.capabilities) {
+  editorStoryFixture.source.defaults.capabilities.model_inference = { provider: "google", model: "gemini-2.5-flash" };
 }
-if (editorStoryFixture.flowDefinition.participants.intake?.type === "agent") {
-  editorStoryFixture.flowDefinition.participants.intake.tools = { get_current_time: { type: "platform", tool: "get_current_time" } };
+if (editorStoryFixture.source.participants.intake?.type === "agent") {
+  editorStoryFixture.source.participants.intake.tools = { get_current_time: { type: "platform", tool: "get_current_time" } };
 }

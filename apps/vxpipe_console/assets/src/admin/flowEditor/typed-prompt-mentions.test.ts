@@ -26,7 +26,7 @@ function typedSource() {
 
 function withMentions(prompt: string, mentions: unknown[]) {
   const document = typedSource();
-  const intake = document.flowDefinition.participants.intake!;
+  const intake = document.source.participants.intake!;
   if (intake.type !== "agent") throw new Error("expected agent");
   intake.prompt = prompt;
   (intake as unknown as { prompt_mentions: unknown[] }).prompt_mentions = mentions;
@@ -45,12 +45,12 @@ test("qualified participant requires the exact token for its ref", () => {
   const document = withMentions(prompt, [
     { start, end: start + text.length, text, kind: "participant", syntax: "qualified", participant_ref: "specialist" },
   ]);
-  expect(validateSource(document.flowDefinition).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
+  expect(validateSource(document.source).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
 
   const bad = withMentions(prompt, [
     { start, end: start + text.length, text, kind: "participant", syntax: "qualified", participant_ref: "other" },
   ]);
-  expect(validateSource(bad.flowDefinition).map((issue) => issue.path)).toContainEqual(["participants", "intake", "prompt_mentions", "0", "text"]);
+  expect(validateSource(bad.source).map((issue) => issue.path)).toContainEqual(["participants", "intake", "prompt_mentions", "0", "text"]);
 });
 
 test("legacy label that looks typed stays valid without syntax", () => {
@@ -60,7 +60,7 @@ test("legacy label that looks typed stays valid without syntax", () => {
   const document = withMentions(prompt, [
     { start, end: start + text.length, text, kind: "participant", participant_ref: "specialist" },
   ]);
-  expect(validateSource(document.flowDefinition).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
+  expect(validateSource(document.source).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
 });
 
 test("tool transfer binding validates and compiles", () => {
@@ -68,13 +68,13 @@ test("tool transfer binding validates and compiles", () => {
   const start = new TextEncoder().encode(prompt.slice(0, prompt.indexOf("@tool:transfer"))).length;
   const text = "@tool:transfer";
   const document = typedSource();
-  const intake = document.flowDefinition.participants.intake!;
+  const intake = document.source.participants.intake!;
   if (intake.type !== "agent") throw new Error("expected agent");
   intake.prompt = prompt;
   (intake as unknown as { prompt_mentions: unknown[] }).prompt_mentions = [
     { start, end: start + text.length, text, kind: "tool", tool_ref: "transfer", target: { type: "participant_transfer" } },
   ];
-  expect(validateSource(document.flowDefinition).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
+  expect(validateSource(document.source).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
 });
 
 test("tool text must exactly match its ref", () => {
@@ -83,31 +83,31 @@ test("tool text must exactly match its ref", () => {
   const document = withMentions(prompt, [
     { start, end: start + "@tool:transfer".length, text: "@tool:transfer", kind: "tool", tool_ref: "other", target: { type: "participant_transfer" } },
   ]);
-  expect(validateSource(document.flowDefinition).map((issue) => issue.path)).toContainEqual(["participants", "intake", "prompt_mentions", "0", "text"]);
+  expect(validateSource(document.source).map((issue) => issue.path)).toContainEqual(["participants", "intake", "prompt_mentions", "0", "text"]);
 });
 
 test("tool target must match the enabled selection", () => {
   const prompt = "Use @tool:lookup today with extra words to pass the length requirement for prompts and more context here.";
   const start = new TextEncoder().encode(prompt.slice(0, prompt.indexOf("@tool:lookup"))).length;
   const document = typedSource();
-  const intake = document.flowDefinition.participants.intake!;
+  const intake = document.source.participants.intake!;
   if (intake.type !== "agent") throw new Error("expected agent");
   intake.prompt = prompt;
   intake.tools = { lookup: { type: "mcp", integration: "calendar", tool: "find_slots" } };
   (intake as unknown as { prompt_mentions: unknown[] }).prompt_mentions = [
     { start, end: start + "@tool:lookup".length, text: "@tool:lookup", kind: "tool", tool_ref: "lookup", target: { type: "mcp", integration: "calendar", tool: "find_slots" } },
   ];
-  expect(validateSource(document.flowDefinition).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
+  expect(validateSource(document.source).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
 
   const retargeted = typedSource();
-  const agent = retargeted.flowDefinition.participants.intake!;
+  const agent = retargeted.source.participants.intake!;
   if (agent.type !== "agent") throw new Error("expected agent");
   agent.prompt = prompt;
   agent.tools = { lookup: { type: "mcp", integration: "other", tool: "find_slots" } };
   (agent as unknown as { prompt_mentions: unknown[] }).prompt_mentions = [
     { start, end: start + "@tool:lookup".length, text: "@tool:lookup", kind: "tool", tool_ref: "lookup", target: { type: "mcp", integration: "calendar", tool: "find_slots" } },
   ];
-  expect(validateSource(retargeted.flowDefinition).map((issue) => issue.path)).toContainEqual(["participants", "intake", "prompt_mentions", "0", "target"]);
+  expect(validateSource(retargeted.source).map((issue) => issue.path)).toContainEqual(["participants", "intake", "prompt_mentions", "0", "target"]);
 });
 
 test("losing transfer destinations and revoking grants fail tool bindings", () => {
@@ -119,21 +119,21 @@ test("losing transfer destinations and revoking grants fail tool bindings", () =
     { start: readStart, end: readStart + "@tool:read_variables".length, text: "@tool:read_variables", kind: "tool", tool_ref: "read_variables", target: { type: "call_variable", tool: "read_variables" } },
   ];
   const noTransfer = typedSource();
-  const agent = noTransfer.flowDefinition.participants.intake!;
+  const agent = noTransfer.source.participants.intake!;
   if (agent.type !== "agent") throw new Error("expected agent");
   agent.prompt = prompt;
   agent.transfers = [];
   agent.variable_permissions = { case: ["read"] };
   (agent as unknown as { prompt_mentions: unknown[] }).prompt_mentions = structuredClone(mentions);
-  expect(validateSource(noTransfer.flowDefinition).map((issue) => issue.path)).toContainEqual(["participants", "intake", "prompt_mentions", "0", "target"]);
+  expect(validateSource(noTransfer.source).map((issue) => issue.path)).toContainEqual(["participants", "intake", "prompt_mentions", "0", "target"]);
 
   const noGrant = typedSource();
-  const reader = noGrant.flowDefinition.participants.intake!;
+  const reader = noGrant.source.participants.intake!;
   if (reader.type !== "agent") throw new Error("expected agent");
   reader.prompt = prompt;
   reader.variable_permissions = undefined;
   (reader as unknown as { prompt_mentions: unknown[] }).prompt_mentions = structuredClone(mentions);
-  expect(validateSource(noGrant.flowDefinition).map((issue) => issue.path)).toContainEqual(["participants", "intake", "prompt_mentions", "1", "target"]);
+  expect(validateSource(noGrant.source).map((issue) => issue.path)).toContainEqual(["participants", "intake", "prompt_mentions", "1", "target"]);
 });
 
 test("toByteMentions preserves typed tool identity", () => {
@@ -174,14 +174,14 @@ test("invalid tool target types are rejected without crashing", () => {
     "mcp",
   ]) {
     const document = typedSource();
-    const intake = document.flowDefinition.participants.intake!;
+    const intake = document.source.participants.intake!;
     if (intake.type !== "agent") throw new Error("expected agent");
     intake.prompt = prompt;
     (intake as unknown as { prompt_mentions: unknown[] }).prompt_mentions = [
       { start, end: start + "@tool:lookup".length, text: "@tool:lookup", kind: "tool", tool_ref: "lookup", target },
     ];
     let issues: ReturnType<typeof validateSource> | undefined;
-    expect(() => { issues = validateSource(document.flowDefinition); }).not.toThrow();
+    expect(() => { issues = validateSource(document.source); }).not.toThrow();
     expect(issues!.some((issue: { path: string[] }) => issue.path.includes("target"))).toBe(true);
   }
 });
@@ -192,19 +192,19 @@ test("unmentioned platform idle selection remains accepted for speech agents", (
     { model_type: "speech_to_speech" as const, capabilities: { speech_to_speech: { provider: "test", model: "test" } } },
   ]) {
     const document = typedSource();
-    const intake = document.flowDefinition.participants.intake!;
+    const intake = document.source.participants.intake!;
     if (intake.type !== "agent") throw new Error("expected agent");
     Object.assign(intake, speech);
     intake.tools = { pause: { type: "platform", tool: "idle" } };
-    const issues = validateSource(document.flowDefinition);
+    const issues = validateSource(document.source);
     expect(issues.filter((issue) => issue.path.join(".").includes("tools.pause"))).toEqual([]);
   }
 
   const defaultsDocument = typedSource();
-  const defaultsIntake = defaultsDocument.flowDefinition.participants.intake!;
+  const defaultsIntake = defaultsDocument.source.participants.intake!;
   if (defaultsIntake.type !== "agent") throw new Error("expected agent");
   defaultsIntake.tools = { pause: { type: "platform", tool: "idle" } };
-  defaultsDocument.flowDefinition.defaults = {
+  defaultsDocument.source.defaults = {
     model_type: "speech_to_speech",
     capabilities: {
       speech_to_speech: { provider: "test", model: "test" },
@@ -212,7 +212,7 @@ test("unmentioned platform idle selection remains accepted for speech agents", (
     },
   };
   expect(
-    validateSource(defaultsDocument.flowDefinition).filter((issue) => issue.path.join(".").includes("tools.pause")),
+    validateSource(defaultsDocument.source).filter((issue) => issue.path.join(".").includes("tools.pause")),
   ).toEqual([]);
 });
 
@@ -224,7 +224,7 @@ function idleMentionPrompt() {
 }
 
 function withIdleMention(document: ReturnType<typeof typedSource>, speech: Record<string, unknown>) {
-  const intake = document.flowDefinition.participants.intake!;
+  const intake = document.source.participants.intake!;
   if (intake.type !== "agent") throw new Error("expected agent");
   Object.assign(intake, speech);
   intake.tools = { pause: { type: "platform", tool: "idle" } };
@@ -248,7 +248,7 @@ test("platform idle mention is rejected for the explicit speech path with harmle
     { model_type: "speech_to_speech" as const },
   ]) {
     const document = withIdleMention(typedSource(), speech);
-    const issues = validateSource(document.flowDefinition);
+    const issues = validateSource(document.source);
     expect(issues.map((issue) => issue.path)).toContainEqual([
       "participants",
       "intake",
@@ -259,10 +259,10 @@ test("platform idle mention is rejected for the explicit speech path with harmle
   }
 
   const dormant = withIdleMention(typedSource(), { capabilities: { speech_to_speech: { provider: "test", model: "test" } } });
-  expect(validateSource(dormant.flowDefinition).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
+  expect(validateSource(dormant.source).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
 
   const defaultsDocument = typedSource();
-  const defaultsIntake = defaultsDocument.flowDefinition.participants.intake!;
+  const defaultsIntake = defaultsDocument.source.participants.intake!;
   if (defaultsIntake.type !== "agent") throw new Error("expected agent");
   defaultsIntake.tools = { pause: { type: "platform", tool: "idle" } };
   const { prompt, start, text } = idleMentionPrompt();
@@ -277,14 +277,14 @@ test("platform idle mention is rejected for the explicit speech path with harmle
       target: { type: "platform", tool: "idle" },
     },
   ];
-  defaultsDocument.flowDefinition.defaults = {
+  defaultsDocument.source.defaults = {
     model_type: "speech_to_speech",
     capabilities: {
       speech_to_speech: { provider: "test", model: "test" },
       speech_to_text: { provider: "morse", model: "morse" },
     },
   };
-  expect(validateSource(defaultsDocument.flowDefinition).map((issue) => issue.path)).toContainEqual([
+  expect(validateSource(defaultsDocument.source).map((issue) => issue.path)).toContainEqual([
     "participants",
     "intake",
     "prompt_mentions",
@@ -294,7 +294,7 @@ test("platform idle mention is rejected for the explicit speech path with harmle
 
   const llm = withIdleMention(typedSource(), { model_type: "llm" as const });
   expect(
-    validateSource(llm.flowDefinition).filter((issue) => issue.path.includes("prompt_mentions")),
+    validateSource(llm.source).filter((issue) => issue.path.includes("prompt_mentions")),
   ).toEqual([]);
 });
 
@@ -302,7 +302,7 @@ test("key order in tool target JSON does not change semantics", () => {
   const prompt = "Use @tool:lookup today with extra words to pass the length requirement for prompts and more context here.";
   const start = new TextEncoder().encode(prompt.slice(0, prompt.indexOf("@tool:lookup"))).length;
   const document = typedSource();
-  const intake = document.flowDefinition.participants.intake!;
+  const intake = document.source.participants.intake!;
   if (intake.type !== "agent") throw new Error("expected agent");
   intake.prompt = prompt;
   intake.tools = { lookup: { type: "mcp", integration: "calendar", tool: "find_slots" } };
@@ -310,5 +310,5 @@ test("key order in tool target JSON does not change semantics", () => {
   (intake as unknown as { prompt_mentions: unknown[] }).prompt_mentions = [
     { start, end: start + "@tool:lookup".length, text: "@tool:lookup", kind: "tool", tool_ref: "lookup", target: reordered },
   ];
-  expect(validateSource(document.flowDefinition).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
+  expect(validateSource(document.source).filter((issue) => issue.path.includes("prompt_mentions"))).toEqual([]);
 });

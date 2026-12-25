@@ -38,8 +38,8 @@ defmodule Vxpipe.Calls.OperatorFlows do
 
   # Historical views never allocate. Managed revisions already carry their own counter.
   defp allocation_floor({module, _context} = repository, stored, nil) do
-    if stored.revision > 1 and not Map.has_key?(stored.flow_definition, "participant_key_sequence") and
-         Vxpipe.CallEngine.FlowDefinition.supported_schema_version?(stored.schema_version) and
+    if stored.revision > 1 and not Map.has_key?(stored.source, "participant_key_sequence") and
+         Vxpipe.CallEngine.Flow.supported_schema_version?(stored.schema_version) and
          function_exported?(module, :participant_key_floor, 4) do
       Repositories.call(repository, :participant_key_floor, [
         stored.tenant_key,

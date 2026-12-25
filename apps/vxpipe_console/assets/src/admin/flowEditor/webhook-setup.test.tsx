@@ -26,9 +26,9 @@ async function setup(existing = false, response = () => Response.json(issued, { 
   });
   const catalog = (await api.lookups(new AbortController().signal)).toolCatalog;
   const document = structuredClone(editorStoryFixture);
-  const intake = agent(document.flowDefinition, "intake");
+  const intake = agent(document.source, "intake");
   intake.variable_permissions = { library_card: ["read"] };
-  document.flowDefinition.call_variables = { sections: {
+  document.source.call_variables = { sections: {
     library_card: { schema: { type: "object", properties: { verified: { type: "boolean" }, status: { type: "string" } } } },
     hidden: { schema: { type: "object", properties: { private: { type: "string" } } } },
   } };
@@ -72,12 +72,12 @@ test("saving a new URL closes the editor without issuing credentials", async () 
   expect(new Headers(init?.headers).get("x-csrf-token")).toBe("csrf");
   expect(JSON.parse(String(init?.body))).toEqual({ url });
   expect(onChange).toHaveBeenCalledTimes(1);
-  const flowDefinition = onChange.mock.calls[0]![0].flowDefinition;
-  expect(agent(flowDefinition, "intake").tools?.data_request?.settings).toMatchObject({
+  const source = onChange.mock.calls[0]![0].source;
+  expect(agent(source, "intake").tools?.data_request?.settings).toMatchObject({
     url, success_field: { section: "library_card", variable: "verified" },
   });
-  expect(JSON.stringify(flowDefinition)).not.toMatch(/whsec_|whpk_|vxak_|"fields"/);
-  expect(JSON.stringify(flowDefinition)).not.toContain(id);
+  expect(JSON.stringify(source)).not.toMatch(/whsec_|whpk_|vxak_|"fields"/);
+  expect(JSON.stringify(source)).not.toContain(id);
 });
 
 test("reusing a URL keeps its keys and invalid URLs prevent saving", async () => {
@@ -107,6 +107,6 @@ test("an existing webhook has no credential controls and removing the tool only 
   expect(screen.queryByRole("button", { name: /Manage credentials|Disable webhook|Rotate/ })).toBeNull();
   fireEvent.click(save);
   fireEvent.click(screen.getByRole("button", { name: "Remove data_request" }));
-  expect(agent(onChange.mock.lastCall![0].flowDefinition, "intake").tools?.data_request).toBeUndefined();
+  expect(agent(onChange.mock.lastCall![0].source, "intake").tools?.data_request).toBeUndefined();
   expect(change).not.toHaveBeenCalled();
 });

@@ -390,11 +390,11 @@ defmodule Vxpipe.Calls do
   def revoke_api_key(tenant_key, api_key_id, options \\ []),
     do: Administration.revoke_api_key(tenant_key, api_key_id, options)
 
-  def save_flow(tenant_key, flow_definition, options \\ []),
-    do: Flows.save(tenant_key, flow_definition, options)
+  def save_flow(tenant_key, source, options \\ []),
+    do: Flows.save(tenant_key, source, options)
 
-  def save_authorized_flow(authority, tenant_key, flow_definition, options \\ []),
-    do: Vxpipe.Calls.FlowAuthoring.save(authority, tenant_key, flow_definition, options)
+  def save_authorized_flow(authority, tenant_key, source, options \\ []),
+    do: Vxpipe.Calls.FlowAuthoring.save(authority, tenant_key, source, options)
 
   def publish_authorized_flow(authority, tenant_key, id, revision, options \\ []),
     do: Vxpipe.Calls.FlowAuthoring.publish(authority, tenant_key, id, revision, options)

@@ -7,11 +7,11 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
 
   alias Vxpipe.CallEngine.{
     AgentActivationSupervisor,
-    FlowDefinition,
+    Flow,
     CallInvocation,
     CallVariables,
     ConnectionAttachment,
-    FlowDefinitionCompiler,
+    FlowCompiler,
     TestAudioOutputSink,
     TestTransferConnection,
     TestCollectingArchiveWriter,
@@ -2930,9 +2930,9 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       end
 
     assert {:ok, flow} =
-             FlowDefinition.new(
+             Flow.new(
                %{
-                 schema_version: FlowDefinition.schema_version(),
+                 schema_version: Flow.schema_version(),
                  wait_sounds:
                    case Keyword.get(options, :wait_sounds, %{}) do
                      nil -> nil
@@ -3008,7 +3008,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
              )
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{}
              })
 
@@ -3067,7 +3067,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       end
 
     input = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "reception"},
       wait_sounds: nil,
       defaults: defaults,
@@ -3093,8 +3093,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
       limits: %{max_duration_ms: 60_000}
     }
 
-    assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: "human-entry-menu-flow", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "human-entry-menu-flow", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -3109,7 +3108,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
                room_id: unique_id("room")
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 
@@ -3119,7 +3118,7 @@ defmodule Vxpipe.CallEngine.HumanWebTransferRoomTest do
     source
     |> Map.drop([:entry_caller, :entry_receiver])
     |> Map.merge(%{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       name: "Guarded human handoff",
       incoming_call: %{caller: "caller", handled_by: "reception"}
     })

@@ -5,12 +5,20 @@ defmodule Vxpipe.Gateway.HTTP.FlowWritesLawsTest do
   alias Vxpipe.Gateway.HTTP.FlowWrites
 
   @moduletag :laws
-  # The JSON boundary computes object presence and extra keys before backend dispatch.
-  # Metadata (revision, participant renames and writer capability) has separate checks.
+  # The HTTP adapter removes only the operation's permitted revision and writer metadata.
   laws "only a canonical definition object may reach a save" do
-    law(canonical(), expects: FlowWrites.definition_allowed?(true, false))
-    law(missing_or_malformed(), expects: not FlowWrites.definition_allowed?(false, false))
-    law(legacy_only(), expects: not FlowWrites.definition_allowed?(false, true))
-    law(mixed(), expects: not FlowWrites.definition_allowed?(true, true))
+    law(canonical(),
+      expects:
+        FlowWrites.definition(%{"flow_definition" => %{"name" => "Demo"}}) ==
+          {:ok, %{"name" => "Demo"}}
+    )
+
+    law(missing(), expects: FlowWrites.definition(%{}) == :error)
+    law(malformed(), expects: FlowWrites.definition(%{"flow_definition" => []}) == :error)
+    law(legacy(), expects: FlowWrites.definition(%{"source" => %{}}) == :error)
+
+    law(mixed(),
+      expects: FlowWrites.definition(%{"flow_definition" => %{}, "source" => %{}}) == :error
+    )
   end
 end

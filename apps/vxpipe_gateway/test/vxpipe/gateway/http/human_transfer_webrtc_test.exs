@@ -13,9 +13,9 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
   alias Vxpipe.CallEngine
 
   alias Vxpipe.CallEngine.{
-    FlowDefinition,
+    Flow,
     CallInvocation,
-    FlowDefinitionCompiler,
+    FlowCompiler,
     TestSelectiveAgentRuntimeModelProvider,
     TestTextToSpeechTransport,
     TestSpeechToTextTransport
@@ -650,7 +650,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
     end
 
     source = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "desk", phone_handler: %{fallback: "backup"}},
       defaults: %{model_type: "llm", capabilities: %{}},
@@ -664,7 +664,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       }
     }
 
-    assert {:ok, flow} = FlowDefinition.new(source, resource_id: "direct", revision: 1)
+    assert {:ok, flow} = Flow.new(source, resource_id: "direct", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(%{flow: %{id: "direct", revision: 1}, transport: %{type: "web"}},
@@ -674,7 +674,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
                room_id: unique_id("room")
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
 
     assert {:ok, room} =
              CallEngine.TestCallStartup.start_call(plan,
@@ -4455,9 +4455,9 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
       end
 
     assert {:ok, flow} =
-             FlowDefinition.new(
+             Flow.new(
                %{
-                 schema_version: FlowDefinition.schema_version(),
+                 schema_version: Flow.schema_version(),
                  media_policy: %{record_audio: Keyword.get(options, :record_audio, false)},
                  incoming_call: %{caller: "caller", handled_by: "reception"},
                  defaults: defaults,
@@ -4574,7 +4574,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanTransferWebRTCTest do
              )
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(flow, invocation, %{
+             FlowCompiler.compile(flow, invocation, %{
                host_tools: %{"test_agent_tool" => CallEngine.TestAgentTool},
                mcp_integrations: Keyword.get(options, :mcp_integrations)
              })

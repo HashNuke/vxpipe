@@ -680,7 +680,7 @@ defmodule Vxpipe.Console.Test.ConfiguredTelephonyFixture do
         else: "Bravo."
 
     source = %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "Live #{service} #{direction}",
       defaults: %{
         model_type: "llm",

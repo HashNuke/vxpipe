@@ -23,7 +23,7 @@ test("listed voices can be changed through the production picker", async () => {
 
 test("the Morse model offers its single catalog voice", async () => {
   const initial = structuredClone(SavedVoice.args.initial!);
-  initial.flowDefinition.defaults!.capabilities!.text_to_speech = { provider: "morse_code_api", model: "morse_v1" };
+  initial.source.defaults!.capabilities!.text_to_speech = { provider: "morse_code_api", model: "morse_v1" };
   render(<SavedVoice initial={initial} />);
   fireEvent.click(await screen.findByRole("button", { name: "Voice: Choose a voice" }));
   fireEvent.click(await screen.findByRole("radio", { name: /Morse 700 Hz/ }));

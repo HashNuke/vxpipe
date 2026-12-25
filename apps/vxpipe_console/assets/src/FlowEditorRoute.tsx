@@ -37,7 +37,7 @@ export function FlowEditorRoute({ csrfToken, fetchImpl = defaultFetch }: { csrfT
   useEffect(() => {
     if (page.status === "ready") {
       const controller = new AbortController();
-      void models.loadSelections(page.snapshot.document.flowDefinition, controller.signal);
+      void models.loadSelections(page.snapshot.document.source, controller.signal);
       return () => controller.abort();
     }
   }, [page, models]);

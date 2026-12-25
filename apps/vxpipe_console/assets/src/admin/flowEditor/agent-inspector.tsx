@@ -30,9 +30,9 @@ export function AgentInspector({ catalog, lookups, participantKey, onRemoved, ta
   const tab = requestedTab;
   const [active, setActive] = useState<AgentInspectorTab>("prompt");
   const { document, onChange } = props;
-  const counts = issueCounts(document.flowDefinition, props.issues ?? []).tabs[participantKey] ?? {};
-  return <InspectorIssues flowDefinition={document.flowDefinition} issues={props.issues} request={props.focusRequest} nodeId={participantKey} tab={tab ?? active}>
-    <ParticipantInspectorView kind="agent" name={effectiveParticipantName(document.flowDefinition, participantKey)}
+  const counts = issueCounts(document.source, props.issues ?? []).tabs[participantKey] ?? {};
+  return <InspectorIssues source={document.source} issues={props.issues} request={props.focusRequest} nodeId={participantKey} tab={tab ?? active}>
+    <ParticipantInspectorView kind="agent" name={effectiveParticipantName(document.source, participantKey)}
       readOnly={document.readOnly} onDelete={() => {
         onChange(removeParticipant(document, participantKey));
         onRemoved?.();

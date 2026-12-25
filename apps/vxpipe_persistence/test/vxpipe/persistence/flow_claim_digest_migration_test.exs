@@ -1,7 +1,7 @@
 defmodule Vxpipe.Persistence.FlowClaimDigestMigrationTest do
   use Vxpipe.Persistence.DataCase, async: false
 
-  alias Vxpipe.CallEngine.{FlowDefinition, ResolvedCallPlan}
+  alias Vxpipe.CallEngine.{Flow, ResolvedCallPlan}
   alias Vxpipe.Calls.CanonicalJSON
   alias Vxpipe.Persistence.ResolvedPlanCodec
   alias Vxpipe.Persistence.Repo.Migrations.RenameFlowClaimDigests
@@ -31,7 +31,7 @@ defmodule Vxpipe.Persistence.FlowClaimDigestMigrationTest do
     ]
 
     for {id, flow_id, requested_to} <- requests do
-      plan = struct(ResolvedCallPlan, flow_id: flow_id, schema_version: FlowDefinition.schema_version())
+      plan = struct(ResolvedCallPlan, flow_id: flow_id, schema_version: Flow.schema_version())
 
       Repo.query!(
         "INSERT INTO calls VALUES ($1, 3, $2, $3, $4, $5)",

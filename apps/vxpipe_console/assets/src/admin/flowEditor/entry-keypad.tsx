@@ -7,15 +7,15 @@ import { effectiveParticipantName } from "./participant-names";
 import type { InspectorProps } from "./inspectorTypes";
 
 export function EntryKeypad({ document, onChange, issues }: InspectorProps) {
-  const { flowDefinition, readOnly } = document;
-  const entry = flowDefinition.participants.__entry__;
-  const handler = (flowDefinition.incoming_call ?? flowDefinition.outgoing_call)?.handled_by;
+  const { source, readOnly } = document;
+  const entry = source.participants.__entry__;
+  const handler = (source.incoming_call ?? source.outgoing_call)?.handled_by;
   return <EntryKeypadView readOnly={readOnly} issues={issues}
     keypad={<KeypadSection {...{ document, onChange, issues }} participantKey="__entry__" />}
     timing={entry && keypadRows(entry.keypad_actions).length > 0 ? {
       waitMs: entry.wait_for_key_ms ?? 7000,
       noKey: entry.on_no_key ?? "hangup",
-      handler: handler ? effectiveParticipantName(flowDefinition, handler) : "the handler",
+      handler: handler ? effectiveParticipantName(source, handler) : "the handler",
       onWait: value => onChange(editSource(document, draft => {
           if (value === undefined) delete draft.participants.__entry__!.wait_for_key_ms;
           else draft.participants.__entry__!.wait_for_key_ms = value;

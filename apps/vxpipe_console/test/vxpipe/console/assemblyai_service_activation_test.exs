@@ -1,7 +1,7 @@
 defmodule Vxpipe.Console.AssemblyAIServiceActivationTest do
   use ExUnit.Case, async: false
 
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler, PlanStartup}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, PlanStartup}
   alias Vxpipe.Calls.{Administration, ProviderCredentials, ProviderCredentialSource}
 
   alias Vxpipe.Persistence.{
@@ -59,7 +59,7 @@ defmodule Vxpipe.Console.AssemblyAIServiceActivationTest do
              )
 
     assert {:ok, spec} =
-             FlowDefinition.new(publication.flow_definition,
+             Flow.new(publication.source,
                resource_id: publication.flow_id,
                revision: publication.revision
              )
@@ -74,7 +74,7 @@ defmodule Vxpipe.Console.AssemblyAIServiceActivationTest do
                actor_id: "operator-test"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: %{}})
 
     runtime_options = [
       owner: self(),
@@ -206,7 +206,7 @@ defmodule Vxpipe.Console.AssemblyAIServiceActivationTest do
 
   defp source do
     %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       name: "AssemblyAI voice",
       conversation_languages: ~w(cmn-CN cmn-TW yue-Hant-HK es-MX en-US),
       incoming_call: %{caller: "caller", handled_by: "assistant"},

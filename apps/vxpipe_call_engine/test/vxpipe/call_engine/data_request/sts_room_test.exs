@@ -1,6 +1,6 @@
 defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
   use ExUnit.Case, async: false
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler}
   alias Vxpipe.CallEngine.Command.AttachConnection
 
   alias Vxpipe.CallEngine.{
@@ -998,7 +998,7 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
     options = if bursts?, do: %{unit_duration_ms: 150}, else: %{unit_duration_ms: 60}
 
     source = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{model_type: "speech_to_speech", capabilities: %{}},
@@ -1022,7 +1022,7 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
       }
     }
 
-    assert {:ok, spec} = FlowDefinition.new(source, resource_id: "sts-room", revision: 1)
+    assert {:ok, spec} = Flow.new(source, resource_id: "sts-room", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -1031,9 +1031,7 @@ defmodule Vxpipe.CallEngine.DataRequest.STSRoomTest do
                actor_id: "actor-sts-room"
              )
 
-    assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(spec, invocation, %{host_tools: Account.registry()})
-
+    assert {:ok, plan} = FlowCompiler.compile(spec, invocation, %{host_tools: Account.registry()})
     Voice.pin(plan, spec)
   end
 end

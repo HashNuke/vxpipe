@@ -261,7 +261,7 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
              )
 
     named =
-      first.flow_definition
+      first.source
       |> put_in(["participants", "assistant", "name"], "Billing desk")
       |> put_in(["participants", "caller", "name"], "Customer")
 
@@ -270,13 +270,13 @@ defmodule Vxpipe.Persistence.FlowVoiceSummaryStoreTest do
 
     assert draft.publication.unpublished_changes
     assert {:ok, old} = Flows.fetch(tenant.key, first.flow_id, first.revision, options)
-    assert old.flow_definition == first.flow_definition
+    assert old.source == first.source
     assert old.source_digest == first.source_digest
     assert {:ok, current} = Flows.resolve_route(tenant.key, route.key, options)
     assert current.flow_revision == first.revision
 
     assert {:ok, published} = Flows.publish(tenant.key, draft.flow_id, draft.revision, options)
-    assert published.flow_definition == named
+    assert published.source == named
     assert [next_route] = published.routes
     assert published.publication.version == live.publication.version + 1
     assert route.participant_ref == "caller"

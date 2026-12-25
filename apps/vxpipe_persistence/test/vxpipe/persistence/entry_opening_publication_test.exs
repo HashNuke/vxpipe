@@ -83,7 +83,7 @@ defmodule Vxpipe.Persistence.EntryOpeningPublicationTest do
 
     assert {:ok, _} = FlowAuthoring.publish(operator, tenant.key, id, 2, options)
     assert {:ok, restored} = FlowAuthoring.publish(author, tenant.key, id, 1, options)
-    assert restored.flow_definition["defaults"]["capabilities"]["text_to_speech"]["provider"] == "morse"
+    assert restored.source["defaults"]["capabilities"]["text_to_speech"]["provider"] == "morse"
   end
 
   defp legacy_source do

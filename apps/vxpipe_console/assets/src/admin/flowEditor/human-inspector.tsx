@@ -21,14 +21,14 @@ import { effectiveParticipantName } from "./participant-names";
 
 export function HumanInspector({ catalog, lookups, participantKey, onRemoved, tab, onTabChange, ...props }: InspectorProps & { catalog: ModelCatalog; lookups: EditorLookups; participantKey: string; onRenamed?: (key: string) => void; onRemoved?: () => void; tab?: HumanInspectorTab; onTabChange?: (tab: HumanInspectorTab) => void }) {
   const { document, onChange, issues } = props;
-  const target = participant(document.flowDefinition, participantKey);
+  const target = participant(document.source, participantKey);
   if (target.type !== "human") return null;
-  const entry = document.flowDefinition.incoming_call?.caller ?? document.flowDefinition.outgoing_call?.callee ?? document.flowDefinition.entry_caller;
-  const transferDestination = isTransferDestination(document.flowDefinition, participantKey);
+  const entry = document.source.incoming_call?.caller ?? document.source.outgoing_call?.callee ?? document.source.entry_caller;
+  const transferDestination = isTransferDestination(document.source, participantKey);
   const voiceKinds: CatalogCapability[] = transferDestination
     ? ["text_to_speech", "speech_to_text"]
     : ["speech_to_text"];
-  return <ParticipantInspectorView kind="human" name={effectiveParticipantName(document.flowDefinition, participantKey)}
+  return <ParticipantInspectorView kind="human" name={effectiveParticipantName(document.source, participantKey)}
     readOnly={document.readOnly} onDelete={participantKey === entry ? undefined : () => {
       onChange(removeParticipant(document, participantKey));
       onRemoved?.();
@@ -39,9 +39,9 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
       <ParticipantConnection {...props} participantKey={participantKey} lookups={lookups} />
       {target.connection.mode === "dial" && target.connection.service !== "web" && participantKey !== entry && <div className="space-y-2">
         <RingDurationField participantKey={participantKey} issues={issues} readOnly={document.readOnly}
-          transferLimit={document.flowDefinition.transfer_policy?.attempt_timeout_ms} value={target.connection.ring_timeout_ms}
-          onChange={ms => onChange(editSource(document, flowDefinition => {
-            const human = participant(flowDefinition,participantKey);
+          transferLimit={document.source.transfer_policy?.attempt_timeout_ms} value={target.connection.ring_timeout_ms}
+          onChange={ms => onChange(editSource(document, source => {
+            const human = participant(source,participantKey);
             if (human.type !== "human") return;
             if (ms === undefined) delete human.connection.ring_timeout_ms;
             else human.connection.ring_timeout_ms = ms;
@@ -54,12 +54,12 @@ export function HumanInspector({ catalog, lookups, participantKey, onRemoved, ta
 }
 
 function PrivateBriefingField({ document, participantKey, issues, onChange, value }: InspectorProps & { participantKey: string; value: string }) {
-  const target = participant(document.flowDefinition, participantKey);
+  const target = participant(document.source, participantKey);
   const isPhone = target.type === "human" && target.connection.mode === "dial" && target.connection.service !== "web";
   return <PrivateBriefingView {...{ participantKey, issues, isPhone, value }} readOnly={document.readOnly}
-    variables={briefingVariables(document.flowDefinition.call_variables)}
-    onCommit={notice => onChange(editSource(document, flowDefinition => {
-        const human = participant(flowDefinition, participantKey);
+    variables={briefingVariables(document.source.call_variables)}
+    onCommit={notice => onChange(editSource(document, source => {
+        const human = participant(source, participantKey);
         if (human.type !== "human") return;
         if (notice) human.transfer_notice = notice;
         else delete human.transfer_notice;

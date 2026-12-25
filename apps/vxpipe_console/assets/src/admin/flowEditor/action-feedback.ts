@@ -1,6 +1,6 @@
 import { actionOutcome, type ActionFeedback, type ActionResult } from "./errorPresentation";
 import { backendIssue, backendIssues, retainBackendIssue } from "./issues";
-import type { FlowDefinition, SourceIssue } from "./types";
+import type { FlowSource, SourceIssue } from "./types";
 export type EditorActionFeedback = {
   toast: ActionFeedback | null;
   backend?: SourceIssue;
@@ -12,13 +12,13 @@ export type EditorActionFeedback = {
 export function emptyActionFeedback(): EditorActionFeedback {
   return { toast: null, saveDisabled: false, authoringDisabled: false, sessionExpired: false };
 }
-function retainAll(issues: SourceIssue[], previous: FlowDefinition, next: FlowDefinition, nextClientIssues?: SourceIssue[]): SourceIssue[] {
+function retainAll(issues: SourceIssue[], previous: FlowSource, next: FlowSource, nextClientIssues?: SourceIssue[]): SourceIssue[] {
   return issues.flatMap((issue) => {
     const retained = retainBackendIssue(issue, previous, next, nextClientIssues);
     return retained ? [retained] : [];
   });
 }
-export function applyActionResult(previous: EditorActionFeedback, current: FlowDefinition, action: "save" | "publish", result: ActionResult, submitted = current, currentClientIssues?: SourceIssue[]): EditorActionFeedback {
+export function applyActionResult(previous: EditorActionFeedback, current: FlowSource, action: "save" | "publish", result: ActionResult, submitted = current, currentClientIssues?: SourceIssue[]): EditorActionFeedback {
   const toast = actionOutcome(current, action, result);
   const issue = backendIssue(current, result);
   const listed = backendIssues(current, result);
@@ -38,7 +38,7 @@ export function applyActionResult(previous: EditorActionFeedback, current: FlowD
     sessionExpired: previous.sessionExpired || !!toast.sessionExpired,
   };
 }
-export function feedbackAfterEdit(previous: EditorActionFeedback, before: FlowDefinition, next: FlowDefinition, nextClientIssues?: SourceIssue[]): EditorActionFeedback {
+export function feedbackAfterEdit(previous: EditorActionFeedback, before: FlowSource, next: FlowSource, nextClientIssues?: SourceIssue[]): EditorActionFeedback {
   const hadList = !!previous.backendIssues?.length;
   const backendIssues = previous.backendIssues?.length ? retainAll(previous.backendIssues, before, next, nextClientIssues) : previous.backendIssues;
   const retained = retainBackendIssue(previous.backend, before, next, nextClientIssues);

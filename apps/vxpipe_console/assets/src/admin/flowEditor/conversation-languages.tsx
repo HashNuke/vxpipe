@@ -47,11 +47,11 @@ function languageFilter(value: string, search: string, keywords?: string[]): num
 }
 
 export function ConversationLanguages({ document, onChange, issues }: InspectorProps) {
-  const saved = document.flowDefinition.conversation_languages;
+  const saved = document.source.conversation_languages;
   const selected = Array.isArray(saved) ? saved.filter(code => conversationLanguageCodes.includes(code)) : [];
   function toggleLanguage(code: string) {
     const next = code === "" ? [] : selected.includes(code) ? selected.filter(item => item !== code) : [...selected, code];
-    onChange(editSource(document, flowDefinition => { flowDefinition.conversation_languages = next; }));
+    onChange(editSource(document, source => { source.conversation_languages = next; }));
   }
   return <ConversationLanguagesView selected={selected} issues={issues} readOnly={document.readOnly} onChoose={toggleLanguage} />;
 }

@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.DataRequestFixture do
   @moduledoc false
   import ExUnit.Callbacks
   import Vxpipe.CallEngine.CallVariablesFixture
-  alias Vxpipe.CallEngine.{CallVariables, FlowDefinition}
+  alias Vxpipe.CallEngine.{CallVariables, Flow}
 
   def check(:available, _), do: :ok
 
@@ -44,7 +44,7 @@ defmodule Vxpipe.CallEngine.DataRequestFixture do
       })
 
     plan = resolved_plan(input)
-    {:ok, flow} = FlowDefinition.new(input, resource_id: "support", revision: 1)
+    {:ok, flow} = Flow.new(input, resource_id: "support", revision: 1)
     settings = flow.participants["reception"].tools["data_request"].settings
 
     settings =

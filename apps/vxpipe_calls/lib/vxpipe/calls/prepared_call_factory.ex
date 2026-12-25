@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.PreparedCallFactory do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, ResolvedCallPlan}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, ResolvedCallPlan}
 
   alias Vxpipe.Calls.{
     CallPlanCompiler,
@@ -16,18 +16,18 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
           {:ok, PreparedCall.t()} | {:error, term()}
   def build(%FlowRevision{} = revision, initial_variables, transport, options)
       when is_map(initial_variables) and transport in [:web, :telephony] and is_list(options) do
-    with {:ok, flow_definition} <-
-           FlowDefinition.new(revision.flow_definition,
+    with {:ok, flow} <-
+           Flow.new(revision.source,
              resource_id: revision.flow_id,
              revision: revision.revision
            ),
-         {:ok, flow_definition} <- outgoing_destination(flow_definition, Keyword.get(options, :outgoing_to)),
-         :ok <- FlowCredentials.check(flow_definition, revision.tenant_key, options),
-         {:ok, references} <- FlowCallerIds.prepare(flow_definition, revision.tenant_key, options),
+         {:ok, flow} <- outgoing_destination(flow, Keyword.get(options, :outgoing_to)),
+         :ok <- FlowCredentials.check(flow, revision.tenant_key, options),
+         {:ok, references} <- FlowCallerIds.prepare(flow, revision.tenant_key, options),
          {:ok, invocation} <- invocation(revision, initial_variables, transport, options),
          {:ok, plan} <-
            CallPlanCompiler.compile(
-             flow_definition,
+             flow,
              invocation,
              Keyword.put(
                options,
@@ -35,9 +35,9 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
                Map.get(revision.compiled_metadata, "agent_protocol")
              )
            ),
-         {:ok, plan} <- Vxpipe.Calls.DataRequestPolicy.pin(flow_definition, revision, plan, options),
+         {:ok, plan} <- Vxpipe.Calls.DataRequestPolicy.pin(flow, revision, plan, options),
          :ok <- FlowCallerIds.verify_plan(plan, references),
-         {:ok, plan} <- FlowCredentials.pin(flow_definition, plan, options),
+         {:ok, plan} <- FlowCredentials.pin(flow, plan, options),
          {:ok, plan} <- Vxpipe.CallEngine.prepare_call_audio(plan, options) do
       plan = Vxpipe.Calls.ProbePolicy.pin(plan, options)
       {:ok, prepared_call(plan, revision.routes, initial_variables, options)}
@@ -49,8 +49,8 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
   # An outgoing callee either has a fixed number in its flow or takes the request's
   # `to`. The resolved number is pinned into the plan, so the dial and the plan digest
   # agree on whom this call reaches.
-  defp outgoing_destination(%FlowDefinition{direction: :outgoing} = flow_definition, to) do
-    callee = Map.fetch!(flow_definition.participants, flow_definition.entry_caller)
+  defp outgoing_destination(%Flow{direction: :outgoing} = flow, to) do
+    callee = Map.fetch!(flow.participants, flow.entry_caller)
 
     case {callee.connection.number, to} do
       {nil, nil} ->
@@ -62,22 +62,22 @@ defmodule Vxpipe.Calls.PreparedCallFactory do
 
           {:ok,
            %{
-             flow_definition
-             | participants: Map.put(flow_definition.participants, callee.flow_key, callee)
+             flow
+             | participants: Map.put(flow.participants, callee.flow_key, callee)
            }}
         else
           {:error, :invalid_to}
         end
 
       {_fixed, nil} ->
-        {:ok, flow_definition}
+        {:ok, flow}
 
       {_fixed, _to} ->
         {:error, :to_not_allowed}
     end
   end
 
-  defp outgoing_destination(flow_definition, nil), do: {:ok, flow_definition}
+  defp outgoing_destination(flow, nil), do: {:ok, flow}
   defp outgoing_destination(_flow, _to), do: {:error, :to_not_allowed}
 
   defp invocation(revision, initial_variables, transport, options) do

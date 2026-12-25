@@ -3,14 +3,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
   @moduletag :capture_log
 
   alias Vxpipe.CallEngine
-
-  alias Vxpipe.CallEngine.{
-    CallInvocation,
-    FlowDefinition,
-    FlowDefinitionCompiler,
-    ParticipantCapabilitySupervisor
-  }
-
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, ParticipantCapabilitySupervisor}
   alias Vxpipe.CallEngine.{TestAudioOutputSink, TestCallStartup, TestTenantCredentialSource}
   alias Vxpipe.CallEngine.{TestElevenLabsRealtimeAPI, TestTransferConnection}
   alias Vxpipe.CallEngine.TestElevenLabsRealtimeRoomPing
@@ -661,7 +654,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
 
   defp compile_plan do
     source = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       wait_sounds: nil,
       incoming_call: %{caller: "caller", handled_by: "assistant"},
       defaults: %{model_type: "speech_to_speech", capabilities: %{}},
@@ -684,7 +677,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
     }
 
     assert {:ok, spec} =
-             FlowDefinition.new(source, resource_id: "elevenlabs-realtime-room", revision: 1)
+             Flow.new(source, resource_id: "elevenlabs-realtime-room", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -694,7 +687,7 @@ defmodule Vxpipe.Providers.ElevenLabs.RealtimeRoomTest do
              )
 
     assert {:ok, plan} =
-             FlowDefinitionCompiler.compile(spec, invocation, %{
+             FlowCompiler.compile(spec, invocation, %{
                host_tools: %{"ping" => TestElevenLabsRealtimeRoomPing}
              })
 

@@ -30,7 +30,7 @@ function staffDraft(phones: Phones): SourceDocument | undefined {
   const desk = selectedConnection("transfer", caller, { service, loginId: account?.id });
   return {
     readOnly: false,
-    flowDefinition: {
+    source: {
       schema_version: currentSchemaVersion,
       incoming_call: { caller: "p1", handled_by: "p2", phone_handler: {} },
       defaults: { model_type: "llm", capabilities: {} },

@@ -8,9 +8,9 @@ import { ParticipantCapabilities } from "./participant-capabilities";
 
 export function AgentModelsPanel(props: InspectorProps & { participantKey: string; catalog: ModelCatalog }) {
   const { document, participantKey, onChange, issues } = props;
-  const selected = selectedAgentModelMode(agent(document.flowDefinition, participantKey));
-  const effective = agentModelMode(document.flowDefinition, participantKey);
-  const stored = agent(document.flowDefinition, participantKey).capabilities ?? {};
+  const selected = selectedAgentModelMode(agent(document.source, participantKey));
+  const effective = agentModelMode(document.source, participantKey);
+  const stored = agent(document.source, participantKey).capabilities ?? {};
   const inactiveKinds = (effective === "llm" ? agentModelKinds.speech_to_speech : agentModelKinds.llm)
     .filter((kind) => Object.hasOwn(stored, kind));
   return <AgentModelsPanelView {...{ participantKey, issues, selected }} readOnly={document.readOnly}

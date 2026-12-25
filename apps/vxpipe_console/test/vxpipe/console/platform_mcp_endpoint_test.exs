@@ -238,7 +238,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
     end
 
     source = %{
-      "schema_version" => Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      "schema_version" => Vxpipe.CallEngine.Flow.schema_version(),
       "name" => "Library",
       "defaults" => %{"model_type" => "llm", "capabilities" => %{}},
       "incoming_call" => %{
@@ -331,9 +331,8 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
       assert mcp ==
                read
                |> Map.take(
-                 ~w(flow_id revision latest_revision published_revision publication validation_errors)
+                 ~w(flow_id revision latest_revision published_revision publication validation_errors flow_definition)
                )
-               |> Map.put("flow_definition", read["flow_definition"])
 
       assert mcp["flow_definition"] == source
       assert mcp["published_revision"] == nil
@@ -707,7 +706,7 @@ defmodule Vxpipe.Console.PlatformMCPEndpointTest do
 
   defp spec_source,
     do: %{
-      "schema_version" => Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      "schema_version" => Vxpipe.CallEngine.Flow.schema_version(),
       "defaults" => %{
         "model_type" => "llm",
         "capabilities" => %{

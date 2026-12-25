@@ -649,7 +649,7 @@ defmodule Vxpipe.CallEngine.PlanStartup do
     do: Map.put(identity, "credential", credential)
 
   defp current_plan(plan) do
-    if Vxpipe.CallEngine.FlowDefinition.supported_schema_version?(plan.schema_version) do
+    if Vxpipe.CallEngine.Flow.supported_schema_version?(plan.schema_version) do
       with :ok <- validate_planned_selections(plan),
            :ok <- validate_requests(plan),
            do: validate_response_paths(plan)

@@ -16,9 +16,9 @@ export function setGuardrailQuestions(
   event: GuardrailEvent,
   questions: GuardrailQuestion[],
 ): SourceDocument {
-  return editSource(document, (flowDefinition) => {
-    if (questions.length) flowDefinition.schema_version = guardrailsSchemaVersion;
-    const target = agent(flowDefinition, participantKey);
+  return editSource(document, (source) => {
+    if (questions.length) source.schema_version = guardrailsSchemaVersion;
+    const target = agent(source, participantKey);
     const guardrails = (target.guardrails ??= {});
     if (questions.length) guardrails[event] = questions;
     else delete guardrails[event];

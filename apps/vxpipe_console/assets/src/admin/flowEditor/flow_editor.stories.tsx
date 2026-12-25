@@ -38,33 +38,33 @@ function FlowEditorStory({ dataDestinations, manyNumbers, initialDocument, theme
   if (initialDocument) snapshot.document = initialDocument;
   if (transferExample) {
     snapshot.document = setAgentModelMode(snapshot.document, "intake", guardrailMode);
-    const { participants } = snapshot.document.flowDefinition;
+    const { participants } = snapshot.document.source;
     participants.scheduling = { type: "agent", prompt: "Help the caller arrange a follow-up appointment. Confirm their preferred date and time, then repeat the booking details." };
     participants.billing = { type: "agent", prompt: "Help the caller with billing questions. Ask which appointment they are calling about before discussing their account." };
     if (participants.intake?.type === "agent") participants.intake.transfers = ["specialist", "scheduling"];
   }
   if (guardrailsExample) {
-    const flowDefinition = snapshot.document.flowDefinition;
-    flowDefinition.schema_version = "20261128.01";
-    flowDefinition.defaults ??= { model_type: "llm", capabilities: {} };
-    flowDefinition.defaults.model_type ??= "llm";
-    flowDefinition.defaults.capabilities ??= {};
-    flowDefinition.defaults.capabilities.model_inference ??= { provider: "google", model: "gemini-2.5-flash" };
-    flowDefinition.defaults.capabilities.text_to_speech ??= { provider: "deepgram", model: "flux", options: { voice: "hannah" } };
-    flowDefinition.defaults.capabilities.speech_to_text ??= { provider: "morse", model: "morse" };
-    flowDefinition.defaults.capabilities.decisions ??= { provider: "openai", model: "gpt-6-luna" };
-    const intake = flowDefinition.participants.intake;
+    const source = snapshot.document.source;
+    source.schema_version = "20261128.01";
+    source.defaults ??= { model_type: "llm", capabilities: {} };
+    source.defaults.model_type ??= "llm";
+    source.defaults.capabilities ??= {};
+    source.defaults.capabilities.model_inference ??= { provider: "google", model: "gemini-2.5-flash" };
+    source.defaults.capabilities.text_to_speech ??= { provider: "deepgram", model: "flux", options: { voice: "hannah" } };
+    source.defaults.capabilities.speech_to_text ??= { provider: "morse", model: "morse" };
+    source.defaults.capabilities.decisions ??= { provider: "openai", model: "gpt-6-luna" };
+    const intake = source.participants.intake;
     if (intake?.type === "agent") intake.guardrails = {
       before_turn: [{ question: "Is the caller asking about their own account?", required_answer: "yes" }],
       after_turn: [{ question: "Does this response disclose another patient’s details?", required_answer: "no", probability_threshold: 0.75, response: "I can only discuss your own account." }],
       before_outgoing_transfer: [{ question: "Is the requested destination unrelated to the caller’s issue?", required_answer: "no", response: "Ask which department the caller needs." }],
     };
-    const scheduling = flowDefinition.participants.scheduling;
+    const scheduling = source.participants.scheduling;
     if (scheduling?.type === "agent") scheduling.guardrails = {
       before_outgoing_transfer: [{ question: "Is the appointment reference missing?", required_answer: "yes" }],
     };
   }
-  if (conversationLanguages) snapshot.document.flowDefinition.conversation_languages = conversationLanguages;
+  if (conversationLanguages) snapshot.document.source.conversation_languages = conversationLanguages;
   return <EditorTheme theme={theme}>{pageStatus && !retried ? <EditorPageState status={pageStatus === "loading" ? "loading" : "error"} resource={pageStatus === "catalog-error" ? "catalog" : "flow"} backHref={links.backHref} onRetry={() => setRetried(true)} />
     : <FlowEditor latestRevision={latestRevision} key={scenario} snapshot={snapshot} catalog={modelCatalogFixture} lookups={{ asteriskAccounts: [], phoneNumbers: manyNumbers ? manyStoryPhoneNumbers : storyPhoneNumbers, telephonyServices: scenario === "outgoing" ? [{ key: "office-phone", name: "Office phone", provider: "telnyx" as const }] : [storyTelnyx], credentialNames: { google: ["primary"] }, mcpIntegrations: ["calendar"], toolCatalog: { ...toolCatalogFixture, webhooks } }}
       {...links} onReload={async () => {
@@ -147,7 +147,7 @@ export const TelnyxPhoneConnection: Story = { name: "Telnyx phone connection", a
 } };
 
 const missingEntryVoice = pageSnapshot("default").document;
-const { participants, defaults } = missingEntryVoice.flowDefinition;
+const { participants, defaults } = missingEntryVoice.source;
 const ownVoice = defaults!.capabilities!.text_to_speech!;
 for (const key of ["intake", "specialist"]) {
   const participant = participants[key]!;
@@ -220,8 +220,8 @@ export const DrawTransfer: Story = { play: async ({ canvasElement }) => {
   await userEvent.click(body.getByRole("button", { name: "More actions" }));
   await userEvent.click(body.getByRole("menuitem", { name: "JSON editor" }));
   await waitFor(() => {
-    const flowDefinition = JSON.parse((body.getByRole("textbox", { name: "Flow JSON" }) as HTMLTextAreaElement).value);
-    expect(flowDefinition.participants.intake.transfers).toContain("p1");
+    const source = JSON.parse((body.getByRole("textbox", { name: "Flow JSON" }) as HTMLTextAreaElement).value);
+    expect(source.participants.intake.transfers).toContain("p1");
   });
 } };
 export const ShowBackendField: Story = { ...BackendFieldError, play: async (context) => {

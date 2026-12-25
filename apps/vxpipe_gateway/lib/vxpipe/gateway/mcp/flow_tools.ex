@@ -135,6 +135,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
 
       result =
         Map.take(flow, [
+          :flow_definition,
           :flow_id,
           :revision,
           :latest_revision,
@@ -144,7 +145,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
           :validation_errors
         ])
 
-      {:ok, Map.put(result, :flow_definition, flow.flow_definition)}
+      {:ok, result}
     end
   end
 
@@ -265,7 +266,7 @@ defmodule Vxpipe.Gateway.MCP.FlowTools do
   def error("describe_flow_schema", :unsupported_flow_schema),
     do: %{
       code: "unsupported_flow_schema",
-      supported_version: Vxpipe.CallEngine.FlowDefinition.schema_version()
+      supported_version: Vxpipe.CallEngine.Flow.schema_version()
     }
 
   def error(name, reason) when name in ["list_flows", "get_flow"] do

@@ -1,7 +1,7 @@
 defmodule Vxpipe.CallEngine.Flow.PortablePromptBindingsTest do
   use ExUnit.Case, async: true
 
-  alias Vxpipe.CallEngine.FlowDefinition
+  alias Vxpipe.CallEngine.Flow
 
   test "portable source and editor agree on the accepted binding shapes" do
     fixture =
@@ -26,7 +26,7 @@ defmodule Vxpipe.CallEngine.Flow.PortablePromptBindingsTest do
         |> put_in(["participants", "owner", "prompt"], prompt)
         |> put_in(["participants", "owner", "prompt_mentions"], [mention])
 
-      case FlowDefinition.new(source, resource_id: "support", revision: 1) do
+      case Flow.new(source, resource_id: "support", revision: 1) do
         {:ok, _flow} ->
           assert valid, name
 

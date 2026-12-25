@@ -6,7 +6,7 @@ import type { ModelCatalog } from "../modelCatalog";
 
 test("outgoing seeds dial the selected service and use the outgoing first-message default", () => {
   const document = newFlow(modelCatalogFixture, { direction: "outgoing", service: "office" });
-  expect(document.flowDefinition.defaults).toMatchObject({
+  expect(document.source.defaults).toMatchObject({
     model_type: "llm",
     capabilities: {
       model_inference: { model: expect.any(String) },
@@ -14,13 +14,13 @@ test("outgoing seeds dial the selected service and use the outgoing first-messag
       speech_to_text: { model: expect.any(String) },
     },
   });
-  expect(document.flowDefinition.incoming_call).toBeUndefined();
-  expect(document.flowDefinition.outgoing_call).toEqual({ callee: "p1", handled_by: "p2" });
-  expect(document.flowDefinition.participant_key_sequence).toBe(2);
-  expect(document.flowDefinition.participants.p1).toMatchObject({ type: "human", name: "Callee", connection: { service: "office", mode: "dial", admission: "start_call" } });
-  expect(document.flowDefinition.participants.p2).not.toHaveProperty("first_message");
-  expect(document.flowDefinition.participants.p2).toHaveProperty("prompt", "");
-  expect(validateSource(document.flowDefinition).map((issue) => issue.path)).toEqual([["participants", "p2", "prompt"]]);
+  expect(document.source.incoming_call).toBeUndefined();
+  expect(document.source.outgoing_call).toEqual({ callee: "p1", handled_by: "p2" });
+  expect(document.source.participant_key_sequence).toBe(2);
+  expect(document.source.participants.p1).toMatchObject({ type: "human", name: "Callee", connection: { service: "office", mode: "dial", admission: "start_call" } });
+  expect(document.source.participants.p2).not.toHaveProperty("first_message");
+  expect(document.source.participants.p2).toHaveProperty("prompt", "");
+  expect(validateSource(document.source).map((issue) => issue.path)).toEqual([["participants", "p2", "prompt"]]);
   expect(() => newFlow(modelCatalogFixture, { direction: "outgoing", service: "web" })).toThrow("phone service");
 });
 
@@ -31,19 +31,19 @@ test("a new flow starts with an incoming web caller and agent using the catalog 
   ] } };
   const doc = newFlow(catalog, { direction: "incoming" });
   expect(doc.readOnly).toBe(false);
-  expect(doc.flowDefinition.incoming_call).toEqual({ caller: "p1", handled_by: "p2" });
-  expect(doc.flowDefinition.participant_key_sequence).toBe(2);
-  expect(doc.flowDefinition.participants.p1).toMatchObject({ type: "human", name: "Caller", connection: { service: "web", mode: "receive", admission: "start_call" } });
-  expect(doc.flowDefinition.participants.p2).toMatchObject({ type: "agent", name: "Agent", first_message: { mode: "wait_for_input" }, transfers: [], tools: {} });
-  expect(doc.flowDefinition.defaults?.capabilities).toEqual({ model_inference: { provider: "custom", model: "new-model" } });
-  expect(doc.flowDefinition.participants.p2).toHaveProperty("prompt", "");
-  expect(validateSource(doc.flowDefinition).map((issue) => issue.path)).toEqual(expect.arrayContaining([
+  expect(doc.source.incoming_call).toEqual({ caller: "p1", handled_by: "p2" });
+  expect(doc.source.participant_key_sequence).toBe(2);
+  expect(doc.source.participants.p1).toMatchObject({ type: "human", name: "Caller", connection: { service: "web", mode: "receive", admission: "start_call" } });
+  expect(doc.source.participants.p2).toMatchObject({ type: "agent", name: "Agent", first_message: { mode: "wait_for_input" }, transfers: [], tools: {} });
+  expect(doc.source.defaults?.capabilities).toEqual({ model_inference: { provider: "custom", model: "new-model" } });
+  expect(doc.source.participants.p2).toHaveProperty("prompt", "");
+  expect(validateSource(doc.source).map((issue) => issue.path)).toEqual(expect.arrayContaining([
     ["participants", "p2", "prompt"],
     ["defaults", "capabilities", "text_to_speech"],
   ]));
-  expect(validateSource(doc.flowDefinition).some((issue) => issue.code === "missing_model_selection")).toBe(true);
-  doc.flowDefinition.participants.p2!.description = "Changed";
-  expect(newFlow(catalog, { direction: "incoming" }).flowDefinition.participants.p2?.description).toBeUndefined();
+  expect(validateSource(doc.source).some((issue) => issue.code === "missing_model_selection")).toBe(true);
+  doc.source.participants.p2!.description = "Changed";
+  expect(newFlow(catalog, { direction: "incoming" }).source.participants.p2?.description).toBeUndefined();
 });
 
 test("TTS recommendations keep the public model ID and leave the voice unselected", () => {
@@ -54,7 +54,7 @@ test("TTS recommendations keep the public model ID and leave the voice unselecte
 });
 
 test("new source prefers the existing Google default and fails clearly without a runnable model catalog", () => {
-  expect(newFlow(modelCatalogFixture, { direction: "incoming" }).flowDefinition.defaults?.capabilities?.model_inference?.provider).toBe("google");
+  expect(newFlow(modelCatalogFixture, { direction: "incoming" }).source.defaults?.capabilities?.model_inference?.provider).toBe("google");
   expect(() => newFlow({}, { direction: "incoming" })).toThrow("model");
   expect(() => recommendedSelection(modelCatalogFixture, "text_to_speech", "missing")).toThrow("model");
 });
@@ -67,6 +67,6 @@ test("adapter-owned public options accompany a recommended model", () => {
 test("incoming and outgoing starter agents include Hangup", () => {
   for (const choice of [{ direction: "incoming" }, { direction: "outgoing", service: "office" }] as const) {
     const doc = newFlow(modelCatalogFixture, choice);
-    expect(doc.flowDefinition.participants.p2).toHaveProperty("tools.hangup", { type: "platform", tool: "hangup" });
+    expect(doc.source.participants.p2).toHaveProperty("tools.hangup", { type: "platform", tool: "hangup" });
   }
 });

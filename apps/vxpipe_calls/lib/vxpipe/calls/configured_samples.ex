@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.ConfiguredSamples do
   @moduledoc "Actual-actor preparation of configured browser samples without ambient keys or runtime state."
 
-  alias Vxpipe.CallEngine.FlowDefinition
+  alias Vxpipe.CallEngine.Flow
 
   alias Vxpipe.Calls.{
     Admissions,
@@ -20,9 +20,9 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
   def prepare(%Principal{} = actor, %{tenant_key: tenant} = config, options)
       when is_list(options) do
     with :ok <- CallManagementAuthorization.authorize(actor, tenant),
-         {:ok, flow_definition} <- flow_definition(config),
-         :ok <- web_entry(flow_definition),
-         {:ok, selected} <- ensure_flow(actor, tenant, flow_definition, options),
+         {:ok, source} <- source(config),
+         :ok <- web_entry(source),
+         {:ok, selected} <- ensure_flow(actor, tenant, source, options),
          {:ok, call} <-
            CallClaims.claim(
              actor,
@@ -46,10 +46,10 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
     with :ok <- CallManagementAuthorization.authorize(actor, configured),
          :ok <- target(configured, tenant, call_id),
          {:ok, ref} <- transfer_ref(config),
-         {:ok, flow_definition} <- flow_definition(config),
+         {:ok, source} <- source(config),
          {:ok, repository} <- Repositories.fetch(options, :flow_repository),
          {:ok, [id]} <-
-           Repositories.call(repository, :find_by_original_name, [tenant, flow_definition["name"]]),
+           Repositories.call(repository, :find_by_original_name, [tenant, source["name"]]),
          {:ok, %PreparedCall{tenant_key: ^tenant, id: ^call_id, flow_id: ^id} = call} <-
            Admissions.fetch(tenant, call_id, options),
          {:ok, key} <- transfer_key(call, ref) do
@@ -62,9 +62,9 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
 
   def transfer(_actor, _config, _tenant, _call_id, _options), do: {:error, :forbidden}
 
-  defp flow_definition(%{flow: flow_definition, initial_variables: variables})
-       when is_map(flow_definition) and is_map(variables) do
-    normalized = flow_definition |> JSON.encode!() |> JSON.decode!()
+  defp source(%{flow: source, initial_variables: variables})
+       when is_map(source) and is_map(variables) do
+    normalized = source |> JSON.encode!() |> JSON.decode!()
 
     case normalized["name"] do
       name when is_binary(name) and byte_size(name) in 1..256 -> {:ok, normalized}
@@ -72,47 +72,47 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
     end
   end
 
-  defp flow_definition(_config), do: {:error, :invalid_sample_configuration}
+  defp source(_config), do: {:error, :invalid_sample_configuration}
 
-  defp web_entry(flow_definition) do
-    with {:ok, flow_definition} <- FlowDefinition.new(flow_definition, resource_id: "configured-sample", revision: 1),
-         :incoming <- flow_definition.direction,
+  defp web_entry(source) do
+    with {:ok, flow} <- Flow.new(source, resource_id: "configured-sample", revision: 1),
+         :incoming <- flow.direction,
          %{connection: %{service: :web, mode: :receive, admission: :start_call}} <-
-           Map.fetch!(flow_definition.participants, flow_definition.entry_caller) do
+           Map.fetch!(flow.participants, flow.entry_caller) do
       :ok
     else
       _invalid -> {:error, :invalid_sample_configuration}
     end
   end
 
-  defp ensure_flow(actor, tenant, flow_definition, options) do
+  defp ensure_flow(actor, tenant, source, options) do
     :global.trans({{__MODULE__, tenant}, self()}, fn ->
       with {:ok, repository} <- Repositories.fetch(options, :flow_repository),
            {:ok, ids} <-
-             Repositories.call(repository, :find_by_original_name, [tenant, flow_definition["name"]]) do
-        ensure_revision(ids, actor, tenant, flow_definition, repository, options)
+             Repositories.call(repository, :find_by_original_name, [tenant, source["name"]]) do
+        ensure_revision(ids, actor, tenant, source, repository, options)
       end
     end)
   end
 
-  defp ensure_revision([], actor, tenant, flow_definition, _repository, options) do
-    with {:ok, draft} <- FlowAuthoring.save(actor, tenant, flow_definition, options),
+  defp ensure_revision([], actor, tenant, source, _repository, options) do
+    with {:ok, draft} <- FlowAuthoring.save(actor, tenant, source, options),
          {:ok, published} <-
            FlowAuthoring.publish(actor, tenant, draft.flow_id, draft.revision, options) do
       {:ok, published}
     end
   end
 
-  defp ensure_revision([id], actor, tenant, flow_definition, repository, options) do
+  defp ensure_revision([id], actor, tenant, source, repository, options) do
     case Repositories.call(repository, :fetch_published_revision, [tenant, id]) do
-      {:ok, %{tenant_key: ^tenant, flow_id: ^id, flow_definition: ^flow_definition} = published} ->
+      {:ok, %{tenant_key: ^tenant, flow_id: ^id, source: ^source} = published} ->
         {:ok, published}
 
       {:ok, _different} ->
         {:error, :sample_flow_conflict}
 
       {:error, :flow_not_published} ->
-        publish_draft(actor, tenant, id, flow_definition, repository, options)
+        publish_draft(actor, tenant, id, source, repository, options)
 
       error ->
         error
@@ -122,9 +122,9 @@ defmodule Vxpipe.Calls.ConfiguredSamples do
   defp ensure_revision(_ambiguous, _actor, _tenant, _source, _repository, _options),
     do: {:error, :sample_flow_conflict}
 
-  defp publish_draft(actor, tenant, id, flow_definition, repository, options) do
+  defp publish_draft(actor, tenant, id, source, repository, options) do
     with {:ok, next} <- Repositories.call(repository, :next_revision, [tenant, id]),
-         {:ok, %{tenant_key: ^tenant, flow_id: ^id, flow_definition: ^flow_definition} = draft} <-
+         {:ok, %{tenant_key: ^tenant, flow_id: ^id, source: ^source} = draft} <-
            Flows.fetch(tenant, id, next - 1, options),
          {:ok, published} <- FlowAuthoring.publish(actor, tenant, id, draft.revision, options) do
       {:ok, published}

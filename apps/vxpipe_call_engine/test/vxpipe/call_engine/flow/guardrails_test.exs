@@ -2,9 +2,9 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
   use ExUnit.Case, async: true
 
   alias Vxpipe.CallEngine.CallInvocation
-  alias Vxpipe.CallEngine.FlowDefinition
+  alias Vxpipe.CallEngine.Flow
   alias Vxpipe.CallEngine.Flow.Guardrails
-  alias Vxpipe.CallEngine.FlowDefinitionCompiler
+  alias Vxpipe.CallEngine.FlowCompiler
   alias Vxpipe.CallEngine.Error
   alias Vxpipe.CallEngine.Tool.CurrentTime
 
@@ -13,7 +13,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
 
   test "parses participant guardrails on the new schema version and pins them in the compiled plan" do
     assert {:ok, flow} =
-             FlowDefinition.new(guarded_input(), resource_id: "support", revision: 3)
+             Flow.new(guarded_input(), resource_id: "support", revision: 3)
 
     assert flow.schema_version == @new_schema
 
@@ -36,7 +36,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
                actor_id: "actor-demo"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
 
     pinned = plan.participants["reception"].guardrails
     assert pinned.before_turn == agent.guardrails.before_turn
@@ -49,7 +49,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
 
   test "absent guardrails parse to empty lists and compile to an empty policy" do
     assert {:ok, flow} =
-             FlowDefinition.new(flow_input(), resource_id: "support", revision: 3)
+             Flow.new(flow_input(), resource_id: "support", revision: 3)
 
     assert flow.participants["reception"].guardrails == %Guardrails{}
 
@@ -59,7 +59,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
                actor_id: "actor-demo"
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
     assert plan.participants["reception"].guardrails == %Guardrails{}
   end
 
@@ -77,7 +77,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
       })
 
     assert {:error, %Error{code: :invalid_flow, details: details}} =
-             FlowDefinition.new(input, resource_id: "support", revision: 3)
+             Flow.new(input, resource_id: "support", revision: 3)
 
     assert details["path"] == ["schema_version"]
   end
@@ -89,7 +89,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
       })
 
     assert {:error, %Error{code: :invalid_flow, details: details}} =
-             FlowDefinition.new(input, resource_id: "support", revision: 3)
+             Flow.new(input, resource_id: "support", revision: 3)
 
     assert details["path"] == ["participants", "caller", "guardrails"]
   end
@@ -129,7 +129,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
         })
 
       assert {:error, %Error{code: :invalid_flow, details: details}} =
-               FlowDefinition.new(input, resource_id: "support", revision: 3),
+               Flow.new(input, resource_id: "support", revision: 3),
              "expected rejection for #{inspect(question)}"
 
       assert details["path"] == path
@@ -158,7 +158,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
         })
 
       assert {:ok, flow} =
-               FlowDefinition.new(input, resource_id: "support", revision: 3),
+               Flow.new(input, resource_id: "support", revision: 3),
              "expected acceptance for threshold #{inspect(input_value)}"
 
       assert [%{threshold_hundredths: ^expected}] =
@@ -174,7 +174,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
       })
 
     assert {:error, %Error{code: :invalid_flow, details: details}} =
-             FlowDefinition.new(input, resource_id: "support", revision: 3)
+             Flow.new(input, resource_id: "support", revision: 3)
 
     assert details["path"] == ["participants", "reception", "guardrails", "after_turn", "0", "id"]
   end
@@ -191,7 +191,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
       })
 
     assert {:error, %Error{details: count_details}} =
-             FlowDefinition.new(input, resource_id: "support", revision: 3)
+             Flow.new(input, resource_id: "support", revision: 3)
 
     assert count_details["path"] == [
              "participants",
@@ -211,7 +211,7 @@ defmodule Vxpipe.CallEngine.Flow.GuardrailsTest do
       })
 
     assert {:error, %Error{details: text_details}} =
-             FlowDefinition.new(oversized_input, resource_id: "support", revision: 3)
+             Flow.new(oversized_input, resource_id: "support", revision: 3)
 
     assert text_details["path"] == [
              "participants",

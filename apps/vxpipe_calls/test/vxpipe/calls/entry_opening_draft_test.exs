@@ -26,7 +26,7 @@ defmodule Vxpipe.Calls.EntryOpeningDraftTest do
     actor = InstallationOperator.authority()
 
     source = %{
-      schema_version: Vxpipe.CallEngine.FlowDefinition.schema_version(),
+      schema_version: Vxpipe.CallEngine.Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "agent"},
       defaults: %{
         model_type: "llm",

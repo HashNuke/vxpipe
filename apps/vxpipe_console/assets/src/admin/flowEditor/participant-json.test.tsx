@@ -18,15 +18,15 @@ function Harness({ kind = "agent", initial = editorFixture }: { kind?: "agent" |
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const fill = (value: string) => fireEvent.change(screen.getByRole("textbox", { name: "Agent JSON" }), { target: { value } });
-const flowDefinition = () => parseSourceJson(screen.getByTestId("source").textContent!) as SourceDocument["flowDefinition"];
+const source = () => parseSourceJson(screen.getByTestId("source").textContent!) as SourceDocument["source"];
 
 test("participant JSON edits only that participant and preserves exact option integers", () => {
   render(<Harness />); click("Agent JSON");
-  const participant = { ...editorFixture.flowDefinition.participants.intake, prompt: "Updated prompt: Help callers schedule appointments. Ask one clear question at a time, confirm their preferred date, and explain what happens next.", capabilities: { model_inference: { provider: "google", model: "gemini-2.5-flash", options: { limit: "EXACT" }, provider_options: { nested: [true, null] } } } };
+  const participant = { ...editorFixture.source.participants.intake, prompt: "Updated prompt: Help callers schedule appointments. Ask one clear question at a time, confirm their preferred date, and explain what happens next.", capabilities: { model_inference: { provider: "google", model: "gemini-2.5-flash", options: { limit: "EXACT" }, provider_options: { nested: [true, null] } } } };
   fill(JSON.stringify(participant).replace('"EXACT"', '9007199254740993'));
-  expect(flowDefinition()).toEqual(editorFixture.flowDefinition);
+  expect(source()).toEqual(editorFixture.source);
   click("Apply JSON");
-  expect(flowDefinition()).toEqual({ ...editorFixture.flowDefinition, participants: { ...editorFixture.flowDefinition.participants, intake: { ...participant, capabilities: { ...participant.capabilities, model_inference: { ...participant.capabilities.model_inference, options: { limit: 9007199254740993n } } } } } });
+  expect(source()).toEqual({ ...editorFixture.source, participants: { ...editorFixture.source.participants, intake: { ...participant, capabilities: { ...participant.capabilities, model_inference: { ...participant.capabilities.model_inference, options: { limit: 9007199254740993n } } } } } });
   click("Agent JSON");
   expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("Updated prompt: Help callers schedule appointments. Ask one clear question at a time, confirm their preferred date, and explain what happens next.");
 });
@@ -36,9 +36,9 @@ test("invalid JSON and invalid participant fields retain source and explain the 
   expect(screen.getByRole("alert")).toHaveTextContent("valid JSON");
   fill(JSON.stringify({ type: "agent", prompt: "" })); click("Apply JSON");
   expect(screen.getByRole("alert")).toHaveTextContent("prompt");
-  expect(flowDefinition()).toEqual(editorFixture.flowDefinition);
+  expect(source()).toEqual(editorFixture.source);
   click("Discard JSON changes");
-  expect(screen.getByRole("textbox", { name: "Agent JSON" })).toHaveValue(JSON.stringify(editorFixture.flowDefinition.participants.intake, null, 2));
+  expect(screen.getByRole("textbox", { name: "Agent JSON" })).toHaveValue(JSON.stringify(editorFixture.source.participants.intake, null, 2));
 });
 
 test("human destination sidebar provides participant JSON and a Media tab", () => {
@@ -46,9 +46,9 @@ test("human destination sidebar provides participant JSON and a Media tab", () =
   expect(screen.getByRole("tab", { name: "Media" })).toBeInTheDocument();
   click("Agent JSON");
   const key = "specialist";
-  const next = { ...editorFixture.flowDefinition.participants[key], description: "JSON description" };
+  const next = { ...editorFixture.source.participants[key], description: "JSON description" };
   fill(JSON.stringify(next)); click("Apply JSON");
-  expect(flowDefinition().participants[key]).toEqual(next);
+  expect(source().participants[key]).toEqual(next);
 });
 
 test("historical participant JSON is viewable and read-only", () => {
@@ -60,9 +60,9 @@ test("historical participant JSON is viewable and read-only", () => {
 
 test("full JSON cannot change the chosen call direction", () => {
   const outgoing = structuredClone(editorFixture);
-  delete outgoing.flowDefinition.incoming_call;
-  outgoing.flowDefinition.outgoing_call = { callee: "caller", handled_by: "intake" };
-  outgoing.flowDefinition.participants.caller = { type: "human", connection: { service: "office", mode: "dial", admission: "start_call" } };
+  delete outgoing.source.incoming_call;
+  outgoing.source.outgoing_call = { callee: "caller", handled_by: "intake" };
+  outgoing.source.participants.caller = { type: "human", connection: { service: "office", mode: "dial", admission: "start_call" } };
   expect(() => applyJson(editorFixture, serializeSource(outgoing))).toThrow("Call direction cannot be changed");
   expect(() => applyJson(outgoing, serializeSource(editorFixture))).toThrow("Call direction cannot be changed");
 });

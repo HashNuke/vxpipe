@@ -17,98 +17,98 @@ import { backendIssues } from "./issues";
 afterEach(cleanup);
 
 function transferPhoneBase() {
-  const flowDefinition = structuredClone(editorFixture.flowDefinition);
-  flowDefinition.incoming_call = { caller: "caller", handled_by: "intake" };
-  flowDefinition.participants.caller = {
+  const source = structuredClone(editorFixture.source);
+  source.incoming_call = { caller: "caller", handled_by: "intake" };
+  source.participants.caller = {
     type: "human",
     connection: { service: "telnyx", mode: "receive", admission: "start_call", number: "+15550001000" },
   };
-  flowDefinition.participants.specialist = {
+  source.participants.specialist = {
     type: "human",
     description: "Appointment specialist",
     connection: { service: "telnyx", mode: "dial", admission: "transfer", number: "+15550002000" },
     transfer_notice: "Please help.",
   };
-  return flowDefinition;
+  return source;
 }
 
 test("H1/H2: transfer timeout lives in Call settings, not in human Connection tab", () => {
   const lookups = { phoneNumbers: storyPhoneNumbers, telephonyServices: [{ key: "phone", name: "Reception phone", provider: "telnyx" as const }], credentialNames: {}, mcpIntegrations: [] };
   const initial = structuredClone(editorFixture);
-  const humanProps = { document: initial, onChange: () => {}, issues: validateSource(initial.flowDefinition), catalog: modelCatalogFixture, lookups, participantKey: "specialist" };
+  const humanProps = { document: initial, onChange: () => {}, issues: validateSource(initial.source), catalog: modelCatalogFixture, lookups, participantKey: "specialist" };
   const { unmount } = render(<HumanInspector {...humanProps} />);
   expect(screen.queryByRole("spinbutton", { name: "Transfer attempt timeout (seconds)" })).not.toBeInTheDocument();
   unmount();
   cleanup();
-  const advancedProps = { document: initial, onChange: () => {}, issues: validateSource(initial.flowDefinition) };
+  const advancedProps = { document: initial, onChange: () => {}, issues: validateSource(initial.source) };
   render(<AdvancedPanel {...advancedProps} />);
   expect(screen.getByRole("spinbutton", { name: "Transfer attempt timeout (seconds)" })).toBeInTheDocument();
 });
 
 test("caller_id required on transfer staff phone", () => {
-  const flowDefinition = transferPhoneBase();
-  const issues = validateSource(flowDefinition);
+  const source = transferPhoneBase();
+  const issues = validateSource(source);
   expect(issues).toContainEqual(
     expect.objectContaining({ code: "caller_id_required", path: ["participants", "specialist", "connection", "caller_id"] }),
   );
 });
 
 test("incoming_number valid when incoming is fixed phone on same service", () => {
-  const flowDefinition = transferPhoneBase();
-  const specialist = flowDefinition.participants.specialist!;
+  const source = transferPhoneBase();
+  const specialist = source.participants.specialist!;
   if (specialist.type !== "human") throw new Error("expected human");
   specialist.connection.caller_id = { type: "incoming_number" } as never;
-  expect(validateSource(flowDefinition).filter((i) => JSON.stringify(i.path) === JSON.stringify(["participants", "specialist", "connection", "caller_id"]))).toEqual([]);
+  expect(validateSource(source).filter((i) => JSON.stringify(i.path) === JSON.stringify(["participants", "specialist", "connection", "caller_id"]))).toEqual([]);
 });
 
 test("explicit number valid", () => {
-  const flowDefinition = transferPhoneBase();
-  const specialist = flowDefinition.participants.specialist!;
+  const source = transferPhoneBase();
+  const specialist = source.participants.specialist!;
   if (specialist.type !== "human") throw new Error("expected human");
   specialist.connection.caller_id = { type: "number", number: "+15550003000" } as never;
-  expect(validateSource(flowDefinition).filter((i) => JSON.stringify(i.path) === JSON.stringify(["participants", "specialist", "connection", "caller_id"]))).toEqual([]);
+  expect(validateSource(source).filter((i) => JSON.stringify(i.path) === JSON.stringify(["participants", "specialist", "connection", "caller_id"]))).toEqual([]);
 });
 
 test("invalid E.164 is editable caller_id_invalid", () => {
-  const flowDefinition = transferPhoneBase();
-  const specialist = flowDefinition.participants.specialist!;
+  const source = transferPhoneBase();
+  const specialist = source.participants.specialist!;
   if (specialist.type !== "human") throw new Error("expected human");
   specialist.connection.caller_id = { type: "number", number: "555" } as never;
-  expect(validateSource(flowDefinition)).toContainEqual(
+  expect(validateSource(source)).toContainEqual(
     expect.objectContaining({ code: "caller_id_invalid", path: ["participants", "specialist", "connection", "caller_id"] }),
   );
 });
 
 test("incoming_number with web caller is incoming_unavailable", () => {
-  const flowDefinition = transferPhoneBase();
-  flowDefinition.participants.caller = { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } };
-  const specialist = flowDefinition.participants.specialist!;
+  const source = transferPhoneBase();
+  source.participants.caller = { type: "human", connection: { service: "web", mode: "receive", admission: "start_call" } };
+  const specialist = source.participants.specialist!;
   if (specialist.type !== "human") throw new Error("expected human");
   specialist.connection.caller_id = { type: "incoming_number" } as never;
-  expect(validateSource(flowDefinition)).toContainEqual(
+  expect(validateSource(source)).toContainEqual(
     expect.objectContaining({ code: "caller_id_incoming_unavailable", path: ["participants", "specialist", "connection", "caller_id"] }),
   );
 });
 
 test("caller_id on receive connection is malformed", () => {
-  const flowDefinition = transferPhoneBase();
-  const caller = flowDefinition.participants.caller!;
+  const source = transferPhoneBase();
+  const caller = source.participants.caller!;
   if (caller.type !== "human") throw new Error("expected human");
   (caller.connection as Record<string, unknown>).caller_id = { type: "incoming_number" };
-  expect(validateSource(flowDefinition)).toContainEqual(
+  expect(validateSource(source)).toContainEqual(
     expect.objectContaining({ code: "invalid_flow", path: ["participants", "caller", "connection", "caller_id"] }),
   );
 });
 
 test("outgoing callee has no caller-id control", () => {
-  const flowDefinition = structuredClone(editorFixture.flowDefinition);
-  delete flowDefinition.incoming_call;
-  flowDefinition.outgoing_call = { callee: "caller", handled_by: "intake" };
-  flowDefinition.participants.caller = { type: "human", connection: { service: "telnyx", mode: "dial", admission: "start_call" } };
-  const issues = validateSource(flowDefinition);
+  const source = structuredClone(editorFixture.source);
+  delete source.incoming_call;
+  source.outgoing_call = { callee: "caller", handled_by: "intake" };
+  source.participants.caller = { type: "human", connection: { service: "telnyx", mode: "dial", admission: "start_call" } };
+  const issues = validateSource(source);
   // No required caller_id on the outgoing callee; field present would be malformed.
   expect(issues.filter((i) => JSON.stringify(i.path) === JSON.stringify(["participants", "caller", "connection", "caller_id"]))).toEqual([]);
-  const withField = structuredClone(flowDefinition);
+  const withField = structuredClone(source);
   const callee = withField.participants.caller!;
   if (callee.type !== "human") throw new Error("expected human");
   (callee.connection as Record<string, unknown>).caller_id = { type: "number", number: "+15550003000" };
@@ -127,7 +127,7 @@ test("draft classification keeps caller_id editable and inventory retryable for 
   expect(publishBlockingIssues([
     { code: "caller_id_not_in_inventory", path: ["participants", "specialist", "connection", "caller_id"], reason: "notin" },
   ])).toEqual([]);
-  const backendOnly = backendIssues(editorFixture.flowDefinition, {
+  const backendOnly = backendIssues(editorFixture.source, {
     status: 409,
     error: {
       code: "flow_not_publishable",
@@ -147,14 +147,14 @@ function chooseTransfer(name: RegExp) {
 }
 
 test("transfer phone shows the required caller ID issue on the connection picker", () => {
-  const flowDefinition = transferPhoneBase();
-  const issues = validateSource(flowDefinition);
+  const source = transferPhoneBase();
+  const issues = validateSource(source);
   function Harness() {
-    const [document, onChange] = useState({ ...editorFixture, flowDefinition: structuredClone(flowDefinition) });
+    const [document, onChange] = useState({ ...editorFixture, source: structuredClone(source) });
     return (
       <>
         <ConnectionPicker document={document} onChange={onChange} participantKey="specialist" services={[{ key: "telnyx", name: "Telnyx", provider: "telnyx" as const }]} issues={issues} />
-        <output data-testid="source">{JSON.stringify(document.flowDefinition.participants.specialist)}</output>
+        <output data-testid="source">{JSON.stringify(document.source.participants.specialist)}</output>
       </>
     );
   }
@@ -164,16 +164,16 @@ test("transfer phone shows the required caller ID issue on the connection picker
 });
 
 test("web conversion clears caller_id and outgoing has no Call from", async () => {
-  const flowDefinition = transferPhoneBase();
-  const specialist = flowDefinition.participants.specialist!;
+  const source = transferPhoneBase();
+  const specialist = source.participants.specialist!;
   if (specialist.type !== "human") throw new Error("expected human");
   specialist.connection.caller_id = { type: "incoming_number" } as never;
   function Harness() {
-    const [document, onChange] = useState({ ...editorFixture, flowDefinition: structuredClone(flowDefinition) });
+    const [document, onChange] = useState({ ...editorFixture, source: structuredClone(source) });
     return (
       <>
-        <ConnectionPicker document={document} onChange={onChange} participantKey="specialist" services={[{ key: "telnyx", name: "Telnyx", provider: "telnyx" as const }]} issues={validateSource(document.flowDefinition)} />
-        <output data-testid="source">{JSON.stringify(document.flowDefinition.participants.specialist)}</output>
+        <ConnectionPicker document={document} onChange={onChange} participantKey="specialist" services={[{ key: "telnyx", name: "Telnyx", provider: "telnyx" as const }]} issues={validateSource(document.source)} />
+        <output data-testid="source">{JSON.stringify(document.source.participants.specialist)}</output>
       </>
     );
   }
@@ -221,7 +221,7 @@ test("service choice defaults Call from to incoming_number when valid, preserves
     connection: { service: "web", mode: "receive", admission: "transfer" },
   };
   function Harness() {
-    const [document, onChange] = useState({ ...editorFixture, flowDefinition: structuredClone(base) });
+    const [document, onChange] = useState({ ...editorFixture, source: structuredClone(base) });
     return (
       <>
         <ConnectionPicker
@@ -232,9 +232,9 @@ test("service choice defaults Call from to incoming_number when valid, preserves
             { key: "telnyx", name: "Telnyx", provider: "telnyx" as const },
             { key: "twilio", name: "Twilio", provider: "twilio" as const },
           ]}
-          issues={validateSource(document.flowDefinition)}
+          issues={validateSource(document.source)}
         />
-        <output data-testid="source">{JSON.stringify(document.flowDefinition.participants.specialist)}</output>
+        <output data-testid="source">{JSON.stringify(document.source.participants.specialist)}</output>
       </>
     );
   }
@@ -258,7 +258,7 @@ test("explicit caller_id is retained on reopen and service dialog", async () => 
   if (specialist.type !== "human") throw new Error("expected human");
   specialist.connection.caller_id = { type: "number", number: "+15550003000" } as never;
   function Harness() {
-    const [document, onChange] = useState({ ...editorFixture, flowDefinition: structuredClone(base) });
+    const [document, onChange] = useState({ ...editorFixture, source: structuredClone(base) });
     return (
       <>
         <ConnectionPicker
@@ -269,9 +269,9 @@ test("explicit caller_id is retained on reopen and service dialog", async () => 
             { key: "telnyx", name: "Telnyx", provider: "telnyx" as const },
             { key: "twilio", name: "Twilio", provider: "twilio" as const },
           ]}
-          issues={validateSource(document.flowDefinition)}
+          issues={validateSource(document.source)}
         />
-        <output data-testid="source">{JSON.stringify(document.flowDefinition.participants.specialist)}</output>
+        <output data-testid="source">{JSON.stringify(document.source.participants.specialist)}</output>
       </>
     );
   }
@@ -333,11 +333,11 @@ test("editor save allows caller_id drafts, publish blocks except inventory-only"
 
 test("malformed caller-ID objects cannot be saved as editable number issues", () => {
   for (const value of [null, 10, {type: "other"}, {type: "number"}, {type: "incoming_number", number: "+15550002000"}]) {
-    const flowDefinition = transferPhoneBase();
-    const staff = flowDefinition.participants.specialist!;
+    const source = transferPhoneBase();
+    const staff = source.participants.specialist!;
     if (staff.type !== "human") throw new Error("expected staff");
     Object.assign(staff.connection, {caller_id: value});
-    const errors = validateSource(flowDefinition).filter((issue) => issue.path.includes("caller_id"));
+    const errors = validateSource(source).filter((issue) => issue.path.includes("caller_id"));
     expect(errors.length).toBeGreaterThan(0);
     expect(errors.every(issue => !issue.code?.startsWith("caller_id_"))).toBe(true);
   }

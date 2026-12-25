@@ -17,7 +17,7 @@ const choiceStyle = "flex min-h-9 cursor-pointer items-center justify-center gap
 const targetIcons = { variable: <Braces />, agent: <Bot />, human: <UserRound /> };
 
 export function KeypadActionModal({ document, participantKey, actions, editing: initial, issues = [], onClose, onSave, returnFocus }: Props) {
-  const human = document.flowDefinition.participants[participantKey]?.type === "human";
+  const human = document.source.participants[participantKey]?.type === "human";
   const entry = participantKey === "__entry__";
   const pressers = selectablePressers(document, participantKey);
   const [presser, setPresser] = useState<Presser>(entry ? "caller" : initial?.pressed_by ?? pressers[0] ?? "caller");

@@ -32,13 +32,13 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
     assert {:ok, draft} = Flows.save(tenant.key, source, options)
     assert draft.validation_errors == []
 
-    ids = question_ids(draft.flow_definition)
+    ids = question_ids(draft.source)
     assert length(ids) == 2
     assert Enum.all?(ids, &(&1 =~ ~r/\A[a-z][a-z0-9_]{0,63}\z/))
     assert Enum.uniq(ids) == ids
 
     assert {:ok, stored} = Flows.fetch(tenant.key, draft.flow_id, 1, options)
-    assert question_ids(stored.flow_definition) == ids
+    assert question_ids(stored.source) == ids
   end
 
   test "creation rejects a client-supplied ID", %{tenant: tenant, options: options} do
@@ -65,16 +65,16 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
     options: options
   } do
     assert {:ok, first} = Flows.save(tenant.key, guarded_input(), options)
-    ids = question_ids(first.flow_definition)
+    ids = question_ids(first.source)
     assert length(ids) == 2
 
     # Round-trip the stored source (string keys) and add one new question without an ID.
-    updated = add_question(first.flow_definition, "assistant", "after_turn", "Is this urgent?")
+    updated = add_question(first.source, "assistant", "after_turn", "Is this urgent?")
 
     update_options = Keyword.put(options, :flow_id, first.flow_id)
     assert {:ok, second} = Flows.save(tenant.key, updated, update_options)
 
-    new_ids = question_ids(second.flow_definition)
+    new_ids = question_ids(second.source)
     assert length(new_ids) == 3
     assert Enum.take(new_ids, 2) == ids
     assert Enum.uniq(new_ids) == new_ids
@@ -83,7 +83,7 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
   test "update rejects unknown IDs", %{tenant: tenant, options: options} do
     assert {:ok, first} = Flows.save(tenant.key, guarded_input(), options)
 
-    updated = put_question_id(first.flow_definition, "assistant", "before_turn", 0, "never_stored_id")
+    updated = put_question_id(first.source, "assistant", "before_turn", 0, "never_stored_id")
     update_options = Keyword.put(options, :flow_id, first.flow_id)
 
     assert {:error, %Vxpipe.CallEngine.Error{code: :invalid_flow} = error} =
@@ -102,9 +102,9 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
   test "update rejects foreign IDs from another participant", %{tenant: tenant, options: options} do
     assert {:ok, first} = Flows.save(tenant.key, two_agent_input(), options)
 
-    [assistant_id | _] = participant_question_ids(first.flow_definition, "assistant")
+    [assistant_id | _] = participant_question_ids(first.source, "assistant")
 
-    updated = put_question_id(first.flow_definition, "helper", "before_turn", 0, assistant_id)
+    updated = put_question_id(first.source, "helper", "before_turn", 0, assistant_id)
     update_options = Keyword.put(options, :flow_id, first.flow_id)
 
     assert {:error, %Vxpipe.CallEngine.Error{code: :invalid_flow} = error} =
@@ -122,10 +122,10 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
 
   test "update rejects duplicate IDs", %{tenant: tenant, options: options} do
     assert {:ok, first} = Flows.save(tenant.key, guarded_input(), options)
-    [first_id | _] = question_ids(first.flow_definition)
+    [first_id | _] = question_ids(first.source)
 
     updated =
-      first.flow_definition
+      first.source
       |> add_question("assistant", "after_turn", "Is this urgent?")
       |> put_question_id("assistant", "after_turn", 1, first_id)
 
@@ -146,13 +146,13 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
 
   test "stored IDs survive question edits and spec renames", %{tenant: tenant, options: options} do
     assert {:ok, first} = Flows.save(tenant.key, guarded_input(), options)
-    [before_id, after_id] = question_ids(first.flow_definition)
+    [before_id, after_id] = question_ids(first.source)
     assert before_id =~ ~r/\A[a-z][a-z0-9_]{0,63}\z/
     assert after_id =~ ~r/\A[a-z][a-z0-9_]{0,63}\z/
     assert before_id != after_id
 
     renamed =
-      first.flow_definition
+      first.source
       |> Map.put("name", "Renamed Guarded")
       |> edit_question_text(
         "assistant",
@@ -165,36 +165,36 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
     assert {:ok, second} = Flows.save(tenant.key, renamed, update_options)
 
     # Both stored IDs survive the edit/rename unchanged.
-    assert question_ids(second.flow_definition) == [before_id, after_id]
+    assert question_ids(second.source) == [before_id, after_id]
 
-    assert participant_question_ids(second.flow_definition, "assistant") |> Enum.sort() ==
+    assert participant_question_ids(second.source, "assistant") |> Enum.sort() ==
              Enum.sort([before_id, after_id])
   end
 
   test "round-trip with two stored IDs preserves both", %{tenant: tenant, options: options} do
     assert {:ok, first} = Flows.save(tenant.key, guarded_input(), options)
-    ids = question_ids(first.flow_definition)
+    ids = question_ids(first.source)
     assert length(ids) == 2
 
     update_options = Keyword.put(options, :flow_id, first.flow_id)
-    assert {:ok, second} = Flows.save(tenant.key, first.flow_definition, update_options)
-    assert question_ids(second.flow_definition) == ids
+    assert {:ok, second} = Flows.save(tenant.key, first.source, update_options)
+    assert question_ids(second.source) == ids
   end
 
   test "deleted IDs cannot be reused", %{tenant: tenant, options: options} do
     assert {:ok, first} = Flows.save(tenant.key, guarded_input(), options)
-    [deleted_id, live_id] = question_ids(first.flow_definition)
+    [deleted_id, live_id] = question_ids(first.source)
     assert deleted_id != live_id
 
     # Revision 2 deletes the before_turn question, keeping only after_turn.
-    without_before = delete_guardrail_event(first.flow_definition, "assistant", "before_turn")
+    without_before = delete_guardrail_event(first.source, "assistant", "before_turn")
     update_options = Keyword.put(options, :flow_id, first.flow_id)
     assert {:ok, second} = Flows.save(tenant.key, without_before, update_options)
-    assert question_ids(second.flow_definition) == [live_id]
+    assert question_ids(second.source) == [live_id]
 
     # Revision 3 attempts to reuse the deleted ID for a new question.
     reused =
-      add_question_with_id(second.flow_definition, "assistant", "before_turn", "Reused?", deleted_id)
+      add_question_with_id(second.source, "assistant", "before_turn", "Reused?", deleted_id)
 
     assert {:error, %Vxpipe.CallEngine.Error{code: :invalid_flow} = error} =
              Flows.save(tenant.key, reused, update_options)
@@ -216,8 +216,8 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
   } do
     assert {:ok, first} = Flows.save(tenant.key, guarded_input(), options)
     update_options = Keyword.put(options, :flow_id, first.flow_id)
-    assert {:ok, second} = Flows.save(tenant.key, first.flow_definition, update_options)
-    assert length(question_ids(second.flow_definition)) == 2
+    assert {:ok, second} = Flows.save(tenant.key, first.source, update_options)
+    assert length(question_ids(second.source)) == 2
 
     counter = counter!()
 
@@ -229,11 +229,11 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
 
     # Guardrail-free save: strip all guardrails. Only preserve_direction reads
     # revision 1; the guardrail-ID path must not scan history.
-    guardrail_free = remove_all_guardrails(second.flow_definition)
+    guardrail_free = remove_all_guardrails(second.source)
     refute Vxpipe.Calls.FlowGuardrailIds.has_guardrail_questions?(guardrail_free)
 
     assert {:ok, third} = Flows.save(tenant.key, guardrail_free, counted_options)
-    assert question_ids(third.flow_definition) == []
+    assert question_ids(third.source) == []
     assert Agent.get(counter, & &1) == 1
   end
 
@@ -269,7 +269,7 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
     assert {:ok, draft} = Flows.save(tenant.key, guarded_input(), options)
     assert draft.validation_errors == []
 
-    capabilities = get_in(draft.flow_definition, ["defaults", "capabilities"])
+    capabilities = get_in(draft.source, ["defaults", "capabilities"])
     assert get_in(capabilities, ["text_to_speech", "provider"]) == "morse"
     assert get_in(capabilities, ["decisions", "provider"]) == "fixture"
   end
@@ -302,7 +302,7 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
       )
 
     assert {:ok, draft} = Flows.save(tenant.key, guarded_input(), options)
-    ids = question_ids(draft.flow_definition)
+    ids = question_ids(draft.source)
     assert ids == ["q_retry_001", "q_retry_002"]
     assert Agent.get(counter, & &1) == 2
   end
@@ -318,13 +318,13 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
     }
 
     assert {:ok, draft} = FlowAuthoring.save(principal, tenant.key, guarded_input(), options)
-    ids = question_ids(draft.flow_definition)
+    ids = question_ids(draft.source)
     assert length(ids) == 2
 
     assert {:ok, published} =
              FlowAuthoring.publish(principal, tenant.key, draft.flow_id, 1, options)
 
-    assert question_ids(published.flow_definition) == ids
+    assert question_ids(published.source) == ids
 
     # Installation operator pathway shares the same save behavior.
     authority = InstallationOperator.authority()
@@ -332,22 +332,22 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
     assert {:ok, second} =
              FlowAuthoring.save(authority, tenant.key, guarded_input(), options)
 
-    assert length(question_ids(second.flow_definition)) == 2
+    assert length(question_ids(second.source)) == 2
   end
 
   test "renaming a participant preserves saved question IDs", %{tenant: tenant, options: options} do
     assert {:ok, first} = Flows.save(tenant.key, guarded_input(), options)
-    ids = question_ids(first.flow_definition)
+    ids = question_ids(first.source)
     assert length(ids) == 2
 
     renamed =
-      first.flow_definition
+      first.source
       |> rename_participant("assistant", "assistant_renamed")
       |> put_in(["incoming_call", "handled_by"], "assistant_renamed")
 
     update_options = Keyword.put(options, :flow_id, first.flow_id)
     assert {:ok, second} = Flows.save(tenant.key, renamed, update_options)
-    assert question_ids(second.flow_definition) == ids
+    assert question_ids(second.source) == ids
   end
 
   test "rejects merging, splitting or moving saved questions between participants", %{
@@ -355,16 +355,16 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
     options: options
   } do
     assert {:ok, first} = Flows.save(tenant.key, two_agent_input(), options)
-    [assistant_id | _] = participant_question_ids(first.flow_definition, "assistant")
-    [helper_id | _] = participant_question_ids(first.flow_definition, "helper")
+    [assistant_id | _] = participant_question_ids(first.source, "assistant")
+    [helper_id | _] = participant_question_ids(first.source, "helper")
     update_options = Keyword.put(options, :flow_id, first.flow_id)
-    moved_to_existing = put_question_id(first.flow_definition, "helper", "before_turn", 0, assistant_id)
+    moved_to_existing = put_question_id(first.source, "helper", "before_turn", 0, assistant_id)
 
     assert {:error, %Vxpipe.CallEngine.Error{code: :invalid_flow}} =
              Flows.save(tenant.key, moved_to_existing, update_options)
 
     still_present =
-      put_in(first.flow_definition, ["participants", "helper_new"], %{
+      put_in(first.source, ["participants", "helper_new"], %{
         "type" => "agent",
         "guardrails" => %{
           "before_turn" => [
@@ -376,14 +376,14 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
     assert {:error, %Vxpipe.CallEngine.Error{code: :invalid_flow}} =
              Flows.save(tenant.key, still_present, update_options)
 
-    [before_id, after_id] = question_ids(first.flow_definition) |> Enum.take(2)
-    split = rename_split(first.flow_definition, "assistant", ["split_a", "split_b"], [before_id, after_id])
+    [before_id, after_id] = question_ids(first.source) |> Enum.take(2)
+    split = rename_split(first.source, "assistant", ["split_a", "split_b"], [before_id, after_id])
 
     assert {:error, %Vxpipe.CallEngine.Error{code: :invalid_flow}} =
              Flows.save(tenant.key, split, update_options)
 
     combined =
-      rename_combine(first.flow_definition, ["assistant", "helper"], "combined", [assistant_id, helper_id])
+      rename_combine(first.source, ["assistant", "helper"], "combined", [assistant_id, helper_id])
 
     assert {:error, %Vxpipe.CallEngine.Error{code: :invalid_flow}} =
              Flows.save(tenant.key, combined, update_options)
@@ -394,7 +394,7 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
     options: options
   } do
     assert {:ok, first} = Flows.save(tenant.key, guarded_input(), options)
-    base = first.flow_definition
+    base = first.source
 
     malformed = [
       put_in(base, ["participants", "helper"], "oops"),
@@ -449,11 +449,11 @@ defmodule Vxpipe.Calls.FlowGuardrailIdsTest do
     repository: repository
   } do
     assert {:ok, first} = Flows.save(tenant.key, guarded_input(), options)
-    [deleted_id, live_id] = question_ids(first.flow_definition)
+    [deleted_id, live_id] = question_ids(first.source)
     assert deleted_id != live_id
-    winning_source = delete_guardrail_event(first.flow_definition, "assistant", "before_turn")
+    winning_source = delete_guardrail_event(first.source, "assistant", "before_turn")
     assert question_ids(winning_source) == [live_id]
-    loser_source = add_question(first.flow_definition, "assistant", "after_turn", "Loser new question?")
+    loser_source = add_question(first.source, "assistant", "after_turn", "Loser new question?")
     update_options = Keyword.put(options, :flow_id, first.flow_id)
     gen_counter = counter!()
 

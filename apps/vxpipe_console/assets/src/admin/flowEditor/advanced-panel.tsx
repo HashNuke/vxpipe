@@ -4,12 +4,12 @@ import type { InspectorProps } from "./inspectorTypes";
 import type { Visibility } from "./types";
 const levels = [{ value: "hidden", label: "Hidden" }, { value: "metadata", label: "Metadata" }, { value: "full", label: "Full" }];
 export function AdvancedPanel({ document, onChange, issues }: InspectorProps) {
-  const { flowDefinition, readOnly } = document;
-  const caller = flowDefinition.incoming_call && flowDefinition.participants[flowDefinition.incoming_call.caller];
+  const { source, readOnly } = document;
+  const caller = source.incoming_call && source.participants[source.incoming_call.caller];
   return <AdvancedPanelView
-    unsupportedRecovery={Boolean(flowDefinition.transfer_policy?.recovery_destination && caller?.type === "human" && caller.connection?.connection_type === "sip")} schema={flowDefinition.schema_version} readOnly={readOnly} issues={issues}
-    visibility={flowDefinition.tool_visibility ?? "hidden"} duration={flowDefinition.limits?.max_duration_ms}
-    timeout={flowDefinition.transfer_policy?.attempt_timeout_ms}
+    unsupportedRecovery={Boolean(source.transfer_policy?.recovery_destination && caller?.type === "human" && caller.connection?.connection_type === "sip")} schema={source.schema_version} readOnly={readOnly} issues={issues}
+    visibility={source.tool_visibility ?? "hidden"} duration={source.limits?.max_duration_ms}
+    timeout={source.transfer_policy?.attempt_timeout_ms}
     onVisibility={value => onChange(editSource(document, next => {
       if (value === "hidden") delete next.tool_visibility;
       else next.tool_visibility = value as Visibility;

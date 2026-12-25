@@ -1,7 +1,7 @@
 defmodule Vxpipe.Calls.FlowCredentials do
   @moduledoc false
 
-  alias Vxpipe.CallEngine.{FlowDefinition, Error, ResolvedCallPlan}
+  alias Vxpipe.CallEngine.{Flow, Error, ResolvedCallPlan}
   alias Vxpipe.CallEngine.Flow.CapabilityRequirements
 
   alias Vxpipe.Calls.{
@@ -16,12 +16,12 @@ defmodule Vxpipe.Calls.FlowCredentials do
   }
 
   def with_active(%FlowRevision{} = revision, options, operation) do
-    with {:ok, flow_definition} <-
-           FlowDefinition.new(revision.flow_definition,
+    with {:ok, flow} <-
+           Flow.new(revision.source,
              resource_id: revision.flow_id,
              revision: revision.revision
            ) do
-      with_active(flow_definition, revision.tenant_key, options, operation)
+      with_active(flow, revision.tenant_key, options, operation)
     end
   end
 
@@ -32,14 +32,14 @@ defmodule Vxpipe.Calls.FlowCredentials do
         operation
       ) do
     with true <- revision.tenant_key == plan.tenant_id,
-         {:ok, flow_definition} <-
-           FlowDefinition.new(revision.flow_definition,
+         {:ok, flow} <-
+           Flow.new(revision.source,
              resource_id: revision.flow_id,
              revision: revision.revision
            ) do
       TelephonyPlanBindings.with_active(plan, options, fn ->
         with_active_capabilities(
-          flow_definition,
+          flow,
           revision.tenant_key,
           options,
           operation,
@@ -52,15 +52,15 @@ defmodule Vxpipe.Calls.FlowCredentials do
     end
   end
 
-  def with_active(%FlowDefinition{} = flow_definition, tenant_key, options, operation) do
-    with_active_services(flow_definition, tenant_key, options, fn ->
-      with_active_capabilities(flow_definition, tenant_key, options, operation)
+  def with_active(%Flow{} = flow, tenant_key, options, operation) do
+    with_active_services(flow, tenant_key, options, fn ->
+      with_active_capabilities(flow, tenant_key, options, operation)
     end)
   end
 
-  defp with_active_capabilities(flow_definition, tenant_key, options, operation, bindings \\ nil) do
+  defp with_active_capabilities(flow, tenant_key, options, operation, bindings \\ nil) do
     requirements =
-      flow_definition
+      flow
       |> CapabilityRequirements.credential_groups()
       |> Enum.map(fn [first | _] = uses ->
         selection = first.selection
@@ -114,8 +114,8 @@ defmodule Vxpipe.Calls.FlowCredentials do
     end
   end
 
-  def pin(%FlowDefinition{} = flow_definition, %ResolvedCallPlan{} = plan, options) do
-    flow_definition
+  def pin(%Flow{} = flow, %ResolvedCallPlan{} = plan, options) do
+    flow
     |> CapabilityRequirements.credential_groups()
     |> Enum.reduce_while({:ok, %{}}, fn [first | _] = uses, {:ok, bindings} ->
       selection = first.selection
@@ -137,9 +137,9 @@ defmodule Vxpipe.Calls.FlowCredentials do
     end
   end
 
-  def check(%FlowDefinition{} = flow_definition, tenant_key, options) do
-    with :ok <- check_capabilities(flow_definition, tenant_key, options) do
-      flow_definition
+  def check(%Flow{} = flow, tenant_key, options) do
+    with :ok <- check_capabilities(flow, tenant_key, options) do
+      flow
       |> service_requirements()
       |> Enum.reduce_while(:ok, fn requirement, :ok ->
         case authorized_snapshot(tenant_key, requirement.name, requirement.path, options) do
@@ -170,8 +170,8 @@ defmodule Vxpipe.Calls.FlowCredentials do
     end
   end
 
-  defp check_capabilities(flow_definition, tenant_key, options) do
-    flow_definition
+  defp check_capabilities(flow, tenant_key, options) do
+    flow
     |> CapabilityRequirements.credential_groups()
     |> Enum.reduce_while(:ok, fn [first | _] = uses, :ok ->
       case resolve(tenant_key, first.selection, options) do
@@ -187,8 +187,8 @@ defmodule Vxpipe.Calls.FlowCredentials do
     end)
   end
 
-  defp with_active_services(flow_definition, tenant_key, options, operation) do
-    case service_requirements(flow_definition, Keyword.get(options, :outbound_number_required?, false)) do
+  defp with_active_services(flow, tenant_key, options, operation) do
+    case service_requirements(flow, Keyword.get(options, :outbound_number_required?, false)) do
       [] ->
         operation.()
 
@@ -221,8 +221,8 @@ defmodule Vxpipe.Calls.FlowCredentials do
     end
   end
 
-  defp service_requirements(flow_definition, require_outbound \\ false) do
-    flow_definition.participants
+  defp service_requirements(flow, require_outbound \\ false) do
+    flow.participants
     |> Enum.flat_map(fn
       {ref, %{connection: %{service: service} = connection}} when is_binary(service) ->
         [
@@ -231,8 +231,8 @@ defmodule Vxpipe.Calls.FlowCredentials do
             sip_credential_id: connection.sip_credential_id,
             path: ["participants", ref, "connection", "service"],
             outbound_required?:
-              require_outbound and flow_definition.direction == :outgoing and
-                flow_definition.entry_caller == ref
+              require_outbound and flow.direction == :outgoing and
+                flow.entry_caller == ref
           }
         ]
 

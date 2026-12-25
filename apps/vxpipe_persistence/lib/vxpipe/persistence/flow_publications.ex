@@ -25,7 +25,7 @@ defmodule Vxpipe.Persistence.FlowPublications do
           limit: 3,
           select:
             {s.published_version, live.revision,
-             fragment("? IS DISTINCT FROM ?", draft.flow_definition, live.flow_definition), draft.inserted_at,
+             fragment("? IS DISTINCT FROM ?", draft.source, live.source), draft.inserted_at,
              event.version, event.published_at}
         )
       )

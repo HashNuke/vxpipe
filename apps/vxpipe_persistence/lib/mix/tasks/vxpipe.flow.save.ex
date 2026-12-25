@@ -16,7 +16,7 @@ defmodule Mix.Tasks.Vxpipe.Flow.Save do
       )
 
     CLI.ensure_ready!()
-    flow_definition = options |> Keyword.fetch!(:file) |> CLI.read_json_file!()
+    source = options |> Keyword.fetch!(:file) |> CLI.read_json_file!()
 
     workflow_options =
       case Keyword.get(options, :flow_id) do
@@ -28,7 +28,7 @@ defmodule Mix.Tasks.Vxpipe.Flow.Save do
       Vxpipe.Calls.save_authorized_flow(
         Vxpipe.Calls.InstallationOperator.authority(),
         Keyword.fetch!(options, :tenant),
-        flow_definition,
+        source,
         workflow_options
       )
       |> CLI.unwrap!()

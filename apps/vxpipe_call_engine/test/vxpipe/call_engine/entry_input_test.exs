@@ -2,7 +2,7 @@ defmodule Vxpipe.CallEngine.Entry.InputTest do
   use ExUnit.Case, async: false
 
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{CallInvocation, FlowDefinition, FlowDefinitionCompiler, RoomAuthority}
+  alias Vxpipe.CallEngine.{CallInvocation, Flow, FlowCompiler, RoomAuthority}
   alias Vxpipe.CallEngine.Command.AttachConnection
   alias Vxpipe.CallEngine.TestCallStartup
   alias Vxpipe.CallEngine.TestTransferConnection
@@ -111,7 +111,7 @@ defmodule Vxpipe.CallEngine.Entry.InputTest do
     room_id = "room-entry-input-#{System.unique_integer([:positive, :monotonic])}"
 
     input = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       incoming_call: %{caller: "caller", handled_by: "fallback"},
       wait_sounds: nil,
       defaults: %{
@@ -149,7 +149,7 @@ defmodule Vxpipe.CallEngine.Entry.InputTest do
       limits: %{max_duration_ms: 60_000}
     }
 
-    assert {:ok, flow} = FlowDefinition.new(input, resource_id: "flow-entry-input", revision: 1)
+    assert {:ok, flow} = Flow.new(input, resource_id: "flow-entry-input", revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -164,7 +164,7 @@ defmodule Vxpipe.CallEngine.Entry.InputTest do
                room_id: room_id
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, %{host_tools: %{}})
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, %{host_tools: %{}})
     plan
   end
 

@@ -8,7 +8,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
   alias ExWebRTC.{ICECandidate, MediaStreamTrack, PeerConnection, SessionDescription}
   alias Membrane.Opus.{Decoder, Encoder}
   alias Vxpipe.CallEngine
-  alias Vxpipe.CallEngine.{FlowDefinition, CallInvocation, FlowDefinitionCompiler}
+  alias Vxpipe.CallEngine.{Flow, CallInvocation, FlowCompiler}
   alias Vxpipe.CallEngine.Command.JoinParticipant
   alias Vxpipe.Gateway.HTTP.Endpoint
   alias Vxpipe.Gateway.{CallCleanup, CallCleanupSupervisor, SessionSupervisor}
@@ -864,7 +864,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
     room_id = unique_id("room-human-webrtc")
 
     input = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       media_policy: %{record_audio: true},
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "receiver"},
@@ -878,7 +878,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
     }
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: resource_id, revision: 1)
+             Flow.new(input, resource_id: resource_id, revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -893,7 +893,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
                room_id: room_id
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
     plan
   end
 
@@ -902,7 +902,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
     room_id = unique_id("room-restrictive-webrtc")
 
     input = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{model_type: "llm", capabilities: %{}},
@@ -928,7 +928,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
     }
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: resource_id, revision: 1)
+             Flow.new(input, resource_id: resource_id, revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -943,7 +943,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
                room_id: room_id
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
     plan
   end
 
@@ -952,7 +952,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
     room_id = unique_id("room-monitor-webrtc")
 
     input = %{
-      schema_version: FlowDefinition.schema_version(),
+      schema_version: Flow.schema_version(),
       wait_sounds: %{call_setup: nil},
       incoming_call: %{caller: "caller", handled_by: "receiver"},
       defaults: %{model_type: "llm", capabilities: %{}},
@@ -973,7 +973,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
     }
 
     assert {:ok, flow} =
-             FlowDefinition.new(input, resource_id: resource_id, revision: 1)
+             Flow.new(input, resource_id: resource_id, revision: 1)
 
     assert {:ok, invocation} =
              CallInvocation.new(
@@ -988,7 +988,7 @@ defmodule Vxpipe.Gateway.HTTP.HumanOnlyWebRTCTest do
                room_id: room_id
              )
 
-    assert {:ok, plan} = FlowDefinitionCompiler.compile(flow, invocation, registries())
+    assert {:ok, plan} = FlowCompiler.compile(flow, invocation, registries())
     plan
   end
 

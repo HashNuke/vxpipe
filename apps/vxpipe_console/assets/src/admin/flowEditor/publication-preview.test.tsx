@@ -29,12 +29,12 @@ test("publication preview edits the production inspector and publishes a saved r
 
 test("reordering JSON keys keeps the live version after saving and publishing", async () => {
   const { snapshot, execute } = publicationFixture("published");
-  const { name, ...rest } = snapshot.document.flowDefinition;
-  const flowDefinition = { ...rest, name };
+  const { name, ...rest } = snapshot.document.source;
+  const source = { ...rest, name };
   const signal = new AbortController().signal;
-  const draft = await execute({ action: "save", id: 1, flowDefinition }, signal);
+  const draft = await execute({ action: "save", id: 1, source }, signal);
   expect(draft.publication?.unpublishedChanges).toBe(false);
-  const published = await execute({ action: "publish", id: 2, flowDefinition, revision: draft.revision }, signal);
+  const published = await execute({ action: "publish", id: 2, source, revision: draft.revision }, signal);
   expect(published.publication?.version).toBe(6);
   expect(published.publication?.history).toEqual(snapshot.saved.publication.history);
 });

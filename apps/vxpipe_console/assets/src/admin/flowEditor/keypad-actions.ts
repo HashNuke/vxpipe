@@ -38,7 +38,7 @@ export function presserLabel(presser: Presser) {
 }
 
 export function selectablePressers(document: SourceDocument, owner: string): Presser[] {
-  const participant = document.flowDefinition.participants[owner];
+  const participant = document.source.participants[owner];
   return keypadPressers(participant?.type).filter(presser => {
     const group = participant?.keypad_actions?.[presser];
     return group === undefined || record(group);
@@ -66,9 +66,9 @@ export function transferIssue(participants: ObjectValue, ownerKey: string, key: 
   return key !== ownerKey && destination.type === "agent" ? undefined : "Destination must be an agent.";
 }
 
-export function transferTargetIssue({ flowDefinition }: SourceDocument, participantKey: string, destination: string) {
-  const owner = flowDefinition.participants[participantKey];
-  return transferIssue(flowDefinition.participants, participantKey, destination, owner ? transferAllowlist(owner) : []);
+export function transferTargetIssue({ source }: SourceDocument, participantKey: string, destination: string) {
+  const owner = source.participants[participantKey];
+  return transferIssue(source.participants, participantKey, destination, owner ? transferAllowlist(owner) : []);
 }
 
 export function variableIssue(variables: unknown, owner: ObjectValue, section: string, path: unknown) {
@@ -87,8 +87,8 @@ export function variableIssue(variables: unknown, owner: ObjectValue, section: s
   if (!hasType(schema, "boolean")) return { field: "path", reason: "Variable is no longer a boolean variable." };
 }
 
-export function variableTargetIssue({ flowDefinition }: SourceDocument, participantKey: string, action: Extract<KeypadTarget, { type: "variable" }>) {
-  return variableIssue(flowDefinition.call_variables, flowDefinition.participants[participantKey] ?? {}, action.section, action.path)?.reason;
+export function variableTargetIssue({ source }: SourceDocument, participantKey: string, action: Extract<KeypadTarget, { type: "variable" }>) {
+  return variableIssue(source.call_variables, source.participants[participantKey] ?? {}, action.section, action.path)?.reason;
 }
 
 export function booleanPaths(schema: VariableSchema, path: string[]): string[][] {
@@ -101,12 +101,12 @@ export function targetId(action: KeypadTarget) {
   return JSON.stringify(action.type === "variable" ? [action.section, ...action.path] : action.participant);
 }
 
-export function keypadOptions({ flowDefinition }: SourceDocument, participantKey: string) {
-  const owner = flowDefinition.participants[participantKey];
+export function keypadOptions({ source }: SourceDocument, participantKey: string) {
+  const owner = source.participants[participantKey];
   const variables: TargetOption[] = [];
   const transfers: TargetOption[] = [];
   if (owner?.type === "agent") {
-    for (const [section, { schema }] of Object.entries(flowDefinition.call_variables?.sections ?? {})) {
+    for (const [section, { schema }] of Object.entries(source.call_variables?.sections ?? {})) {
       if (!canWrite(owner, section)) continue;
       for (const path of booleanPaths(schema, []).filter(path => path.length)) {
         variables.push({ action: { type: "variable", section, path }, label: [section, ...path].join("."), kind: "variable" });
@@ -114,11 +114,11 @@ export function keypadOptions({ flowDefinition }: SourceDocument, participantKey
     }
   }
   const allowlist = owner ? transferAllowlist(owner) : [];
-  for (const participant of Object.keys(flowDefinition.participants)) {
-    const kind = flowDefinition.participants[participant]!.type;
-    if (kind === "entry" || transferIssue(flowDefinition.participants, participantKey, participant, allowlist)) continue;
-    if (participantKey === "__entry__" && !isTransferDestination(flowDefinition, participant)) continue;
-    transfers.push({ action: { type: "transfer", participant }, label: effectiveParticipantName(flowDefinition, participant),
+  for (const participant of Object.keys(source.participants)) {
+    const kind = source.participants[participant]!.type;
+    if (kind === "entry" || transferIssue(source.participants, participantKey, participant, allowlist)) continue;
+    if (participantKey === "__entry__" && !isTransferDestination(source, participant)) continue;
+    transfers.push({ action: { type: "transfer", participant }, label: effectiveParticipantName(source, participant),
       kind });
   }
   const byLabel = (a: TargetOption, b: TargetOption) => a.label.localeCompare(b.label);

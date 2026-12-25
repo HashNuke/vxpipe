@@ -5,8 +5,8 @@ import { editorFixture } from "./editorFixtures";
 import { fieldKeyForVoicePath } from "./voice-summaries";
 
 const base = structuredClone(editorFixture);
-if (base.flowDefinition.participants.intake?.type === "agent") {
-  base.flowDefinition.defaults = {
+if (base.source.participants.intake?.type === "agent") {
+  base.source.defaults = {
     model_type: "llm",
     capabilities: {
       model_inference: { provider: "fixture", model: "test" },
@@ -28,7 +28,7 @@ test("a participant rename is snapshotted with the save", () => {
 });
 
 test("a save without renames sends no rename map", () => {
-  const edited = editorReducer(saved(), { type: "edit", document: { ...base, flowDefinition: { ...base.flowDefinition, name: "New" } } });
+  const edited = editorReducer(saved(), { type: "edit", document: { ...base, source: { ...base.source, name: "New" } } });
   const started = editorReducer(edited, { type: "start", action: "save" });
   expect(started.pending).not.toHaveProperty("participantRenames");
 });
@@ -84,13 +84,13 @@ test("a swap within one save stays correct", () => {
 test("edits made during a save are rebased onto the new revision", async () => {
   let state = rename(saved(), "intake", "greeter");
   state = editorReducer(state, { type: "start", action: "save" });
-  const sent = state.pending!.flowDefinition;
+  const sent = state.pending!.source;
   const inflight = rename(state, "greeter", "host");
   const completed = editorReducer(inflight, { type: "complete", id: 1, result: { status: 201, revision: 4 } });
   expect(completed.saved?.revision).toBe(4);
   const next = editorReducer(completed, { type: "start", action: "save" });
   expect(next.pending).toMatchObject({ participantRenames: { greeter: "host" } });
-  expect(next.pending!.flowDefinition).not.toBe(sent);
+  expect(next.pending!.source).not.toBe(sent);
 });
 
 test("a completed save with no inflight edits clears the rename map", () => {
@@ -113,22 +113,22 @@ test("swapping identical participants still requires saving the rename map", () 
   const document = addParticipant(addParticipant(base, "1", "agent"), "2", "agent");
   let state = createEditorState({document, saved: {flowId: "flow", revision: 1, publishedRevision: null}});
   state = rename(rename(rename(state, "1", "tmp"), "2", "1"), "tmp", "2");
-  expect(state.document.flowDefinition).toEqual(document.flowDefinition);
+  expect(state.document.source).toEqual(document.source);
   expect(isDirty(state)).toBe(true);
 });
 
 test("a delete and reuse during a save does not move the old summary onto the new key", () => {
   let state = rename(saved(), "specialist", "front");
   state = editorReducer(state, { type: "start", action: "save" });
-  const sent = state.pending!.flowDefinition;
+  const sent = state.pending!.source;
   let inflight = editorReducer(state, { type: "edit", document: removeParticipant(state.document, "front") });
   inflight = editorReducer(inflight, { type: "edit", document: addParticipant(inflight.document, "front", "human") });
   inflight = editorReducer(inflight, { type: "edit", document: renameParticipant(inflight.document, "front", "host"), rename: { previous: "front", next: "host" } });
   const completed = editorReducer(inflight, { type: "complete", id: 1, result: { status: 201, revision: 4 } });
   expect(completed.saved?.revision).toBe(4);
-  expect(completed.document.flowDefinition).toEqual(inflight.document.flowDefinition);
+  expect(completed.document.source).toEqual(inflight.document.source);
   const next = editorReducer(completed, { type: "start", action: "save" });
   expect(next.pending).not.toHaveProperty("participantRenames");
-  expect(next.pending!.flowDefinition).not.toBe(sent);
-  expect(Object.keys(next.pending!.flowDefinition.participants)).toContain("host");
+  expect(next.pending!.source).not.toBe(sent);
+  expect(Object.keys(next.pending!.source.participants)).toContain("host");
 });
