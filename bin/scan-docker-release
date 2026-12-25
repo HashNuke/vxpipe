@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Scan an exported image without exposing the Docker socket or checkout to Trivy.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+image=${1:-vxpipe:$(cat VERSION)}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/locks" "$work/cache"
+locks=(mix.lock package-lock.json apps/vxpipe_console/assets/package-lock.json
+  apps/vxpipe_gateway/native/g722/Cargo.lock)
+cp --parents "${locks[@]}" "$work/locks"
+docker save -o "$work/image.tar" "$image"
+
+scan() {
+  docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+    -v "$work:/scan:ro" -v "$work/cache:/cache" \
+    aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+    "$@" --cache-dir /cache --disable-telemetry --skip-version-check --no-progress --format json
+}
+scan fs --scanners vuln /scan/locks > "$work/deps.json"
+scan image --skip-db-update --scanners vuln,secret --input /scan/image.tar > "$work/image.json"
+status=0
+bin/check-trivy "${locks[@]}" < "$work/deps.json" || status=1
+bin/check-trivy < "$work/image.json" || status=1
+exit "$status"

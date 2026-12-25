@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# No network, tags or writes to the actual checkout.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+check="$PWD/bin/check-docker-release"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp --parents bin/release bin/check-docker-release VERSION package-lock.json packages/{core,react}/package.json "$work"
+cd "$work"
+git init -q -b main
+git add bin VERSION package-lock.json packages
+git -c user.name=test -c user.email=test@example.invalid commit -qm base
+git update-ref refs/remotes/origin/main HEAD
+tag="v$(cat VERSION)"
+"$check" "$tag"
+git remote add origin "$work"
+bin/release >/dev/null
+git show-ref --verify --quiet "refs/tags/$tag"
+reject() {
+  if "$check" "$1" 2>/dev/null; then
+    echo "Expected rejection for $1" >&2
+    exit 1
+  fi
+}
+reject "$tag-rc.1"
+reject "v9.99.999"
+sed -i '/"packages\/core": {/,/}/s/"version": ".*"/"version": "9.99.999"/' package-lock.json
+reject "$tag"
+git show HEAD:package-lock.json > package-lock.json
+sed -i 's/"version": ".*"/"version": "9.99.999"/' packages/react/package.json
+reject "$tag"
+git show HEAD:packages/react/package.json > packages/react/package.json
+sed -i 's/"@vxpipe\/core": ".*"/"@vxpipe\/core": "9.99.999"/' packages/react/package.json
+reject "$tag"
+git show HEAD:packages/react/package.json > packages/react/package.json
+git -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m unmerged
+reject "$tag"

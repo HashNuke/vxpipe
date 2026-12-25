@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Exercise publication ordering without credentials, network or a Docker daemon.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cat > "$work/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$LOG"
+if [[ $1 == push && ${FAIL_PUSH:-} ]]; then exit 1; fi
+if [[ $1 == image ]]; then echo 'ghcr.io/vxpipe/vxpipe@sha256:example'; fi
+STUB
+printf '#!/bin/sh\necho "$LATEST"\n' > "$work/gh"
+chmod +x "$work/docker" "$work/gh"
+export PATH="$work:$PATH" LOG="$work/log" GITHUB_STEP_SUMMARY="$work/summary"
+version=$(cat VERSION)
+image="ghcr.io/vxpipe/vxpipe:$version"
+latest=ghcr.io/vxpipe/vxpipe:latest
+export LATEST="v$version"
+bin/publish-docker-release
+grep -E '^(push|tag) ' "$LOG" | diff -u - <(printf '%s\n' "push $image" "tag $image $latest" "push $latest")
+: > "$LOG"
+LATEST=v99.0.0 bin/publish-docker-release
+grep -Fxq "push $image" "$LOG"
+if grep -q ':latest' "$LOG"; then exit 1; fi
+: > "$LOG"
+if FAIL_PUSH=1 bin/publish-docker-release; then exit 1; fi
+[[ $(cat "$LOG") == "push $image" ]]

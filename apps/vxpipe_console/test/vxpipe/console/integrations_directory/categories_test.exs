@@ -59,7 +59,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.CategoriesTest do
     %{
       "directory_id" => "directory",
       "revision" => "one",
-      "installation_version" => "0.1.0",
+      "installation_version" => to_string(Application.spec(:vxpipe_console, :vsn)),
       "items" => [%{"id" => id, "name" => id, "order" => 10, "integration_count" => 1}],
       "pagination" => %{"next_cursor" => cursor}
     }

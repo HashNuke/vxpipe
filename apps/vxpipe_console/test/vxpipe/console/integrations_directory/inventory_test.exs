@@ -5,7 +5,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
   alias Vxpipe.Console.Test.{FakeUserIdentity, OperatorCredentialRepository}
 
   @tenant "AAAAAAAAAAAAAAAA"
-  @supplemental_names [
+  @previously_supplemental_names [
     "AssemblyAI",
     "Inworld",
     "MiniMax",
@@ -149,65 +149,28 @@ defmodule Vxpipe.Console.IntegrationsDirectory.InventoryTest do
     end
   end
 
-  test "the 0.1.0 catalog supplements public AI results with connectable installed providers" do
-    remote = %{"items" => [provider_row()], "pagination" => %{"total_items" => 15}}
-    opts = options(fn _, _ -> {:ok, %{body: remote}} end)
+  test "current directory pages own pagination and unsupported releases keep local providers" do
+    principal = FakeUserIdentity.principal()
+    unavailable = options(fn _, _ -> {:error, :unsupported_version} end)
 
-    list = fn params ->
-      assert {:ok, result} = Inventory.list(FakeUserIdentity.principal(), @tenant, params, opts)
-      assert result.page["pagination"] == remote["pagination"]
-      assert [%{"connection" => %{"provider_id" => "google"}}] = result.page["items"]
-      result.local_items
+    for name <- @previously_supplemental_names do
+      assert {:ok, %{fallback_items: items}} =
+               Inventory.list(principal, @tenant, %{"q" => name}, unavailable)
+
+      assert Enum.any?(items, &match?(%{"name" => ^name, "can_connect" => true}, &1))
     end
 
-    for params <- [%{"q" => "Jev"}, %{"q" => "TypeSafe"}] do
-      assert [%{"name" => "TypeSafe", "can_connect" => true}] = list.(params)
+    for previous <- [nil, "older"] do
+      pagination = %{"previous_cursor" => previous, "total_items" => 15}
+      remote = %{"items" => [provider_row()], "pagination" => pagination}
+      opts = options(fn _, _ -> {:ok, %{body: remote}} end)
+
+      assert {:ok, %{local_item_count: 0, local_items: [], page: page}} =
+               Inventory.list(principal, @tenant, %{"category" => "ai"}, opts)
+
+      assert page["pagination"] == pagination
+      assert [%{"connection" => %{"provider_id" => "google"}}] = page["items"]
     end
-
-    assert Enum.map(list.(%{"category" => "ai"}), fn %{"name" => name, "can_connect" => true} ->
-             name
-           end) == @supplemental_names
-
-    for name <- @supplemental_names do
-      assert [%{"name" => ^name, "can_connect" => true}] = list.(%{"q" => name})
-    end
-
-    for params <- [
-          %{"q" => "sheets"},
-          %{"category" => "calendar"},
-          %{"category" => "telephony"}
-        ] do
-      assert [] == list.(params)
-    end
-
-    for {previous, start_index} <- [{nil, 1}, {"older", 10}] do
-      page =
-        put_in(remote, ["pagination"], %{
-          "previous_cursor" => previous,
-          "start_index" => start_index
-        })
-
-      opts = options(fn _, _ -> {:ok, %{body: page}} end)
-
-      assert {:ok, %{local_item_count: 7, local_items: rows}} =
-               Inventory.list(
-                 FakeUserIdentity.principal(),
-                 @tenant,
-                 %{"category" => "ai", "cursor" => "opaque"},
-                 opts
-               )
-
-      assert Enum.map(rows, & &1["name"]) ==
-               if(is_nil(previous), do: @supplemental_names, else: [])
-    end
-
-    present = put_in(provider_row(), ["connection", "provider_id"], "jev")
-    opts = options(fn _, _ -> {:ok, %{body: %{"items" => [present]}}} end)
-
-    assert {:ok, %{local_items: rows}} =
-             Inventory.list(FakeUserIdentity.principal(), @tenant, %{"category" => "ai"}, opts)
-
-    assert Enum.map(rows, & &1["name"]) == List.delete(@supplemental_names, "TypeSafe")
   end
 
   test "unknown local status prevents fetching and never becomes an enabled Connect" do
