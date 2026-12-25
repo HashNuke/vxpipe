@@ -86,7 +86,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowAuthorityTest do
     path = "/api/tenants/#{ctx.tenant.key}/flows"
 
     created =
-      conn(:post, path, JSON.encode!(%{"source" => source}))
+      conn(:post, path, JSON.encode!(%{"flow_definition" => source}))
       |> put_req_header("content-type", "application/json")
       |> put_req_header("authorization", "Bearer " <> @platform)
       |> Endpoint.call(unavailable)
@@ -114,7 +114,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowAuthorityTest do
     path = "/api/tenants/#{ctx.tenant.key}/flows"
 
     created =
-      conn(:post, path, JSON.encode!(%{"source" => source}))
+      conn(:post, path, JSON.encode!(%{"flow_definition" => source}))
       |> put_req_header("content-type", "application/json")
       |> put_req_header("authorization", "Bearer " <> @platform)
       |> Endpoint.call(ctx.endpoint)
@@ -209,7 +209,7 @@ defmodule Vxpipe.Gateway.HTTP.FlowAuthorityTest do
   end
 
   defp request(ctx, method, path, secret) do
-    conn(method, path, JSON.encode!(%{"source" => source()}))
+    conn(method, path, JSON.encode!(%{"flow_definition" => source()}))
     |> put_req_header("content-type", "application/json")
     |> put_req_header("authorization", "Bearer " <> secret)
     |> Endpoint.call(ctx.endpoint)

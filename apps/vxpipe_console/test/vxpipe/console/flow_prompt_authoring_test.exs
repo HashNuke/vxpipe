@@ -23,13 +23,15 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
     {:ok, full} = Calls.issue_api_key(data.tenant.key, "Mixed fixture", [:admin, :calls])
     base = "/api/tenants/#{data.tenant.key}/flows"
 
-    created = rest_write(full.secret, :post, base, %{"source" => source}) |> json_response(201)
+    created =
+      rest_write(full.secret, :post, base, %{"flow_definition" => source}) |> json_response(201)
+
     assert created["flow"]["revision"] == 1
     assert created["flow"]["validation_errors"] == []
     id = created["flow"]["flow_id"]
 
     http_read = rest(full.secret, base <> "/" <> id) |> json_response(200)
-    assert http_read["flow"]["source"] == source
+    assert http_read["flow"]["flow_definition"] == source
     assert http_read["flow"]["latest_revision"] == 1
     assert http_read["flow"]["published_revision"] == nil
 
@@ -59,7 +61,7 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
     assert updated["structuredContent"]["revision"] == 2
 
     reread = rest(full.secret, base <> "/" <> id) |> json_response(200)
-    assert reread["flow"]["source"] == renamed
+    assert reread["flow"]["flow_definition"] == renamed
     assert reread["flow"]["latest_revision"] == 2
 
     reread_mcp =
@@ -251,7 +253,7 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
 
     second =
       rest_write(full.secret, :put, base <> "/" <> id, %{
-        "source" => second_source,
+        "flow_definition" => second_source,
         "base_revision" => 2
       })
       |> json_response(201)
@@ -275,7 +277,7 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
     assert reloaded.plan.participants["p4"].name == "Billing desk"
 
     historical = rest(full.secret, base <> "/" <> id <> "?revision=1") |> json_response(200)
-    assert historical["flow"]["source"] == source
+    assert historical["flow"]["flow_definition"] == source
     assert historical["flow"]["latest_revision"] == 3
     assert historical["flow"]["published_revision"] == 3
 
@@ -311,7 +313,9 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
     source = named_mixed_source()
     base = "/api/tenants/#{data.tenant.key}/flows"
 
-    created = rest_write(full.secret, :post, base, %{"source" => source}) |> json_response(201)
+    created =
+      rest_write(full.secret, :post, base, %{"flow_definition" => source}) |> json_response(201)
+
     id = created["flow"]["flow_id"]
 
     oauth = MCPOAuth.equivalent_to_api_key(full.secret)
@@ -321,7 +325,7 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
 
     http =
       rest_write(full.secret, :put, base <> "/" <> id, %{
-        "source" => duplicate,
+        "flow_definition" => duplicate,
         "base_revision" => 1
       })
       |> json_response(422)
@@ -346,7 +350,7 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
 
     http =
       rest_write(full.secret, :put, base <> "/" <> id, %{
-        "source" => malformed,
+        "flow_definition" => malformed,
         "base_revision" => 1
       })
       |> json_response(422)
@@ -382,7 +386,10 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
       end)
 
     invalid =
-      rest_write(full.secret, :put, base <> "/" <> id, %{"source" => forged, "base_revision" => 1})
+      rest_write(full.secret, :put, base <> "/" <> id, %{
+        "flow_definition" => forged,
+        "base_revision" => 1
+      })
       |> json_response(422)
 
     invalid_mcp =
@@ -406,7 +413,7 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
       })
 
     http =
-      rest_write(full.secret, :put, base <> "/" <> id, %{"source" => with_p7})
+      rest_write(full.secret, :put, base <> "/" <> id, %{"flow_definition" => with_p7})
       |> json_response(409)
 
     assert http["error"]["code"] == "revision_conflict"
@@ -423,7 +430,7 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
 
     protected_ok =
       rest_write(full.secret, :put, base <> "/" <> id, %{
-        "source" => with_p7,
+        "flow_definition" => with_p7,
         "base_revision" => 1
       })
       |> json_response(201)
@@ -439,7 +446,7 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
 
     stale_http =
       rest_write(full.secret, :put, base <> "/" <> id, %{
-        "source" => with_p8,
+        "flow_definition" => with_p8,
         "base_revision" => 1
       })
       |> json_response(409)
@@ -460,10 +467,10 @@ defmodule Vxpipe.Console.FlowPromptAuthoringTest do
     latest = rest(full.secret, base <> "/" <> id) |> json_response(200)
     assert latest["flow"]["latest_revision"] == 2
 
-    assert latest["flow"]["source"]["participants"]["p7"] ==
+    assert latest["flow"]["flow_definition"]["participants"]["p7"] ==
              with_p7["participants"]["p7"]
 
-    refute Map.has_key?(latest["flow"]["source"]["participants"], "p8")
+    refute Map.has_key?(latest["flow"]["flow_definition"]["participants"], "p8")
   end
 
   defp participant_track(plan, ref) do

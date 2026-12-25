@@ -60,8 +60,8 @@ identifies its saved credential binding. For MCPs, `service` is the saved connec
 ID used in a tool's `integration` field.
 
 Discovery filters tools by permission, and each invocation rechecks authority.
-MCP uses `flow_definition` where HTTP uses `source`; both reach the same
-authoring workflow.
+HTTP and MCP use `flow_definition` for the complete flow definition. Read it from
+`flow.flow_definition` over HTTP or `structuredContent.flow_definition` with `get_flow`.
 
 ## Check a draft before saving
 

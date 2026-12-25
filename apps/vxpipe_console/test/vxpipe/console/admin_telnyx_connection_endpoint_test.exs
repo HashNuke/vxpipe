@@ -341,7 +341,7 @@ defmodule Vxpipe.Console.AdminTelnyxConnectionEndpointTest do
       |> Jason.encode!()
       |> Jason.decode!()
 
-    saved = write(auth, :post, path, %{"source" => flow}, token) |> json_response(201)
+    saved = write(auth, :post, path, %{"flow_definition" => flow}, token) |> json_response(201)
     url = path <> "/#{saved["flow"]["flow_id"]}"
 
     for changes <- [
@@ -355,7 +355,7 @@ defmodule Vxpipe.Console.AdminTelnyxConnectionEndpointTest do
       invalid = update_in(flow, ["participants", "caller", "connection"], &Map.merge(&1, changes))
 
       for {method, uri} <- [{:post, path}, {:put, url}] do
-        rejected = write(auth, method, uri, %{"source" => invalid}, token)
+        rejected = write(auth, method, uri, %{"flow_definition" => invalid}, token)
         assert rejected.status == 422, inspect({method, changes, rejected.status})
         refute rejected.resp_body =~ "must-never-persist"
       end

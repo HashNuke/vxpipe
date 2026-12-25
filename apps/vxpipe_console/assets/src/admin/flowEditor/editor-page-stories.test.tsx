@@ -99,3 +99,14 @@ test.each(["loading", "ready"])("modified back clicks leave the %s voice catalog
   fireEvent.contextMenu(back);
   expect(back.getAttribute("href")).toBe(open.mock.calls[0][0]);
 });
+
+test("the Mistral preview opens even when a previous session saved the old envelope", async () => {
+  const key = "storybook-mistral-reception-draft";
+  sessionStorage.setItem(key, JSON.stringify({ source: {}, flow_id: "reception" }));
+  try {
+    render(<catalog.component mistral />);
+    expect(await screen.findByRole("heading", { name: "Reception voice settings" })).toBeVisible();
+  } finally {
+    sessionStorage.removeItem(key);
+  }
+});

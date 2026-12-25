@@ -41,6 +41,7 @@ end
 
 config :phoenix, :filter_parameters, [
   "source",
+  "flow_definition",
   "password",
   "proof",
   "secret",

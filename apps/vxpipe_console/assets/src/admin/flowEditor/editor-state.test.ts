@@ -186,7 +186,7 @@ test("persisted draft issues initialize feedback on open and reload", async () =
   const second = { code: "missing_model_selection", path: ttsPath, reason: "specialist briefing requires text_to_speech." };
   const fetch = () => Promise.resolve(new Response(JSON.stringify({ flow: {
     flow_id: "appointments", revision: 3, latest_revision: 3, published_revision: null,
-    source: structuredClone(document.source), validation_errors: [first, second] } })));
+    flow_definition: structuredClone(document.source), validation_errors: [first, second] } })));
   const api = createEditorApi("tenant", "csrf", fetch);
   const snapshot = await api.read("appointments", new AbortController().signal);
   expect(snapshot.validationErrors).toEqual([first, second]);

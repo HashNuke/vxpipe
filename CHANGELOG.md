@@ -47,6 +47,11 @@
 
 ### Changed
 
+- **Breaking** Send the JSON flow definition as `flow_definition` in HTTP
+  requests and read it from `flow.flow_definition` in detail responses.
+  `mix vxpipe.flow.show` also returns `flow_definition`. HTTP rejects the old
+  `source` field. Platform MCP already uses `flow_definition`. Flow IDs,
+  revisions and the portable document schema are unchanged.
 - Incoming flows now reject dialed or transfer-only staff as the first handler
   during validation. Select an agent or a human configured to receive new calls.
   Transfers to dialed staff still work.
