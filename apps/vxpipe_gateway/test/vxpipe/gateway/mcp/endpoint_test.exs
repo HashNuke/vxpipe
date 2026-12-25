@@ -40,6 +40,9 @@ defmodule Vxpipe.Gateway.MCP.EndpointTest do
     initialized = call(:post, initialize(), context.options, @secret)
     assert initialized.status == 200
 
+    assert get_in(JSON.decode!(initialized.resp_body), ["result", "serverInfo", "version"]) ==
+             to_string(Application.spec(:vxpipe_gateway, :vsn))
+
     assert %{"result" => %{"protocolVersion" => @version, "capabilities" => %{"tools" => %{}}}} =
              JSON.decode!(initialized.resp_body)
 

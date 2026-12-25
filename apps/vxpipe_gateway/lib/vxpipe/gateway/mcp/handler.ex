@@ -3,7 +3,7 @@ defmodule Vxpipe.Gateway.MCP.Handler do
 
   use McpHouse.Server,
     name: "vxpipe",
-    version: "0.1.0",
+    version: to_string(Application.spec(:vxpipe_gateway, :vsn)),
     protocol_versions: ["2025-11-25", "2025-06-18", "2025-03-26"],
     tool_visible?: &__MODULE__.visible?/2
 

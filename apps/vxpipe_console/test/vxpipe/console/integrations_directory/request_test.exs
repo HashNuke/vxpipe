@@ -12,14 +12,24 @@ defmodule Vxpipe.Console.IntegrationsDirectory.RequestTest do
 
     assert request.params == %{"q" => "calendar", "scope" => "tenant", "limit" => 20}
 
+    providers =
+      Vxpipe.Providers.Registry.catalog()
+      |> Enum.filter(fn {_id, capabilities} -> :credential in capabilities end)
+      |> Enum.map(&elem(&1, 0))
+      |> Enum.sort()
+      |> Enum.join(",")
+
     assert request.headers == [
              {"accept", "application/json"},
-             {"x-vxpipe-version", Application.spec(:vxpipe_console, :vsn) |> to_string()}
+             {"x-vxpipe-version", Application.spec(:vxpipe_console, :vsn) |> to_string()},
+             {"x-vxpipe-providers", providers}
            ]
   end
 
   test "category pages preserve opaque cursors and use their own default limit" do
     assert {:ok, request} = Request.build(:categories, %{"cursor" => "opaque+/="})
+    {:ok, integrations} = Request.build(:integrations, %{})
+    assert request.headers == integrations.headers
     assert request.params == %{"cursor" => "opaque+/=", "limit" => 100}
   end
 
@@ -41,6 +51,7 @@ defmodule Vxpipe.Console.IntegrationsDirectory.RequestTest do
     for params <- [
           %{"tenant_id" => "private"},
           %{"authorization" => "private"},
+          %{"providers" => "forged"},
           %{"q" => "search", "category" => "calendar"},
           %{"scope" => "other"},
           %{"limit" => 101},

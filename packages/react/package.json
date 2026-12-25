@@ -1,6 +1,6 @@
 {
   "name": "@vxpipe/react",
-  "version": "0.1.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "description": "Typed React components for live and historical Vxpipe calls.",
@@ -29,7 +29,7 @@
   "dependencies": {
     "@floating-ui/react": "^0.27.20",
     "@radix-ui/react-select": "^2.3.7",
-    "@vxpipe/core": "0.1.0",
+    "@vxpipe/core": "0.8.0",
     "lucide-react": "^1.46.0"
   },
   "peerDependencies": {

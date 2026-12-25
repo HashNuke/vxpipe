@@ -1,9 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 - 2026-12-25
 
 ### Added
 
+- Build the [VxPipe Docker image](docs/en/development/local-development.md#build-the-docker-image)
+  from a clean checkout with Docker. Run it as a non-root user with a read-only
+  root filesystem and writable `/tmp`. The image includes Console assets, native
+  speech support and database migrations. Pull `ghcr.io/vxpipe/vxpipe:0.8.0`
+  for this release or use `latest` to follow stable releases.
 - In Call Details, open the icon after the call ID to see recording exclusions,
   missing audio and gaps in call history together.
 - Follow active calls in Call Details with automatic updates for messages,
@@ -64,6 +69,9 @@
 
 ### Fixed
 
+- New VxPipe versions can browse compatible integrations without waiting for
+  the directory to register each release.
+- MCP clients now see the installed VxPipe version when they connect.
 - A completed transfer no longer prompts the departing desk to reply.
 - When a caller presses a transfer key during a greeting, the desk
   can now explain a refusal and answer the next question.

@@ -1,0 +1,54 @@
+name: Docker image
+
+on:
+  pull_request:
+    branches: [main]
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: test/shell/docker-release-tag
+      - run: test/shell/docker-publish
+      - run: test/shell/docker-context
+      - run: test/shell/docker-scan
+      - run: test/shell/build-image
+      - run: bin/build-image --verify vxpipe:pr
+
+  publish:
+    if: github.event_name == 'release' && !github.event.release.prerelease && github.repository == 'vxpipe/vxpipe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    concurrency: ghcr-vxpipe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release tag and commit
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          bin/check-docker-release "$RELEASE_TAG"
+          echo "IMAGE=ghcr.io/vxpipe/vxpipe:$(cat VERSION)" >> "$GITHUB_ENV"
+      - name: Build and verify the release
+        run: bin/build-image --verify "$IMAGE"
+      - name: Publish the tested image to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          bin/publish-docker-release

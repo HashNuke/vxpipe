@@ -17,7 +17,8 @@ defmodule Vxpipe.Console.IntegrationsDirectoryTransportTest do
     request = %{request | url: "http://127.0.0.1:#{port}/v1/categories"}
 
     assert {:ok, %{body: %{"items" => []}}} = Transport.fetch(request)
-    assert_receive {:directory_request, version, []}
+    assert_receive {:directory_request, version, [providers], []}
+    assert "google" in String.split(providers, ",")
     assert version == [Request.installation_version()]
   end
 
@@ -27,6 +28,7 @@ defmodule Vxpipe.Console.IntegrationsDirectoryTransportTest do
     send(
       owner,
       {:directory_request, Plug.Conn.get_req_header(conn, "x-vxpipe-version"),
+       Plug.Conn.get_req_header(conn, "x-vxpipe-providers"),
        Plug.Conn.get_req_header(conn, "authorization")}
     )
 

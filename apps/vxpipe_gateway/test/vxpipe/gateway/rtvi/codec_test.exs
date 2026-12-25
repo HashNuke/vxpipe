@@ -28,6 +28,7 @@ defmodule Vxpipe.Gateway.RTVI.CodecTest do
 
     assert {:command, {:client_ready, "ready-1"}} = Codec.handle(client_ready)
     reply = Codec.encode_bot_ready("ready-1")
+    version = to_string(Application.spec(:vxpipe_gateway, :vsn))
 
     assert %{
              "id" => "ready-1",
@@ -35,7 +36,7 @@ defmodule Vxpipe.Gateway.RTVI.CodecTest do
              "type" => "bot-ready",
              "data" => %{
                "version" => "2.1.0",
-               "about" => %{"library" => "vxpipe", "library_version" => "0.1.0"}
+               "about" => %{"library" => "vxpipe", "library_version" => ^version}
              }
            } = JSON.decode!(reply)
   end

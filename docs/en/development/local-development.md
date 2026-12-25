@@ -52,6 +52,91 @@ This uses the machine's Tailscale address and certificates. Public carrier
 callbacks require the separate ingress arrangement described under
 [Testing and verification](testing.md#live-telephony).
 
+## Build the Docker image
+
+From the repository root on Linux AMD64, use Docker BuildKit with support for
+`COPY --parents`. The build installs its own dependencies, compiles the browser
+packages and native codecs, then assembles the Phoenix umbrella release.
+
+```shell
+bin/build-image
+```
+
+The default local tag is `vxpipe:<VERSION>` from the root version file.
+Use `bin/build-image --verify` to build, scan and smoke-test in one command.
+To choose another local tag, run `bin/build-image --verify vxpipe:trial`.
+The script never pushes an image.
+
+The root `.dockerignore` lists the source files the build needs. Keep host
+builds, credentials and database files out of the context. The runtime image
+uses the release built inside Docker. Supply the [Docker settings](../usage/install/docker.md)
+at runtime and substitute the local tag for the registry image when testing.
+
+The runtime uses the Debian 13 Distroless C++ image with a POSIX shell and
+the utilities required by the release scripts. It runs as UID and GID 65532.
+It has no package manager. The smoke test runs with a read-only root filesystem,
+a writable temporary directory, all Linux capabilities dropped and privilege
+escalation disabled.
+
+Run these checks with Bash, Python 3, Docker, curl and OpenSSL installed.
+
+```shell
+test/shell/build-image
+test/shell/docker-context
+test/shell/docker-scan
+bin/scan-docker-release
+test/shell/docker-release
+```
+
+The first three checks exercise the build script, context filter and scan policy. The scan
+command runs a pinned Trivy container against a local image export and the
+production dependencies in the Hex, Cargo and two npm lockfiles. It downloads
+the advisory database and needs temporary disk space for the export. To check a
+different local image, pass its tag as the first argument. Run this from the
+same source revision used for the build.
+
+Detected secrets, critical vulnerabilities, high-severity vulnerabilities with
+an available fix, and scanner failures block the workflow. Review warnings for
+unfixed high-severity findings before release. Lockfile scans do not establish
+whether affected code is reachable in the application.
+
+For a security rebuild, update the affected image digest in the Dockerfile
+and its version tag if needed. Refresh the Debian tools stage as well when a
+fix affects its shell, utilities or libraries. Rebuilding with unchanged pins
+keeps the same base images, even with `--no-cache`. Rebuild, scan and smoke-test
+the new image before releasing it.
+
+The release smoke test uses a disposable PostgreSQL 18 container and fresh
+keys, checks packaged resources,
+tests offline speech inference, runs migrations twice and checks `/healthz`.
+It also fetches the Console setup page and JavaScript over HTTPS through a
+temporary Caddy proxy using its own local certificate. It does
+not verify external providers or media connectivity.
+
+### Publish the Docker image
+
+Pull requests to `main` build, scan and smoke-test the image without publishing it.
+Before creating a stable GitHub Release, merge the release commit into `main`,
+date its changelog and match the Git tag `vX.Y.Z` to the root `VERSION` and both SDK versions.
+You can check the release commit locally with a current `origin/main`.
+
+```shell
+bin/check-docker-release "v$(cat VERSION)"
+```
+
+After the release changes have landed on `main`, `bin/release` creates the
+local tag from the committed `VERSION`. It does not push or publish anything.
+
+Publishing the GitHub Release triggers the Docker image workflow. It checks
+the tag and commit, builds for Linux AMD64, scans and smoke-tests the resulting
+image, then pushes it to `ghcr.io/vxpipe/vxpipe:X.Y.Z`. Mark the new stable
+release as latest on GitHub. Once the versioned push succeeds, the workflow
+tags the same image as `ghcr.io/vxpipe/vxpipe:latest` if GitHub still lists it
+as the latest release. This prevents a retry of an older release from moving
+the tag backwards. Find the digest in the workflow summary.
+A branch push, a tag alone or a prerelease does not publish an image. Verify
+anonymous pulls before announcing the image.
+
 ## Run a production release
 
 After preparing the checkout, build the assets and named umbrella release:

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Exercise the build entry point in a disposable checkout, without Docker.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin" "$work/test/shell"
+cp bin/build-image "$work/bin/"
+echo 1.2.3 > "$work/VERSION"
+cat > "$work/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "${0##*/} $*"
+if [[ ${FAIL_STEP:-} == "${0##*/}" ]]; then exit 1; fi
+STUB
+chmod +x "$work/bin/docker"
+cp "$work/bin/docker" "$work/bin/scan-docker-release"
+cp "$work/bin/docker" "$work/test/shell/docker-release"
+export PATH="$work/bin:$PATH"
+unset GITHUB_SHA
+cd "$work/test"
+[[ $(build-image) == 'docker build --tag vxpipe:1.2.3 .' ]]
+[[ $(GITHUB_SHA=abc build-image --verify vxpipe:pr) == 'docker build --tag vxpipe:pr --label org.opencontainers.image.revision=abc .
+scan-docker-release vxpipe:pr
+docker-release vxpipe:pr' ]]
+if FAIL_STEP=scan-docker-release build-image --verify > "$work/log"; then exit 1; fi
+! grep -q '^docker-release ' "$work/log" || exit 1
+if build-image --push >/dev/null 2>&1; then exit 1; fi
