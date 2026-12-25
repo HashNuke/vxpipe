@@ -10,6 +10,14 @@ a private [Railway Bucket](https://docs.railway.com/storage-buckets). Keep
 all three in the same project and environment. Live calls belong to one
 process, so start with one replica.
 
+## Optional resource limits
+
+After deployment, open each service’s **Settings → Deploy → Replica Limits**.
+For a small installation, start with 1 vCPU for VxPipe, 0.5 vCPU for Postgres
+and 1 GB of RAM for each. The hosted template leaves these settings at Railway’s
+defaults. Monitor CPU and memory during concurrent calls before reducing them.
+See [Railway’s replica limits](https://docs.railway.com/pricing/cost-control#replica-limits).
+
 ## Choose a region
 
 The template does not pin a service region. VxPipe and Postgres use your preferred Railway

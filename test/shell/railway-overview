@@ -63,11 +63,11 @@ class OverviewTest(unittest.TestCase):
         self.sync(self.api, "99.99.99", True)
         self.api.assert_called_once()
 
-    def test_skip_missing_limits(self):
+    def test_updates_when_railway_omits_limits(self):
         for service in self.template["serializedConfig"]["services"].values():
             del service["deploy"]["limitOverride"]
         self.sync(self.api, version, True)
-        self.api.assert_called_once()
+        self.assertEqual(self.api.call_count, 2)
 
     def test_unchanged_overview_is_not_republished(self):
         self.template["readme"] = (root / "deploy/railway/INSTALL.md").read_text()

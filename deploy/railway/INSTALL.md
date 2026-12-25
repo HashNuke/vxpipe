@@ -46,5 +46,10 @@ such as Telnyx or Twilio. Railway and provider usage are billed separately.
 ### Why Deploy VxPipe on Railway?
 
 Railway manages HTTPS and private networking. Start with one VxPipe replica.
-For a small installation, we suggest 1 vCPU for VxPipe, 0.5 vCPU for PostgreSQL
-and 1 GB of RAM each. Monitor usage during calls and adjust the limits as needed.
+You can adjust resources as your call volume grows.
+
+### Optional resource limits
+
+After deployment, open **Settings → Deploy → Replica Limits** on each service.
+For a small installation, try 1 vCPU for VxPipe, 0.5 vCPU for PostgreSQL and
+1 GB of RAM each. Monitor usage during calls before reducing these limits.

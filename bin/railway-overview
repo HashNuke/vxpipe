@@ -53,20 +53,9 @@ def sync(api, version, update):
         raise SystemExit("The token cannot access the template owner's publishing settings.")
     print(f"Verified owner access to VxPipe {CODE} ({template['status']}).")
     services = {s["name"]: s for s in template["serializedConfig"]["services"].values()}
-    reference = json.loads((ROOT / "deploy/railway/template.json").read_text())
     image = f"ghcr.io/vxpipe/vxpipe:{version}"
-    pending = []
     if services.get("VxPipe", {}).get("source", {}).get("image") != image:
-        pending.append(f"pin VxPipe to {image}")
-    for service in reference["services"].values():
-        name = service["name"]
-        expected = service["deploy"]["limitOverride"]["containers"]
-        deploy = services.get(name, {}).get("deploy") or {}
-        actual = (deploy.get("limitOverride") or {}).get("containers") or {}
-        if any(actual.get(k) != v for k, v in expected.items()):
-            pending.append(f"apply {name} resource limits from deploy/railway/template.json")
-    if pending:
-        print("::warning::Edit 4BJW0k in Railway and rerun after saving. Please " + ", ".join(pending))
+        print(f"::warning::Pin VxPipe to {image} in Railway template {CODE} and rerun after saving.")
         return
     if template["status"] != "PUBLISHED":
         print("Leaving the template private. First publication requires owner action.")

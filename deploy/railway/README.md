@@ -4,9 +4,9 @@
 composer. Railway hosts the deployable template. Checking out this repository
 does not register the template or provision any resources.
 
-The reference limits VxPipe to 1 vCPU and Postgres to 0.5 vCPU. Each service
-has a 1 GB memory limit (1,000,000,000 bytes). Check the hosted configuration
-in Railway before publishing.
+The reference records suggested per-replica limits for small installations.
+Railway omits these limits when generating the hosted template. Users can
+set them after deployment in each service’s **Settings → Deploy → Replica Limits**.
 
 Run `test/shell/railway-overview` to test the overview policy offline.
 Run `bin/build-image --verify vxpipe:railway` from the repository root.
@@ -47,14 +47,14 @@ leaves the published image intact.
 Set the Actions secret `RAILWAY_API_TOKEN` to a token with access to the
 template owner's workspace. Only the Railway step receives it.
 [`bin/railway-overview`](../../bin/railway-overview) looks up VxPipe template
-`4BJW0k` and checks owner access, the exact versioned image and both services'
-resource limits. It refreshes the overview from [INSTALL.md](INSTALL.md) only
-when the template is already published, the settings match and the text has
+`4BJW0k` and checks owner access and the exact versioned image.
+It refreshes the overview from [INSTALL.md](INSTALL.md) only
+when the template is already published, the image matches and the text has
 changed. The update preserves the existing category, description, image and
 demo project.
 
 The workflow cannot change the hosted service configuration. The owner
-must set the image and limits in the Railway template editor and handle
+must set the image in the Railway template editor and handle
 first publication. Drafts and hidden templates stay private. The workflow
 does not deploy services or upgrade existing installations.
 
@@ -63,11 +63,10 @@ does not deploy services or upgrade existing installations.
 1. Open **Actions → Docker image → Run workflow** and select `main`. Leave
    **Update the published Railway overview** unchecked for a read-only check.
    Manual runs skip the Docker build and publish jobs.
-2. Review the Railway job log. A different image or missing limit produces
+2. Review the Railway job log. An image mismatch produces
    a warning and skips the update. In Railway, open template `4BJW0k`, set
-   the VxPipe image to the exact release tag without the leading `v` and
-   copy both services' limits from [template.json](template.json). Save and
-   run the check again. For access errors, verify the Actions secret and
+   the VxPipe image to the exact release tag without the leading `v`,
+   save and run the check again. For access errors, verify the Actions secret and
    workspace permissions. Keep template variables and tokens out of logs.
 3. Once the check passes, run the workflow on `main` again with the update
    option selected. Check the published overview in Railway. If the job

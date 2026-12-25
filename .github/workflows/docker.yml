@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       update_overview:
-        description: Update the published Railway overview if the image and limits match
+        description: Update the published Railway overview if the image matches
         type: boolean
         default: false
 
