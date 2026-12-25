@@ -43,13 +43,13 @@ defmodule Vxpipe.Persistence.Application do
   def key_children(config) do
     if Keyword.get(config, :require_installation_key, true) do
       case Keyword.get(config, :installation_key) do
-        %InstallationKey{} = key ->
+        %InstallationKey{} ->
           [
             Supervisor.child_spec(
               {Task.Supervisor, name: InstallationKeyRuntime.Tasks, max_children: 1},
               id: InstallationKeyRuntime.Tasks
             ),
-            {InstallationKeyRuntime, repo: Repo, root: key}
+            {InstallationKeyRuntime, repo: Repo}
           ]
 
         _ ->

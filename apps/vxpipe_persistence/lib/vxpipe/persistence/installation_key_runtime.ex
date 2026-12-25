@@ -50,7 +50,11 @@ defmodule Vxpipe.Persistence.InstallationKeyRuntime do
   @impl true
   def init(opts) do
     repo = Keyword.fetch!(opts, :repo)
-    root = Keyword.fetch!(opts, :root)
+
+    root =
+      Keyword.get_lazy(opts, :root, fn ->
+        Application.fetch_env!(:vxpipe_persistence, :installation_key)
+      end)
 
     case InstallationKeyStore.initialize(repo, root) do
       {:ok, ring} ->

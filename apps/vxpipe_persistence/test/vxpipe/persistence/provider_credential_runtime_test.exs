@@ -69,6 +69,9 @@ defmodule Vxpipe.Persistence.ProviderCredentialRuntimeTest do
     assert {OperatorLoginChallengeStore, [repo: Repo]} =
              Keyword.fetch!(calls, :operator_login_challenge_repository)
 
+    settings = Keyword.fetch!(config, :vxpipe_persistence)
+    children = Vxpipe.Persistence.Application.key_children(settings)
+    assert :binary.match(:erlang.term_to_binary(children), Base.decode16!(key)) == :nomatch
     refute inspect(config) =~ key
     refute inspect(config) =~ inspect(Base.decode16!(key))
   end
