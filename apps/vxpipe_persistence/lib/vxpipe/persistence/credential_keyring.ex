@@ -56,11 +56,15 @@ defmodule Vxpipe.Persistence.CredentialKeyring do
     if map_size(keys) == length(pairs), do: {keys, acc}, else: {:duplicate, acc}
   end
 
+  def current(:managed), do: Vxpipe.Persistence.InstallationKeyRuntime.current()
+
   def current(%__MODULE__{current_key_id: id} = keyring) do
     with {:ok, key} <- fetch(keyring, id), do: {:ok, id, key}
   end
 
   def current(_keyring), do: {:error, :credential_key_unavailable}
+
+  def fetch(:managed, id), do: Vxpipe.Persistence.InstallationKeyRuntime.fetch(id)
 
   def fetch(%__MODULE__{keys: keys}, id) do
     case Map.fetch(keys, id) do
