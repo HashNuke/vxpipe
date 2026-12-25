@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref_name == (vars.DOCS_PUBLISH_BRANCH || 'main')
+    if: github.repository == 'vxpipe/vxpipe' && github.ref_type == 'branch' && github.ref_name == (vars.DOCS_PUBLISH_BRANCH || 'main')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -46,14 +46,20 @@ jobs:
         run: |
           npm ci
           npm run docs:import -- ../source/docs
+          node --test test/skills.test.mjs
+          npm run skills:import
           npm run build
+          cmp public/.well-known/agent-skills/index.json dist/.well-known/agent-skills/index.json
+          test -s dist/en/docs/skills/index.html
+          grep -q '^/docs/skills ' dist/_redirects
+          grep -q '^/.well-known/agent-skills/index.json' dist/_headers
 
       - name: Publish generated content
         working-directory: site
         env:
           DOCS_SOURCE_SHA: ${{ github.sha }}
         run: |
-          git add -- src/content/docs src/content/docs-locales.json src/content/docs-source.json public/docs-assets
+          git add -- src/content/docs src/content/docs-locales.json src/content/docs-source.json public/docs-assets public/.well-known/agent-skills/index.json
           if git diff --cached --quiet; then
             echo 'Documentation is already current.'
             exit 0

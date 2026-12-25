@@ -45,6 +45,19 @@ defmodule Vxpipe.Console.OperatorTraffic do
   defp operator_path?(["tenants", _tenant_key, "calls" | _rest]), do: true
   defp operator_path?(_path), do: false
 
+  def secure_socket?(%{uri: %URI{scheme: "https"}}), do: true
+
+  def secure_socket?(%{
+        uri: %URI{scheme: "http", host: host},
+        peer_data: %{address: ip},
+        x_headers: headers
+      }) do
+    conn = %Conn{host: host, remote_ip: ip, req_headers: headers, scheme: :http}
+    not insecure_public?(Vxpipe.Console.TrustedProxyScheme.call(conn, []))
+  end
+
+  def secure_socket?(_), do: false
+
   defp insecure_public?(%Conn{scheme: :https}), do: false
 
   defp insecure_public?(%Conn{host: host, remote_ip: remote_ip}) do

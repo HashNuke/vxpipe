@@ -24,6 +24,7 @@ vi.mock("@vxpipe/react", () => ({
 }));
 
 import { CallDetailsPage } from "./CallDetailsPage";
+import { CallDetailsConsoleHeader } from "./CallDetailsConsoleHeader";
 
 function recordingController(recording: unknown) {
   const snapshot = { call: { id: "call-1", recording }, completeness: { state: "complete" } };
@@ -138,11 +139,17 @@ test("clears the partial history warning when the archive gap is filled", () => 
   const snapshot = state.controller.details.getSnapshot();
   const store = createCallDetailsStore(snapshot);
   render(<CallDetailsPage state={{...state, controller: {details: store}}} />);
-  expect(screen.getByRole("status")).toHaveTextContent("Partial history");
+  const warning = screen.getByRole("button", { name: "Partial history" });
+  expect(warning).toHaveAccessibleDescription("Some messages or events may be missing from this call’s history.");
+  fireEvent.click(warning);
+  expect(screen.getByRole("dialog")).toBeVisible();
   act(() => { store.replaceBaseline({...snapshot, completeness: {
     state: "complete", missingSequenceCount: 0, droppedLiveRecords: 0,
   }}); });
-  expect(screen.queryByText("Partial history")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Partial history" })).toBeNull();
+  expect(screen.getByText("Call warnings cleared")).toHaveAttribute("aria-live", "polite");
+  act(() => { store.replaceBaseline(snapshot); });
+  expect(screen.getByRole("button", { name: "Partial history" })).toHaveAttribute("aria-expanded", "false");
 });
 
 test("offers a recording download when the call was recorded", () => {
@@ -233,4 +240,31 @@ test("the header shows only the ID suffix and copies the full ID without a revis
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test("a history gap takes priority over exclusions and clears without replacing playback", () => {
+  const state = callDetailsFixture("recorded-exclusions");
+  if (state.status !== "ready") throw new Error("Expected a recorded call");
+  const baseline = state.controller.details.getSnapshot();
+  const details = createCallDetailsStore(baseline);
+  render(<CallDetailsPage state={{ ...state, controller: { details } }} />);
+  const player = screen.getByLabelText("Call recording") as HTMLAudioElement;
+  player.currentTime = 3;
+  act(() => { details.replaceBaseline({ ...baseline, completeness: {
+    state: "incomplete", missingSequenceCount: 1, droppedLiveRecords: 0,
+  } }); });
+  fireEvent.click(screen.getByRole("button", { name: "Partial history, Recorded with exclusions" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent(/Partial history.*Recorded with exclusions/);
+  act(() => { details.replaceBaseline(baseline); });
+  expect(screen.getByRole("button", { name: "Recorded with exclusions" })).toBeVisible();
+  expect(screen.getByLabelText("Call recording")).toBe(player);
+  expect(player.currentTime).toBe(3);
+});
+
+test("the header keeps the indicator after the call ID without a flow or version", () => {
+  render(<CallDetailsConsoleHeader breadcrumbs={[{ label: "Tenants", href: "/admin" }]}
+    flowRevision={null} callId="call-1" indicator={<button>Partial history</button>} />);
+  const [copy, indicator] = screen.getAllByRole("button");
+  expect(indicator).toHaveAccessibleName("Partial history");
+  expect(copy).toHaveAccessibleName("Copy call ID");
 });

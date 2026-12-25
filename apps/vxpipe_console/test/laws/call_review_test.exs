@@ -4,6 +4,15 @@ defmodule Vxpipe.Console.CallReviewTest do
 
   @moduletag :laws
 
+  # A snapshot can retain a speaking participant after the observer disconnects.
+  def show_speaker?(speaking, reconnecting), do: speaking and not reconnecting
+
+  laws "observer activity requires a current connection" do
+    law(current(), expects: show_speaker?(true, false))
+    law(stale(), expects: not show_speaker?(true, true))
+    law(quiet(reconnecting), expects: not show_speaker?(false, reconnecting))
+  end
+
   # Inputs model explicit coverage metadata, never a guess based on silence.
   def show_exclusions?(available, coverage), do: available and coverage == :exclusions
 
@@ -13,6 +22,19 @@ defmodule Vxpipe.Console.CallReviewTest do
     law(complete(), expects: not show_exclusions?(true, :complete))
     law(loss(), expects: not show_exclusions?(true, :incomplete))
     law(unavailable(coverage), expects: not show_exclusions?(false, coverage))
+  end
+
+  # Coverage is the normalized recording field. History completeness is independent.
+  # The React tests cover the combined button and the descriptions it opens.
+  def warning_icon?(available, coverage, partial),
+    do: partial or (available and coverage == :incomplete)
+
+  laws "a history gap takes precedence over informational policy exclusions" do
+    law(both(), expects: warning_icon?(true, :exclusions, true))
+    law(history_only(), expects: warning_icon?(false, :unknown, true))
+    law(exclusions_only(), expects: not warning_icon?(true, :exclusions, false))
+    law(audio_loss(), expects: warning_icon?(true, :incomplete, false))
+    law(no_warning(), expects: not warning_icon?(true, :complete, false))
   end
 
   # Membership already excludes the caller and accounts for call direction.

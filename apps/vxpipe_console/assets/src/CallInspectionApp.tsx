@@ -63,7 +63,7 @@ export function CallInspectionApp({
 
   if (loadState.state !== "ready") return <CallInspectionView {...loadState} />;
   return <CallInspectionView state="ready" consoleView={
-    <InspectionConsole controller={loadState.controller} theme="dark" maxHeight="calc(100dvh - 32px)" />
+    <InspectionConsole tenantKey={tenantKey} controller={loadState.controller} theme="dark" maxHeight="calc(100dvh - 32px)" />
   } />;
 }
 

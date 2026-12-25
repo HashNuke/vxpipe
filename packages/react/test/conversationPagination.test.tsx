@@ -75,3 +75,51 @@ test("diagnostic transcript links open the matching participant turn on its boun
   fireEvent.click(screen.getByRole("button", { name: "Next conversation page" }));
   expect(screen.getByText("Live message 205")).toBeVisible();
 });
+
+test("an active history observer can pause and resume following at the bottom", () => {
+  const initial = createFixtureController("conversation").details.getSnapshot();
+  const details = createCallDetailsStore({ ...initial, timeline: [message(1)] });
+  const {container} = render(<CallConsole inspectConversation controller={{details, history: {refresh: async () => {}}}} />);
+  const transcript = container.querySelector(".vx-transcript")!;
+  Object.defineProperties(transcript, {scrollHeight: {get: () => transcript.textContent?.includes("Live message 2") ? 600 : 200}, clientHeight: {value: 200}});
+  function append(index: number) {
+    act(() => { details.apply({ type: "timeline-upsert", callId: initial.call.id, entity: message(index) }); });
+  }
+  append(2);
+  expect(transcript.scrollTop).toBe(400);
+  transcript.scrollTop = 90;
+  fireEvent.scroll(transcript);
+  append(3);
+  expect(transcript.scrollTop).toBe(90);
+  transcript.scrollTop = 400;
+  fireEvent.scroll(transcript);
+  transcript.scrollTop = 399;
+  append(4);
+  expect(transcript.scrollTop).toBe(400);
+});
+
+test("uses pre-update geometry after tool expansion and follows a final message", () => {
+  const initial = createFixtureController("conversation").details.getSnapshot();
+  const details = createCallDetailsStore({ ...initial, timeline: [message(1)] });
+  const {container} = render(<CallConsole inspectConversation controller={{details, history: {refresh: async () => {}}}} />);
+  const transcript = container.querySelector(".vx-transcript")!;
+  Object.defineProperties(transcript, {scrollHeight: {value: 600, configurable: true}, clientHeight: {value: 200}});
+  transcript.scrollTop = 200;
+  act(() => { details.apply({ type: "timeline-upsert", callId: initial.call.id, entity: message(2) }); });
+  expect(transcript.scrollTop).toBe(200);
+  transcript.scrollTop = 400;
+  fireEvent.scroll(transcript);
+  Object.defineProperty(transcript, "scrollHeight", { get: () => transcript.textContent?.includes("Live message 3") ? 800 : 600 });
+  act(() => { details.replaceBaseline({...initial, call: {...initial.call, state: "ended"}, timeline: [message(1), message(2), message(3)]}); });
+  expect(transcript.scrollTop).toBe(600);
+});
+
+test("an expansion before a new page preserves the current rows without a scroll event", () => {
+  const initial = createFixtureController("conversation").details.getSnapshot();
+  const details = createCallDetailsStore({ ...initial, timeline: Array.from({length: 100}, (_, i) => message(i + 1)) });
+  const {container} = render(<CallConsole inspectConversation controller={{details, history: {refresh: async () => {}}}} />);
+  const transcript = container.querySelector(".vx-transcript")!;
+  Object.defineProperties(transcript, {scrollHeight: {value: 600}, clientHeight: {value: 200}});
+  act(() => { details.apply({ type: "timeline-upsert", callId: initial.call.id, entity: message(101) }); });
+  expect(screen.getByText("Live message 100")).toBeVisible();
+});

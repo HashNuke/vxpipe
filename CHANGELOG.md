@@ -4,6 +4,15 @@
 
 ### Added
 
+- In Call Details, open the icon after the call ID to see recording exclusions,
+  missing audio and gaps in call history together.
+- Follow active calls in Call Details with automatic updates for messages,
+  transfers and tool results. Scroll up to pause following new messages.
+  Connection loss hides speaker activity and switches to periodic refresh.
+- Connect a coding agent from the optional Platform MCP step in onboarding.
+  Switch between Services and Platform MCP or continue without granting access.
+- Install vxpipe-flow-editor from the [skills catalogue](https://vxpipe.com/docs/skills)
+  or the agent skills index. Both link to [versioned downloads](https://github.com/vxpipe/skills/releases).
 - Check integration submissions offline with
   [`bin/validate-integrations`](integrations/README.md).
 - Connect Airtable, Intercom, Make, Notion, Slack, Stripe, Supabase and Zapier
@@ -41,7 +50,7 @@
 - Incoming flows now reject dialed or transfer-only staff as the first handler
   during validation. Select an agent or a human configured to receive new calls.
   Transfers to dialed staff still work.
-- The [flow editor skill](skills/vxpipe-flow-editor/SKILL.md) now explains
+- The [flow editor skill](https://github.com/vxpipe/skills/tree/main/skills/vxpipe-flow-editor) now explains
   how to separate lookup consent from a transfer, verify a retry and confirm
   that a call has a playable recording.
 - The [flow editor](docs/en/usage/flows/telephony-and-models.md) now uses the

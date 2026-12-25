@@ -1,6 +1,6 @@
 import type { CallDetailsSnapshot, CallDetailsTimelineEntity, VariableSetter, VariableUpdate } from "@vxpipe/core";
 
-export function dataRequestCallFixture(base: CallDetailsSnapshot, success: boolean): CallDetailsSnapshot {
+export function dataRequestCallFixture(base: CallDetailsSnapshot, success: boolean, reschedule = true): CallDetailsSnapshot {
   const started = Date.parse(base.call.startedAt ?? base.call.createdAt);
   const at = (seconds: number) => new Date(started + seconds * 1000).toISOString();
   const timeline: CallDetailsTimelineEntity[] = [];
@@ -35,7 +35,7 @@ export function dataRequestCallFixture(base: CallDetailsSnapshot, success: boole
   say(14, "assistant", success
     ? "Your delivery is scheduled for this afternoon between two and four."
     : "I couldn’t find the order under this number. Can you give me the order number?");
-  const edit = success ? record("rescheduled", 18, "API update", {
+  const edit = success && reschedule ? record("rescheduled", 18, "API update", {
     source: "api", eventId: "edited", globalRevision: 2,
     changes: { delivery: [{ path: ["window"], value: "3 – 5 pm" }] },
   }) : null;
@@ -52,10 +52,10 @@ export function dataRequestCallFixture(base: CallDetailsSnapshot, success: boole
         crm_info: { revision: 1, value: { acquired: success },
           properties: [{ path: ["acquired"], lastSetter: response }] },
         delivery: { revision: edit ? 2 : 1,
-          value: success ? { order_number: "DL-2048", window: "3 – 5 pm" } : { reason: "No order matches this number" },
+          value: success ? { order_number: "DL-2048", window: edit ? "3 – 5 pm" : "2 – 4 pm" } : { reason: "No order matches this number" },
           properties: [
             { path: ["order_number"], lastSetter: success ? response : null },
-            { path: ["window"], lastSetter: edit },
+            { path: ["window"], lastSetter: edit ?? (success ? response : null) },
             { path: ["reason"], lastSetter: success ? null : response },
           ] },
       },
