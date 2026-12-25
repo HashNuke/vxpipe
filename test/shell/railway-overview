@@ -33,7 +33,7 @@ class OverviewTest(unittest.TestCase):
         self.assertEqual(variables["id"], "owned")
         self.assertEqual(variables["input"], {
             "category": "AI/ML", "description": "Voice agents", "image": "logo",
-            "demoProjectId": "demo", "readme": (root / "deploy/railway/INSTALL.md").read_text(),
+            "demoProjectId": "demo", "readme": (root / "deploy/railway/OVERVIEW.md").read_text(),
         })
 
     def test_check_is_read_only(self):
@@ -70,7 +70,7 @@ class OverviewTest(unittest.TestCase):
         self.assertEqual(self.api.call_count, 2)
 
     def test_unchanged_overview_is_not_republished(self):
-        self.template["readme"] = (root / "deploy/railway/INSTALL.md").read_text()
+        self.template["readme"] = (root / "deploy/railway/OVERVIEW.md").read_text()
         self.sync(self.api, version, True)
         self.api.assert_called_once()
 

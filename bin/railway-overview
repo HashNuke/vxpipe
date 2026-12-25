@@ -60,12 +60,12 @@ def sync(api, version, update):
     if template["status"] != "PUBLISHED":
         print("Leaving the template private. First publication requires owner action.")
         return
-    readme = (ROOT / "deploy/railway/INSTALL.md").read_text()
+    readme = (ROOT / "deploy/railway/OVERVIEW.md").read_text()
     if template["readme"] == readme:
         print("Overview is current.")
         return
     if not update:
-        print("Check only. The published overview differs from INSTALL.md.")
+        print("Check only. The published overview differs from OVERVIEW.md.")
         return
     fields = {k: template[k] for k in ("category", "description", "image", "demoProjectId")}
     fields["readme"] = readme

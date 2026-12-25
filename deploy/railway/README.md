@@ -16,7 +16,8 @@ setup and checks credential decryption in a replacement container.
 
 ## Prepare a draft
 
-Use [the installer guide](INSTALL.md) as the hosted template README.
+Use [OVERVIEW.md](OVERVIEW.md) for the marketplace listing. Keep setup and
+resource instructions in [INSTALL.md](INSTALL.md).
 
 1. Confirm anonymous pulls work for the pinned VxPipe image and that the
    release includes installation encryption, protected setup and virtual bucket support.
@@ -48,7 +49,7 @@ Set the Actions secret `RAILWAY_API_TOKEN` to a token with access to the
 template owner's workspace. Only the Railway step receives it.
 [`bin/railway-overview`](../../bin/railway-overview) looks up VxPipe template
 `4BJW0k` and checks owner access and the exact versioned image.
-It refreshes the overview from [INSTALL.md](INSTALL.md) only
+It refreshes the overview from [OVERVIEW.md](OVERVIEW.md) only
 when the template is already published, the image matches and the text has
 changed. The update preserves the existing category, description, image and
 demo project.
@@ -76,5 +77,5 @@ does not deploy services or upgrade existing installations.
 Both modes skip Railway if `VERSION` differs from GitHub's latest stable
 release. A release rerun must also match that release's tag. If `main` has
 moved ahead, wait for the next stable release or edit the hosted overview
-manually. To correct published text, update `INSTALL.md` on `main` and run
+manually. To correct published text, update `OVERVIEW.md` on `main` and run
 the check and update again.
