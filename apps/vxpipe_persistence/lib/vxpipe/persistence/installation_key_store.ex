@@ -7,11 +7,8 @@ defmodule Vxpipe.Persistence.InstallationKeyStore do
 
   def initialize(repo, root) do
     locked(repo, root, fn
-      nil, true ->
-        if KeyInventory.fresh?(repo), do: generate(%{}), else: {:error, :uninitialized_keyring}
-
-      nil, false ->
-        {:error, :uninitialized_keyring}
+      nil, fresh ->
+        with :ok <- initialization(fresh, fresh and KeyInventory.fresh?(repo)), do: generate(%{})
 
       ring, _ ->
         {:ok, ring}
@@ -24,14 +21,40 @@ defmodule Vxpipe.Persistence.InstallationKeyStore do
     end
   end
 
+  def with_snapshot(repo, root, operation) do
+    repo.transaction(
+      fn ->
+        with {:ok, _, ring} when not is_nil(ring) <- read(repo, root, " FOR SHARE"),
+             :ok <- validate_references(repo, ring) do
+          operation.(ring)
+        else
+          {:ok, _, nil} -> repo.rollback(:uninitialized_keyring)
+          {:error, reason} -> repo.rollback(reason)
+        end
+      end,
+      @private
+    )
+  end
+
   def rotate(repo, root, expected) do
     locked(repo, root, fn
-      nil, _ -> {:error, :uninitialized_keyring}
-      %{current_key_id: id}, _ when id != expected -> {:error, :stale_key_id}
-      %{keys: keys}, _ when map_size(keys) >= 32 -> {:error, :keyring_full}
-      ring, _ -> generate(ring.keys)
+      nil, _ ->
+        {:error, :uninitialized_keyring}
+
+      ring, _ ->
+        with :ok <- rotation(ring.current_key_id == expected, map_size(ring.keys) >= 32),
+             do: generate(ring.keys)
     end)
   end
+
+  @doc false
+  def initialization(true, true), do: :ok
+  def initialization(_, _), do: {:error, :uninitialized_keyring}
+
+  @doc false
+  def rotation(false, _), do: {:error, :stale_key_id}
+  def rotation(true, true), do: {:error, :keyring_full}
+  def rotation(true, false), do: :ok
 
   def retire(repo, root, id) do
     locked(repo, root, fn

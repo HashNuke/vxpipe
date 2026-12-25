@@ -5,6 +5,8 @@
 ### Added
 
 - Use one `VXPIPE_ENCRYPTION_KEY` to protect the data keys stored in PostgreSQL.
+  Use [`bin/keys`](docs/en/usage/operations.md#rotate-data-keys) in the image
+  to verify stored credentials, rotate data keys and retire unused ones.
   Back it up separately. Fresh development checkouts generate it once during
   `bin/setup`. The previous credential key variables are no longer accepted.
 

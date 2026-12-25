@@ -141,10 +141,46 @@ failure needs reconnect; queue retries cannot grant missing access. Queue
 concurrency is per node. Configure expiry/cadence in application settings, not
 new environment variables.
 
-## Rotate the installation encryption key
+## Rotate data keys
 
 Keep the installation key stable. Data-key rotation changes encryption at
 rest and preserves external API keys, webhook public keys and signing versions.
+
+Run the following inside the release container with its existing environment.
+The commands use PostgreSQL directly. Keep the JSON events in a protected
+operator log. They include key IDs and counts. A failure exits nonzero.
+
+1. Back up PostgreSQL. Confirm all replicas are on the same release and
+   installation key. Run `bin/keys verify` and `bin/keys status`. Record the
+   current `active` ID as `OLD_ID`.
+2. Run `bin/keys rotate OLD_ID` once, substituting that ID. A stale ID is
+   rejected. After an interrupted command check status before retrying.
+   Readers refresh within five seconds or on a miss. PostgreSQL rejects
+   stale encrypted writes. Retry those operations after refresh.
+3. Preview counts with `bin/keys reencrypt --dry-run`. Run
+   `bin/keys reencrypt 100` repeatedly. Each transaction processes at most
+   the requested size (1–500) per group of providers, MCP connections,
+   webhook keys and SIP logins. Locked rows are skipped and remain counted.
+   Retry failed batches after correcting errors. A zero processed count
+   alone does not mean all rows were updated.
+4. Run `bin/keys prune 100` to remove claimed or expired OAuth attempts.
+   Allow pending authorizations to complete or expire. Check status again.
+   Every table must show zero references to the old ID. Investigate any
+   residual destination credentials before continuing.
+5. Drain outstanding work that used the old key. Run `bin/keys verify`,
+   then `bin/keys retire OLD_ID`. Active and referenced keys cannot be
+   retired. Run verification again and back up the new state. At most
+   32 data keys may coexist.
+
+For an unreadable keyring, stop and check the database and installation
+key against the matching protected backups. Restore both into isolation
+and run `bin/keys verify` before reopening traffic. Never clear the key
+table or generate a replacement key for an existing database.
+
+There is no in-place installation key replacement command. If the root
+leaks, isolate the installation, rotate upstream credentials and webhook
+trust, and provision a clean installation with independent secrets.
+Rotating data keys alone cannot protect previously exposed backups.
 
 ## Backup, restart and retention
 

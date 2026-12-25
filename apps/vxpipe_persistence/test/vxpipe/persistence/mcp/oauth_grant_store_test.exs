@@ -35,6 +35,27 @@ defmodule Vxpipe.Persistence.MCP.OAuthGrantStoreTest do
     %{context: context, tenant: tenant.key, connection: connection}
   end
 
+  test "a refresh claimed before key rotation completes after re-encryption and retirement",
+       data do
+    {:ok, claim} = OAuthGrantStore.claim(data.context, data.tenant, data.connection.id, 1, 1)
+    key = :crypto.strong_rand_bytes(32)
+    {:ok, ring} = CredentialKeyring.new("next", Map.put(data.context[:keyring].keys, "next", key))
+    {:ok, final} = CredentialKeyring.new("next", %{"next" => key})
+
+    assert {:ok, %{processed: 1}} =
+             ConnectionStore.reencrypt(Keyword.put(data.context, :keyring, ring), 1)
+
+    ctx = Keyword.put(data.context, :keyring, final)
+
+    assert :ok =
+             OAuthGrantStore.complete(ctx, data.tenant, data.connection.id, 1, claim.id, %{
+               "access_token" => "renewed"
+             })
+
+    assert {:ok, resolved} = ConnectionStore.resolve(ctx, data.tenant, data.connection.id)
+    assert resolved.secrets["access_token"] == "renewed"
+  end
+
   test "repository outages return a fixed error and recovery preserves the refresh claim", data do
     {:ok, claim} = OAuthGrantStore.claim(data.context, data.tenant, data.connection.id, 1, 1)
     previous = Repo.get_dynamic_repo()
