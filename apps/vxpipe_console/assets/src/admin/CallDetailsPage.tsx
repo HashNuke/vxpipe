@@ -1,3 +1,4 @@
+import { CallArchiveIndicator } from "./CallArchiveIndicator";
 import { useState } from "react";
 import { timestamp } from "./recordingTimestamp";
 import type { Playback } from "./RecordingPlayer";
@@ -18,6 +19,7 @@ export function CallDetailsPage({
   recordingHref,
   playbackHref,
   initialTab = "chat",
+  reconnecting,
   initialHistoryFilters,
   audioQuality,
 }: {
@@ -27,6 +29,7 @@ export function CallDetailsPage({
   recordingHref?: string | null;
   playbackHref?: string;
   initialHistoryFilters?: Partial<HistoryFilters>;
+  reconnecting?: boolean;
   initialTab?: CallConsoleProps["initialTab"];
   audioQuality?: CallConsoleProps["audioQuality"];
 }) {
@@ -45,6 +48,7 @@ export function CallDetailsPage({
     <CallDetailsConsoleHeader
       callId={state.callId}
       flowRevision={state.flowRevision}
+      indicator={state.status === "ready" && <CallArchiveIndicator details={state.controller.details} />}
       breadcrumbs={[
         { label: "Tenants", href: contextHref("/admin") },
         {
@@ -81,6 +85,8 @@ export function CallDetailsPage({
         <main className="h-dvh w-full overflow-hidden">
           <h1 className="sr-only">Call details</h1>
           <InspectionConsole
+            tenantKey={state.tenant.key}
+            reconnecting={reconnecting}
             controller={state.controller}
             timeZone={state.tenant.timezone ?? "UTC"}
             initialHistoryFilters={initialHistoryFilters}

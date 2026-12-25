@@ -1,6 +1,16 @@
 defmodule Vxpipe.Console.Endpoint do
   use Phoenix.Endpoint, otp_app: :vxpipe_console
 
+  socket "/call-observer", Vxpipe.Console.CallObserverSocket,
+    websocket: [
+      connect_info: [
+        :uri,
+        :peer_data,
+        :x_headers,
+        session: {Vxpipe.Console.BrowserSession, :options, []}
+      ]
+    ]
+
   socket "/admin/diagnostics/live", Vxpipe.Console.DiagnosticsSocket,
     websocket: [connect_info: [:uri, session: {Vxpipe.Console.BrowserSession, :options, []}]]
 

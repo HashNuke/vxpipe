@@ -188,3 +188,34 @@ function withSession(fetchImpl: (input: RequestInfo | URL, init?: RequestInit) =
     ? response({ user: { id: "owner", email: "owner@example.test", enabled: true, roleId: "super", memberships: [] }, role: { id: "super", name: "Superadmin", kind: "superadmin", grants: [], description: "" } })
     : fetchImpl(input, init);
 }
+
+test("uses the trusted MCP resource and allows skipping services and OAuth", async () => {
+  window.history.replaceState({}, "", "/admin/onboarding");
+  const fetchImpl = vi.fn((url: RequestInfo | URL) =>
+    url === "/api/onboarding/demo-tenant"
+      ? response({ tenant, mcp_endpoint: "https://install.example.com/mcp" })
+      : response({ tenant, model_catalog: modelCatalogFixture, provider_capabilities: providerCapabilities, bindings: [binding("google"), binding("deepgram"), binding("telnyx", "unavailable")] }),
+  );
+  render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect MCP" }));
+  expect(screen.getByText("https://install.example.com/mcp")).toBeVisible();
+  expect(screen.getByText(/Installing the skill grants no access/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Go to dashboard" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", {name: /Services/}));
+  expect(screen.queryByRole("button", {name: "Go to dashboard"})).toBeNull();
+  fireEvent.click(screen.getByRole("button", {name: /Platform MCP/}));
+  expect(screen.getByRole("tab", { name: "Codex" })).toBeVisible();
+  expect(fetchImpl.mock.calls.map(([url]) => url)).not.toContain("/mcp");
+});
+
+test.each(["https://[::1]:4000/mcp+v1", "http://[::1]:4000/mcp"])("quotes the shell argument for %s", async endpoint => {
+  window.history.replaceState({}, "", "/admin/onboarding");
+  const fetchImpl = vi.fn((url: RequestInfo | URL) =>
+    url === "/api/onboarding/demo-tenant" ? response({ tenant, mcp_endpoint: endpoint }) :
+      response({ tenant, model_catalog: modelCatalogFixture, provider_capabilities: {}, bindings: [] }));
+  render(<App csrfToken="csrf" fetchImpl={withSession(fetchImpl)} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect MCP" }));
+  expect(screen.getByText(endpoint)).toBeVisible();
+  fireEvent.mouseDown(screen.getByRole("tab", {name: "Codex"}), {button: 0});
+  expect(screen.getByRole("tabpanel")).toHaveTextContent(`--url '${endpoint}'`);
+});

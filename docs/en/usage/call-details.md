@@ -5,6 +5,8 @@ sidebar:
   order: 5
 ---
 
+During an active call, Console refreshes the authorized history when new records arrive. Select **Filters → Tools → With details** and expand a pending tool to follow its outcome. Scroll up to read earlier messages and return to the bottom to follow new ones. The streaming indicator shows an open response. Speech activity reflects delivery events and does not establish which words a caller heard. If the connection drops, Console hides speech activity and checks for updates periodically until it reconnects.
+
 Open a tenant's **Calls** to find a call, then open it for its pinned flow
 revision, conversation, transcripts, tool outcomes, variables, usage and
 recording. Call details reads the call's archived record, so it works after the
@@ -64,7 +66,15 @@ require configured object storage and relevant capture permissions. A readable
 inspection page does not imply a recording exists.
 
 The header shows the published revision beside the flow name. Select the
-shortened ID to copy the full call ID.
+shortened ID to copy the full call ID. If an icon follows the ID, hover over
+it, focus it with the keyboard or tap it to see the details. One icon can
+describe both a recording issue and a gap in history.
+
+- **Incomplete recording** means some audio is missing.
+- **Recorded with exclusions** means the recording policy excluded some audio.
+- **Partial history** means messages or events may be missing.
+
+Press Escape or select outside the explanation to close it.
 
 When audio is available, select **Play recording** to hear the room sounds
 and speakers together. Drag the slider or select an underlined timestamp on
