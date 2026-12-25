@@ -1,22 +1,16 @@
-# Deploy and Host VxPipe with Railway
+# Install VxPipe on Railway
 
-[VxPipe](https://vxpipe.com/) is an open-source platform for building voice agents
-for phone and browser calls. Choose your AI models and design conversations
-visually. **VxPipe charges no per-minute fee.** You pay for hosting and the
-providers you use.
+This template deploys VxPipe, PostgreSQL and a private bucket for call details
+and recordings. Railway generates the setup token and encryption keys.
 
-[Try the flow editor](https://vxpipe.com/en/demo/flow-editor/) · [Explore a sample call](https://vxpipe.com/en/demo/call-details/)
+1. Choose a bucket region close to your services and click **Deploy**.
+2. Once deployment finishes, open **VxPipe → Variables** in Railway.
+   Save `VXPIPE_ENCRYPTION_KEY` and `SECRET_KEY_BASE` in a password manager.
+   **Losing the encryption key makes saved credentials unreadable.**
+3. Copy `VXPIPE_SETUP_TOKEN`. Open `/auth/setup` on your VxPipe public domain,
+   confirm the URL and select **Continue**.
+4. Enter your email and password, paste the token into **Setup token** and
+   create your Superadmin account.
+5. Remove only `VXPIPE_SETUP_TOKEN` from Railway, redeploy VxPipe and sign in.
 
-## What you can build
-
-- A receptionist that books appointments and transfers urgent calls to staff.
-- A reminder service that calls customers to confirm bookings.
-- A website assistant that checks order status while visitors shop.
-
-## Get started
-
-Railway sets up VxPipe, PostgreSQL and private storage for your call data.
-Follow the [Railway guide](https://vxpipe.com/en/docs/usage/install/railway/#create-the-first-superadmin)
-to create your first account. Back up your encryption key before saving credentials.
-
-[Connect your AI providers](https://vxpipe.com/en/docs/usage/integrations/) · [Set up phone calls](https://vxpipe.com/en/docs/usage/flows/telephony-and-models/)
+[Railway installation guide](https://vxpipe.com/en/docs/usage/install/railway/) · [Backups and recovery](https://vxpipe.com/en/docs/usage/operations/#backup-restart-and-retention)
