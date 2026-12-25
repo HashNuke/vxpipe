@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.8.2 - 2026-12-25
 
 ### Changed
 
-- The Railway guide explains how to set optional CPU limits of 1 vCPU for VxPipe and 0.5 vCPU for Postgres, with 1 GB of memory per service.
+- The Railway template now has one setup guide covering first-account creation and key backup. The installation guide explains how to set optional CPU and memory limits and verify a restore.
+- After a stable image release, GitHub Actions can refresh the published Railway overview when the template points to that release. The template owner still sets the image tag in Railway.
 
 ## 0.8.1 - 2026-12-25
 
