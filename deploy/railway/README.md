@@ -1,81 +1,43 @@
-# VxPipe Railway template
+# Deploy and Host VxPipe with Railway
 
-`template.json` is the reference configuration for the Railway template
-composer. Railway hosts the deployable template. Checking out this repository
-does not register the template or provision any resources.
+Build voice agents that answer the phone, make outbound calls, or talk to
+visitors on your website. VxPipe is open source. You choose the AI models,
+design the conversation, and keep call data in your own Railway project.
 
-The reference records suggested per-replica limits for small installations.
-Railway omits these limits when generating the hosted template. Users can
-set them after deployment in each service’s **Settings → Deploy → Replica Limits**.
+**No per-minute VxPipe fee.** You pay for hosting and the providers you use.
 
-Run `test/shell/railway-overview` to test the overview policy offline.
-Run `bin/build-image --verify vxpipe:railway` from the repository root.
-The Docker smoke test uses Python 3 to simulate two sets of generated
-values, starts VxPipe against disposable PostgreSQL, completes protected
-setup and checks credential decryption in a replacement container.
+[Try the visual flow editor](https://vxpipe.com/en/demo/flow-editor/) · [Explore a sample call](https://vxpipe.com/en/demo/call-details/)
 
-## Prepare a draft
+## What happens when someone calls?
 
-Use [OVERVIEW.md](OVERVIEW.md) for the marketplace listing. Keep setup and
-resource instructions in [INSTALL.md](INSTALL.md).
+Imagine a customer calls to reschedule an appointment. Your agent looks up
+the booking, offers available times, and updates the calendar. If the caller
+asks for a person, the agent can privately brief a teammate before connecting
+the call. The customer picks up where they left off.
 
-1. Confirm anonymous pulls work for the pinned VxPipe image and that the
-   release includes installation encryption, protected setup and virtual bucket support.
-2. Follow the [Railway guide](../../docs/en/usage/install/railway.md) in a
-   private test project. Give only VxPipe a public domain.
-3. [Generate a template from that project](https://docs.railway.com/templates/create).
-   In the composer, check the bucket, volume, domain, migration command,
-   health check and variable references against `template.json`. Replace
-   any copied credentials with the generator expressions in the file
-   before sharing the template.
-   Keep the generated encryption key readable until the owner backs it up.
-   Keep the setup token available until the first Superadmin exists.
-4. Verify a fresh install has unique secrets and its own private bucket.
-   Test setup, save a credential, write call details and a recording, then
-   redeploy and check login, credential access, call details and playback.
-   Check the source project's credentials and resources are never reused.
+You can design that conversation in the visual editor, connect your tools,
+and choose when a person should take over.
 
-Keep the template private until hosted verification is complete.
+## What else can you build?
 
-## Release workflow
+- **An after-hours receptionist** that answers common questions and routes urgent calls.
+- **An outbound reminder service** that lets customers confirm with their voice or keypad.
+- **A website voice assistant** that helps visitors check an order without leaving the page.
 
-The [Docker image workflow](../../.github/workflows/docker.yml) in
-`vxpipe/vxpipe` checks Railway after it publishes the latest stable image
-to GHCR. Pull requests run the offline tests. They never receive Railway
-credentials. The Railway job runs separately, so a failed overview update
-leaves the published image intact.
+## Make it yours
 
-Set the Actions secret `RAILWAY_API_TOKEN` to a token with access to the
-template owner's workspace. Only the Railway step receives it.
-[`bin/railway-overview`](../../bin/railway-overview) looks up VxPipe template
-`4BJW0k` and checks owner access and the exact versioned image.
-It refreshes the overview from [OVERVIEW.md](OVERVIEW.md) only
-when the template is already published, the image matches and the text has
-changed. The update preserves the existing category, description, image and
-demo project.
+Choose from 15+ AI providers. Use a speech-to-speech model or mix and match
+transcription, language models, and voices. After a call, review the transcript,
+see which tools the agent used, and listen back if you enabled recording.
 
-The workflow cannot change the hosted service configuration. The owner
-must set the image in the Railway template editor and handle
-first publication. Drafts and hidden templates stay private. The workflow
-does not deploy services or upgrade existing installations.
+## Get started on Railway
 
-## Check or retry an overview update
+Railway sets up VxPipe, PostgreSQL, and private storage for your call data.
+Follow the [first-account guide](https://vxpipe.com/en/docs/usage/install/railway/#create-the-first-superadmin)
+to sign in. Back up your encryption key before saving provider credentials.
 
-1. Open **Actions → Docker image → Run workflow** and select `main`. Leave
-   **Update the published Railway overview** unchecked for a read-only check.
-   Manual runs skip the Docker build and publish jobs.
-2. Review the Railway job log. An image mismatch produces
-   a warning and skips the update. In Railway, open template `4BJW0k`, set
-   the VxPipe image to the exact release tag without the leading `v`,
-   save and run the check again. For access errors, verify the Actions secret and
-   workspace permissions. Keep template variables and tokens out of logs.
-3. Once the check passes, run the workflow on `main` again with the update
-   option selected. Check the published overview in Railway. If the job
-   timed out after sending an update, start with a read-only run to see
-   whether Railway already saved it.
+Bring your own [AI provider keys](https://vxpipe.com/en/docs/usage/integrations/).
+Start with browser calls, or connect [Telnyx or Twilio](https://vxpipe.com/en/docs/usage/flows/telephony-and-models/)
+to use a phone number.
 
-Both modes skip Railway if `VERSION` differs from GitHub's latest stable
-release. A release rerun must also match that release's tag. If `main` has
-moved ahead, wait for the next stable release or edit the hosted overview
-manually. To correct published text, update `OVERVIEW.md` on `main` and run
-the check and update again.
+[Documentation](https://vxpipe.com/en/docs/) · [GitHub](https://github.com/vxpipe/vxpipe)
