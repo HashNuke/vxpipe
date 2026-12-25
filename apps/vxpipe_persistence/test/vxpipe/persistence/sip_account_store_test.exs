@@ -45,6 +45,23 @@ defmodule Vxpipe.Persistence.SIPAccountStoreTest do
     %{tenant: first.key, other: second.key, options: options, attrs: attrs}
   end
 
+  test "PBX batch rotation preserves registration revision and can be retried", c do
+    {:ok, account} = SIPAccounts.save(c.tenant, c.attrs, c.options)
+    {:ok, original} = SIPAccounts.resolve(c.tenant, account.id, c.options)
+    {store, ctx} = c.options[:telephony_service_repository]
+    key = :crypto.strong_rand_bytes(32)
+    {:ok, ring} = CredentialKeyring.new("next", Map.put(ctx[:keyring].keys, "next", key))
+    {:ok, final} = CredentialKeyring.new("next", %{"next" => key})
+
+    opts =
+      Keyword.put(c.options, :telephony_service_repository, {store, [repo: Repo, keyring: final]})
+
+    assert {:error, _} = Vxpipe.Persistence.SIPReencryption.run([repo: Repo, keyring: final], 1)
+    assert {:ok, 1} = Vxpipe.Persistence.SIPReencryption.run([repo: Repo, keyring: ring], 1)
+    assert {:ok, 0} = Vxpipe.Persistence.SIPReencryption.run([repo: Repo, keyring: final], 1)
+    assert {:ok, ^original} = SIPAccounts.resolve(c.tenant, account.id, opts)
+  end
+
   test "tenant ownership and a private encrypted login survive rotations without changing IDs",
        c do
     assert {:ok, account} = SIPAccounts.save(c.tenant, c.attrs, c.options)

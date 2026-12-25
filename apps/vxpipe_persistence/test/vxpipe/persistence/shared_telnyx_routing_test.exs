@@ -38,6 +38,41 @@ defmodule Vxpipe.Persistence.SharedTelnyxRoutingTest do
     %{first: first, second: second, author: author, context: context, options: options}
   end
 
+  test "Telnyx SIP rotation preserves the login ID and connection binding", data do
+    alias Vxpipe.Calls.SIPCredentials
+    tenant = data.first.key
+    {:ok, service} = register_sip(tenant, data.options, "tenant-api")
+
+    {:ok, id} =
+      SIPCredentials.put(tenant, service.name, "demoSupport", "fixture-password", data.options)
+
+    key = :crypto.strong_rand_bytes(32)
+    {:ok, ring} = CredentialKeyring.new("next", Map.put(data.context[:keyring].keys, "next", key))
+    {:ok, final} = CredentialKeyring.new("next", %{"next" => key})
+
+    opts =
+      Keyword.put(
+        data.options,
+        :telephony_service_repository,
+        {TelephonyServiceStore, [repo: Repo, keyring: final]}
+      )
+
+    assert {:ok, %{processed: 1}} =
+             ProviderCredentialStore.reencrypt([repo: Repo, keyring: ring], 1)
+
+    opts =
+      Keyword.put(
+        opts,
+        :provider_credential_repository,
+        {ProviderCredentialStore, [repo: Repo, keyring: final]}
+      )
+
+    assert {:ok, 1} = Vxpipe.Persistence.SIPReencryption.run([repo: Repo, keyring: ring], 1)
+
+    assert {:ok, %{username: "demoSupport", password: "fixture-password"}} =
+             SIPCredentials.fetch(tenant, service.name, id, opts)
+  end
+
   test "service telnyx inherits connection settings without registering a named application",
        data do
     {:ok, _} = credential(:platform, 1, data.options)
