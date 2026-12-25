@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Test policy offline, without querying a changing advisory database.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+check() {
+  local expected=$1 report=$2 result=0
+  shift 2
+  bin/check-trivy "$@" <<<"$report" >/dev/null 2>&1 || result=$?
+  [[ "$result" = "$expected" ]] || { echo "Expected $expected, got $result" >&2; exit 1; }
+}
+check 0 '{"Results":[{"Class":"os-pkgs","Vulnerabilities":[{"Severity":"HIGH"},{"Severity":"LOW","FixedVersion":"2"}]}]}'
+check 1 '{"Results":[{"Class":"os-pkgs","Vulnerabilities":[{"Severity":"HIGH","FixedVersion":"2"}]}]}'
+check 1 '{"Results":[{"Class":"os-pkgs","Vulnerabilities":[{"Severity":"CRITICAL"}]}]}'
+check 1 '{"Results":[{"Class":"os-pkgs","Secrets":[{"Severity":"LOW"}]}]}'
+check 1 '{"Results":[]}'
+check 1 '{"Results":[{"Class":"lang-pkgs","Target":"mix.lock"}]}' mix.lock Cargo.lock
+check 1 '{"Results":[{"Class":"lang-pkgs","Target":"mix.lock"}]}'
+check 0 '{"Results":[{"Class":"lang-pkgs","Target":"mix.lock"}]}' mix.lock

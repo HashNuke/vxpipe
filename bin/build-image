@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Build locally. Only the release workflow logs in and pushes.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+verify=false
+if [[ ${1:-} == --verify ]]; then
+  verify=true
+  shift
+fi
+if [[ $# -gt 1 || ${1:-} == -* ]]; then
+  echo "Usage: bin/build-image [--verify] [IMAGE]" >&2
+  exit 2
+fi
+
+image=${1:-vxpipe:$(cat VERSION)}
+args=(--tag "$image")
+if [[ -n ${GITHUB_SHA:-} ]]; then
+  args+=(--label "org.opencontainers.image.revision=$GITHUB_SHA")
+fi
+docker build "${args[@]}" .
+if [[ $verify == true ]]; then
+  bin/scan-docker-release "$image"
+  test/shell/docker-release "$image"
+fi

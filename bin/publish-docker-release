@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Called after the release job has validated, built and tested this exact image.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${GITHUB_STEP_SUMMARY:?Requires a GitHub Actions release job}"
+version=$(cat VERSION)
+repo=ghcr.io/vxpipe/vxpipe
+image="$repo:$version"
+docker push "$image"
+docker image inspect --format '{{index .RepoDigests 0}}' "$image" >> "$GITHUB_STEP_SUMMARY"
+
+# Re-running a previous release must not roll back the floating tag.
+latest=$(gh api repos/vxpipe/vxpipe/releases/latest --jq .tag_name)
+if [[ "$latest" == "v$version" ]]; then
+  docker tag "$image" "$repo:latest"
+  docker push "$repo:latest"
+  echo "Updated $repo:latest to $version" >> "$GITHUB_STEP_SUMMARY"
+else
+  echo "Left latest unchanged. GitHub marks $latest as latest." >> "$GITHUB_STEP_SUMMARY"
+fi

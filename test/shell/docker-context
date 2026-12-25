@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Exercise Docker's actual ignore matcher against synthetic files only.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/input"
+if [[ -f .dockerignore ]]; then cp .dockerignore "$work/input/"; fi
+required=(VERSION apps/vxpipe_gateway/c_src/vxpipe_gateway/speech_opus_decoder.c
+  apps/vxpipe_gateway/native/g722/Cargo.lock apps/vxpipe_console/assets/src/admin/setupCatalog.json
+  apps/vxpipe_call_engine/priv/speech/silero_v6.2.3.onnx rel/overlays/bin/migrate)
+excluded=(.env .aws/credentials .git/config .vxpipe/backup.sql _build/prod/rel/vxpipe/bin/vxpipe
+  deps/plug/mix.exs erl_crash.dump apps/vxpipe_console/assets/.env.local
+  apps/vxpipe_console/assets/node_modules/pkg/index.js apps/vxpipe_console/priv/static/assets/app.js
+  packages/core/dist/index.js apps/vxpipe_gateway/priv/sip_g722
+  apps/vxpipe_gateway/native/g722/target/debug/foo apps/vxpipe_gateway/c_src/vxpipe_gateway/_generated/foo.c
+  apps/vxpipe_console/lib/.env apps/vxpipe_gateway/test/fixture.exs
+  apps/vxpipe_gateway/priv/bundlex/nif/decoder.so packages/react/src/debug.log
+  apps/vxpipe_console/assets/src/backup.sql apps/vxpipe_call_engine/priv/speech/model.old)
+for path in "${required[@]}" "${excluded[@]}"; do
+  mkdir -p "$work/input/$(dirname "$path")"
+  touch "$work/input/$path"
+done
+printf 'FROM scratch\nCOPY . /\n' | docker build -f - --output "type=local,dest=$work/output" "$work/input"
+for path in "${required[@]}"; do
+  [[ -f "$work/output/$path" ]] || { echo "Missing $path"; exit 1; }
+done
+for path in "${excluded[@]}"; do
+  [[ ! -e "$work/output/$path" ]] || { echo "Unexpected $path"; exit 1; }
+done
