@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import select
 import subprocess
 import sys
 import time
@@ -132,6 +133,9 @@ def main(image, *options):
         args.extend(["-e", name])
     process_env = {**os.environ, **env}
     docker(*args, "--rm", "--entrypoint", "/app/bin/migrate", image, env=process_env)
+    docker(*args, "--rm", "--entrypoint", "/app/bin/vxpipe", image, "eval",
+           Path("test/shell/installation-keys.exs").read_text(), env=process_env)
+
     def boot(phase):
         container = docker(*args, "-d", "-p", "127.0.0.1::4000", image, env=process_env)
         try:
@@ -164,15 +168,61 @@ def main(image, *options):
           :ok = TenantWebhookKeys.provision([repo: repo, keyring: ring], tenant)
         end)
         """, env=process_env)
-    docker(*args, "--rm", "--entrypoint", "/app/bin/vxpipe", image,
-           "eval", common + """
-             true = repo.exists?(Vxpipe.Persistence.Schema.TenantWebhookKey)
-             {:ok, :ok} = repo.transaction(fn ->
-               Vxpipe.Persistence.CredentialVerification.verify(repo, ring)
-             end)
-             :ok
-           end)
-           """, env=process_env)
+    def keys(*command, settings=None, expect_error=None):
+        target = settings or process_env
+        result = subprocess.run(
+            ["docker", *args, "--rm", "--entrypoint", "/app/bin/keys", image, *command],
+            env=target, capture_output=True, text=True, timeout=90,
+        )
+        output = result.stdout + result.stderr
+        for name in ("VXPIPE_ENCRYPTION_KEY", "DATABASE_URL", "SECRET_KEY_BASE"):
+            assert target[name] not in output, name
+        assert (result.returncode != 0) == bool(expect_error), command[0]
+        if expect_error:
+            assert expect_error in result.stderr, command[0]
+            return
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    db = os.environ["SMOKE_POSTGRES"]
+
+    def restore(name, active):
+        docker("exec", db, "createdb", "-U", "postgres", name)
+        dump = subprocess.check_output(["docker", "exec", db, "pg_dump", "-Fc", "-U", "postgres", "railway"])
+        subprocess.run(["docker", "exec", "-i", db, "pg_restore", "-e", "-U", "postgres", "-d", name],
+                       input=dump, check=True)
+        target = {**process_env, "DATABASE_URL": env["DATABASE_URL"].rsplit("/", 1)[0] + "/" + name}
+        keys("verify", settings={**target, "VXPIPE_ENCRYPTION_KEY": other["VXPIPE_ENCRYPTION_KEY"]},
+             expect_error="unreadable_keyring")
+        assert keys("status", settings=target)["counts"]["tenant_webhook_keys"] == {active: 1}
+        assert keys("verify", settings=target)["verified"]
+
+    old = keys("status")["active"]
+    restore("before_rotation", old)
+    new = keys("rotate", old)["active"]
+    assert new != old
+    keys("rotate", old, expect_error="stale_key_id")
+    keys("retire", old, expect_error="key_in_use")
+    assert keys("reencrypt", "--dry-run")["counts"]["tenant_webhook_keys"] == {old: 1}
+    # Keep one row busy in another PostgreSQL session. A skipped row must
+    # still be counted and block retirement until a subsequent batch.
+    with subprocess.Popen(["docker", "exec", "-i", db, "psql", "-qAt", "-X", "-v",
+                           "ON_ERROR_STOP=1", "-U", "postgres", "railway"],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as locker:
+        locker.stdin.write("BEGIN; SELECT 1 FROM tenant_webhook_keys FOR UPDATE;\n")
+        locker.stdin.flush()
+        assert select.select([locker.stdout], [], [], 10)[0], "lock session timed out"
+        assert locker.stdout.readline().strip() == "1"
+        skipped = keys("reencrypt", "10")
+        assert skipped["processed"] == 0
+        assert skipped["counts"]["tenant_webhook_keys"] == {old: 1}
+        locker.communicate("ROLLBACK;\n", timeout=10)
+        assert locker.returncode == 0
+    assert keys("reencrypt", "10")["processed"] == 1
+    assert keys("prune", "10")["processed"] == 0
+    assert keys("retire", old)["keys"] == [new]
+    boot("complete")
+    restore("after_rotation", new)
+    print("Release rotation, retirement, wrong-key rejection and both restore checks passed")
     print("Managed HTTPS, setup protection and persistent credential key passed")
 
 

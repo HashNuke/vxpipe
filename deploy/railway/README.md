@@ -11,6 +11,8 @@ setup and checks credential decryption in a replacement container.
 
 ## Prepare a draft
 
+Use [the installer guide](INSTALL.md) as the hosted template README.
+
 1. Confirm anonymous pulls work for the pinned VxPipe image and that the
    release includes installation encryption, protected setup and virtual bucket support.
 2. Follow the [Railway guide](../../docs/en/usage/install/railway.md) in a

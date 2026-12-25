@@ -9,6 +9,7 @@ hardening=(--read-only --tmpfs /tmp:rw,noexec,nosuid,nodev --cap-drop ALL --secu
 docker run --rm "${hardening[@]}" --entrypoint sh "$image" -ec '
   test "$(id -u)" = 65532
   test -x bin/migrate
+  test -x bin/keys
   test -x bin/vxpipe
   test -x lib/vxpipe_gateway-"$1"/priv/sip_g722
   test -f lib/vxpipe_gateway-"$1"/priv/bundlex/nif/speech_opus_decoder.so
@@ -104,4 +105,4 @@ curl -kfsS --max-time 10 "$origin${BASH_REMATCH[0]}" >/dev/null
 echo "$image passed native inference, migrations, health and HTTPS Console checks"
 docker exec "$db" createdb -U postgres railway
 export DATABASE_URL="postgres://postgres:$POSTGRES_PASSWORD@db/railway"
-python3 test/shell/railway-template.py "$image" "${hardening[@]}" --network "$network"
+SMOKE_POSTGRES="$db" python3 test/shell/railway-template.py "$image" "${hardening[@]}" --network "$network"
