@@ -311,19 +311,45 @@ test("session expiry on the next navigation clears private navigation and accoun
   expect(screen.queryByRole("navigation", { name: "Tenant" })).not.toBeInTheDocument();
 });
 
-test("tenant creators can create a tenant and land on its dashboard", async () => {
+test.each([true, false])("named tenant creation skips Demo and respects service access (%s)", async serviceAccess => {
   window.history.replaceState({}, "", "/tenants");
   const base = fetcher();
-  const fetchImpl = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input) === "/admin/api/session") return response({ user, role: { ...role, grants: [...role.grants, { permission: "tenants.write", scope: "installation" }] } });
+  const grants = [{ permission: "tenants.write", scope: "installation" }];
+  if (serviceAccess) grants.push({ permission: "tenant_services.read", scope: "all_tenants" });
+  const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) === "/admin/api/session") return response({ user: { ...user, memberships: [] }, role: { ...role, grants } });
     if (String(input) === "/api/tenants" && init?.method === "POST") return response({ tenant: { key: other, name: "Beta", created_at: "2026-10-13T00:00:00Z", dashboard_path: `/t/${other}/dashboard` } }, 201);
+    if (String(input).startsWith("/admin/api/navigation?")) {
+      const projection = await (await base(input)).json();
+      if (projection.tenant) {
+        projection.tenant.can_edit = true;
+        projection.tenant.capabilities.services.read = serviceAccess;
+      }
+      return response(projection);
+    }
+    if (String(input) === `/api/onboarding/tenants/${other}`) return response({
+      tenant: { key: other, name: "Beta", created_at: "2026-10-13T00:00:00Z" },
+      mcp_endpoint: "https://install.example.com/mcp",
+    });
+    if (String(input) === `/api/tenants/${other}/service-bindings`) return response({
+      tenant: { key: other, name: "Beta" }, bindings: [], model_catalog: modelCatalogFixture, provider_capabilities: {},
+    });
     return base(input);
   });
   render(<App csrfToken="csrf" fetchImpl={fetchImpl} />);
   fireEvent.click(await screen.findByRole("link", { name: "New tenant" }));
   fireEvent.change(await screen.findByRole("textbox", { name: "Give your tenant a name" }), { target: { value: "Beta" } });
   fireEvent.click(screen.getByRole("button", { name: "Create tenant" }));
+  if (serviceAccess) {
+    expect(await screen.findByRole("heading", { name: "Beta is ready" })).toBeVisible();
+    expect(window.location.pathname).toBe(`/t/${other}/getting-started`);
+    expect(screen.queryByText("Demo tenant")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Connect MCP" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Go to dashboard" }));
+  }
+  expect(fetchImpl.mock.calls.some(([url]) => String(url).includes("/demo-tenant"))).toBe(false);
   await waitFor(() => expect(window.location.pathname).toBe(`/t/${other}/dashboard`));
+  if (!serviceAccess) expect(fetchImpl.mock.calls.some(([url]) => String(url).includes("/onboarding/"))).toBe(false);
   expect(fetchImpl).toHaveBeenCalledWith("/api/tenants", expect.objectContaining({ method: "POST", body: JSON.stringify({ name: "Beta" }), headers: expect.objectContaining({ "x-csrf-token": "csrf" }) }));
 });
 

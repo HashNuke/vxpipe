@@ -14,6 +14,7 @@ defmodule Vxpipe.Console.NavigationEndpointTest do
           {:vxpipe_console, :user_identity_backend},
           {:vxpipe_console, :navigation_test_principal},
           {:vxpipe_console, :navigation_test_status},
+          {:vxpipe_console, :oauth},
           {:vxpipe_console, :telephony_host}
         ] do
       previous = Application.fetch_env(app, key)
@@ -269,6 +270,47 @@ defmodule Vxpipe.Console.NavigationEndpointTest do
 
     assert returned |> recycle() |> get("/?return_to=https://example.test") |> redirected_to() ==
              "/t/#{@key}/dashboard"
+  end
+
+  test "only tenant writers who can read services resume pending Demo setup" do
+    configure([%{tenant(@key) | onboarding_pending: true}])
+    member(["tenants.write", "tenants.read"])
+    conn = login()
+    path = "/admin/api/navigation?tenant=#{@key}"
+    refute (conn |> recycle() |> get(path) |> json_response(200))["tenant"]["onboarding_pending"]
+
+    member(["tenants.write", "tenants.read", "tenant_services.read"])
+    assert (conn |> recycle() |> get(path) |> json_response(200))["tenant"]["onboarding_pending"]
+  end
+
+  test "named tenant setup loads an existing tenant and its optional MCP step" do
+    member(["tenants.write", "tenants.read", "tenant_services.read"], %{
+      @key => :read,
+      "CCCCCCCCCCCCCCCC" => :read
+    })
+
+    conn = login()
+
+    Application.put_env(:vxpipe_console, :oauth,
+      enabled: true,
+      issuer: "https://install.test",
+      resource: "https://install.test/mcp",
+      resource_override: true
+    )
+
+    assert conn |> recycle() |> get("/t/#{@key}/getting-started") |> html_response(200) =~
+             "/assets/admin.js"
+
+    assert %{
+             "tenant" => %{"key" => @key, "name" => "Tenant " <> @key},
+             "mcp_endpoint" => "https://install.test/mcp"
+           } =
+             conn |> recycle() |> get("/api/onboarding/tenants/#{@key}") |> json_response(200)
+
+    assert conn |> recycle() |> get("/api/onboarding/tenants/CCCCCCCCCCCCCCCC") |> response(404)
+    member(["tenant_services.read"])
+    assert conn |> recycle() |> get("/t/#{@key}/getting-started") |> response(403)
+    assert conn |> recycle() |> get("/api/onboarding/tenants/#{@key}") |> response(403)
   end
 
   test "tenant settings navigation requires installation tenant write access" do

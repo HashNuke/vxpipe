@@ -48,9 +48,10 @@ defmodule Vxpipe.Console.NavigationProjection do
         )
     }
     |> then(fn projection ->
-      if tenant.onboarding_pending and installed?(principal, "tenants.write"),
-        do: Map.put(projection, :onboarding_pending, true),
-        else: projection
+      if tenant.onboarding_pending and projection.can_edit and
+           projection.capabilities.services.read,
+         do: Map.put(projection, :onboarding_pending, true),
+         else: projection
     end)
   end
 

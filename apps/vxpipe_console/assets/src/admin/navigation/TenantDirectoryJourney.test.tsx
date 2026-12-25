@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { roles, users } from "../authentication/fixtures";
 import { NavigationJourney } from "./NavigationJourney";
@@ -36,4 +36,20 @@ test("failed tenant setup offers production retry", () => {
 test("unknown tenant returns to the available landing page", async () => {
   render(<NavigationJourney initialPath="/t/missing/dashboard" persona="none" />);
   expect(await screen.findByText("No tenant access")).toBeVisible();
+});
+
+test("an owner with an empty installation starts guided Demo setup", async () => {
+  render(<NavigationJourney initialPath="/tenants" initialTenants={[]} />);
+  expect(await screen.findByRole("heading", { name: "We created a demo tenant" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Connect your services" })).toBeVisible();
+});
+
+test("creating a named tenant opens setup for that tenant without introducing Demo", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<NavigationJourney initialPath="/tenants/new" />);
+  fireEvent.change(screen.getByLabelText("Give your tenant a name"), { target: { value: "Support" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create tenant" }));
+  expect(await screen.findByRole("heading", { name: "Support is ready" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Connect your services" })).toBeVisible();
+  expect(screen.queryByText("Demo tenant")).toBeNull();
 });

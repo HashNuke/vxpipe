@@ -126,8 +126,8 @@ export function OnboardingPage({
         >
           <ProgressStep
             complete={tenantReady}
-            label="Demo tenant"
-            value={tenantReady ? "Ready" : "Creating"}
+            label={state.namedTenant ? "Tenant" : "Demo tenant"}
+            value={tenantReady ? "Ready" : state.namedTenant ? "Loading" : "Creating"}
           />
           <ProgressStep
             complete={providersValid}
@@ -151,7 +151,7 @@ export function OnboardingPage({
 
         <div className="overflow-hidden rounded-sm border border-[var(--admin-line)] bg-[var(--admin-panel)]">
           <div hidden={!!activeEndpoint}>
-            <TenantSection tenant={state.tenant} onRetry={onRetry} />
+            <TenantSection namedTenant={state.namedTenant} tenant={state.tenant} onRetry={onRetry} />
 
             {tenantReady ? (
               <section aria-labelledby="services-heading" className="border-t border-[var(--admin-line)] p-4 sm:p-6">
@@ -254,9 +254,11 @@ function ProgressStep({
 }
 
 function TenantSection({
+  namedTenant,
   tenant,
   onRetry,
 }: {
+  namedTenant?: boolean;
   tenant: OnboardingPageState["tenant"];
   onRetry?: () => void;
 }) {
@@ -270,9 +272,9 @@ function TenantSection({
             size={20}
           />
           <div>
-            <h2 className="text-lg font-bold" id="tenant-heading">Preparing Demo</h2>
+            <h2 className="text-lg font-bold" id="tenant-heading">{namedTenant ? "Loading tenant" : "Preparing Demo"}</h2>
             <p className="mt-1 text-sm text-[var(--admin-muted)]">
-              Creating the first tenant for this installation…
+              {namedTenant ? "Loading your tenant settings…" : "Creating the first tenant for this installation…"}
             </p>
           </div>
         </div>
@@ -287,7 +289,7 @@ function TenantSection({
           <AlertTriangle aria-hidden="true" className="mt-0.5 text-[var(--admin-red)]" size={20} />
           <div>
             <h2 className="text-lg font-bold" id="tenant-heading">
-              Demo tenant could not be prepared
+              {namedTenant ? "Could not load tenant setup" : "Demo tenant could not be prepared"}
             </h2>
             <p className="mt-1 text-sm text-[var(--admin-muted)]">
               {tenant.message}
@@ -309,11 +311,13 @@ function TenantSection({
       className="p-4 sm:p-6"
     >
       <div>
-        <h2 className="text-lg font-bold" id="tenant-heading">
-          We created a demo tenant
+        <h2 className="text-lg font-bold [overflow-wrap:anywhere]" id="tenant-heading">
+          {namedTenant ? `${tenant.name} is ready` : "We created a demo tenant"}
         </h2>
         <p className="mt-1 text-sm text-[var(--admin-muted)]">
-          Tenants are used to organize workflows, integrations and calls. You can rename this tenant or create more later.
+          {namedTenant
+            ? "Connect the services this tenant will use for calls. You can change them later in Services."
+            : "Tenants are used to organize workflows, integrations and calls. You can rename this tenant or create more later."}
         </p>
       </div>
     </section>

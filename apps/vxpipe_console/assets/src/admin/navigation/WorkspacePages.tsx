@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { TenantDirectoryView } from "./TenantDirectoryView";
 import { DashboardView } from "./DashboardView";
 import { useConsoleNavigation } from "./navigationContext";
 import type { DashboardData } from "./navigationApi";
 import { useTenantDirectory } from "./useTenantDirectory";
 import { Pagination } from "../Pagination";
-import { canCreateTenants } from "../authentication/access";
+import { canCreateTenants, hasTenantServiceRead } from "../authentication/access";
 
 export function WorkspaceDirectory() {
   const { data, session } = useConsoleNavigation();
@@ -17,10 +17,16 @@ export function WorkspaceDirectory() {
     if (justSaved) void navigate(location.pathname + location.search, { replace: true, state: null });
   }, [justSaved, location.pathname, location.search, navigate]);
   const search = useTenantDirectory();
+  const canCreate = !!session && canCreateTenants(session.role);
+  if (location.pathname === "/tenants" && data.directoryAccess && data.scope === "all" &&
+      canCreate && hasTenantServiceRead(session.role) && search.state === "ready" &&
+      !search.query && search.page === 1 && search.result?.pagination.total === 0) {
+    return <Navigate to="/getting-started" replace />;
+  }
   const tenants = search.result?.tenants ?? [];
   return <TenantDirectoryView title="Tenants" justSaved={justSaved}
     state={!data.directoryAccess ? "no-access" : search.state} tenants={tenants}
-    query={search.query} onQueryChange={search.setQuery} canCreate={!!session && canCreateTenants(session.role)}
+    query={search.query} onQueryChange={search.setQuery} canCreate={canCreate}
     link={(href, children, label) => <Link to={href} aria-label={label}>{children}</Link>}
     pagination={search.result && search.result.pagination.totalPages > 1 ? <Pagination ariaLabel="Tenant pages" pagination={{ label: `Page ${search.page} of ${search.result.pagination.totalPages}`, hasPrevious: search.page > 1, hasNext: search.page < search.result.pagination.totalPages }} onPrevious={() => search.setPage(search.page - 1)} onNext={() => search.setPage(search.page + 1)} /> : null}
   />;

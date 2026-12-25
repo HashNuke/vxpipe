@@ -47,7 +47,7 @@ import {
   parseCallPage,
   parseCreatedCredential,
   parseFlowPage,
-  parseDemoTenant,
+  parseOnboardingTenant,
   parseServiceDirectory,
   parseTenantPage,
 } from "./admin/adminApi";
@@ -101,7 +101,6 @@ import { UsersPage } from "./admin/authentication/UsersPage";
 import type { Role as AccessRole, Tenant as AccessTenant, User as AccessUser } from "./admin/authentication/types";
 import {
   canCreateFlows,
-  canCreateTenants,
   canReadPlatformServices,
   canWritePlatformServices,
   canReadUsers,
@@ -116,7 +115,7 @@ import type { PaginationModel, TenantsPageState } from "./admin/tenantTypes";
 type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 type AdminRoute =
-  | { kind: "onboarding" }
+  | { kind: "onboarding"; tenantKey?: string }
   | { kind: "tenants"; page: number }
   | { kind: "flows"; tenantKey: string; page: number }
   | { kind: "calls"; tenantKey: string; flowId: string | null; page: number }
@@ -187,7 +186,8 @@ export function App(props: AppProps) {
         <Route path="/t/:tenantKey/calls" element={<ConfiguredRoute render={props => <CallsRoute {...props} />} />} />
         <Route path="/t/:tenantKey/services" element={<ConfiguredRoute render={props => <ServicesRoute {...props} />} />} />
         <Route path="/t/:tenantKey/services/:category" element={<ConfiguredRoute render={props => <ServicesRoute {...props} />} />} />
-        <Route path="/getting-started" element={<ConfiguredRoute render={props => <RoutedApp {...props} route={{ kind: "onboarding" }} />} />} />
+        <Route path="/getting-started" element={<ConfiguredRoute render={props => <OnboardingRoute {...props} />} />} />
+        <Route path="/t/:tenantKey/getting-started" element={<ConfiguredRoute render={props => <OnboardingRoute {...props} />} />} />
         </Route>
         <Route path="/admin/tenants/:tenantKey/flows/:flowId" element={<ConfiguredRoute render={(props) => <FlowEditorRoute {...props} />} />} />
         <Route path="/admin/tenants/:tenantKey/calls/:callId" element={<ConfiguredRoute render={(props) => <CallDetailsRoute {...props} />} />} />
@@ -1149,6 +1149,12 @@ function CallDetailsRoute(props: AppProps) {
   return <RoutedApp {...props} route={{ kind: "call-details", tenantKey, callId }} />;
 }
 
+function OnboardingRoute(props: AppProps) {
+  const { tenantKey } = useParams();
+  const route = useMemo(() => ({ kind: "onboarding" as const, tenantKey }), [tenantKey]);
+  return <RoutedApp key={tenantKey ?? "demo"} {...props} route={route} />;
+}
+
 function ServicesRoute(props: AppProps) {
   return <ScopedServicesRoute {...props} />;
 }
@@ -1185,7 +1191,8 @@ function RoutedApp({
   ] : principal ? workspaceDestinationsFor(principal.role, tenantAccess) : undefined;
   const [tenants, setTenants] = useState<TenantsPageState>({ status: "loading" });
   const [onboarding, setOnboarding] = useState<OnboardingPageState>({
-    tenant: { status: "creating", name: "Demo" },
+    namedTenant: route.kind === "onboarding" && !!route.tenantKey,
+    tenant: { status: "creating", name: tenantKey ? "" : "Demo" },
     providers: [],
   });
   const [onboardingReload, setOnboardingReload] = useState(0);
@@ -1253,36 +1260,22 @@ function RoutedApp({
   }, [route]);
 
   useEffect(() => {
-    if (route.kind !== "tenants") return;
-    if (tenants.status !== "ready" || tenants.tenants.length !== 0) return;
-    if (sessionState === "loading") return;
-    // An empty directory opens onboarding only for principals that may
-    // create tenants. Members without assignments would otherwise land on a
-    // forbidden onboarding flow; they stay on the empty directory.
-    if (principal && !canCreateTenants(principal.role)) return;
-    navigate({ kind: "onboarding" }, true);
-  }, [route.kind, tenants, principal, sessionState, navigate]);
-
-  useEffect(() => {
     const controller = new AbortController();
     let current = true;
     const isCurrent = () => current;
 
     if (route.kind === "onboarding") {
-      if (onboardingReload === 0) setOnboarding({
-        tenant: { status: "creating", name: "Demo" },
-        providers: [],
-      });
-      loadOnboarding(csrfToken, controller.signal, fetchImpl, onSessionExpired, isCurrent)
+      loadOnboarding(csrfToken, controller.signal, fetchImpl, onSessionExpired, isCurrent, route.tenantKey)
         .then((state) => {
           if (current && state) setOnboarding(state);
         })
         .catch((error: unknown) => {
           if (current && !aborted(error)) {
             setOnboarding({
+              namedTenant: !!route.tenantKey,
               tenant: {
                 status: "unavailable",
-                name: "Demo",
+                name: route.tenantKey ? "" : "Demo",
                 message: "The setup endpoint is unavailable. Try again after the Console reconnects.",
               },
               providers: [],
@@ -1487,13 +1480,15 @@ function RoutedApp({
         mcpEndpoint={onboarding.mcpEndpoint}
         onRetry={() => setOnboardingReload((version) => version + 1)}
         onDashboard={tenant.status === "ready" ? async () => {
-          const response = await fetchImpl("/api/onboarding/demo-tenant/complete", {
-            method: "POST", credentials: "same-origin",
-            headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
-            body: JSON.stringify({ tenant_key: tenant.key }),
-          });
-          if (response.status === 401) onSessionExpired();
-          if (!response.ok) throw new Error("Onboarding completion failed");
+          if (!route.tenantKey) {
+            const response = await fetchImpl("/api/onboarding/demo-tenant/complete", {
+              method: "POST", credentials: "same-origin",
+              headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
+              body: JSON.stringify({ tenant_key: tenant.key }),
+            });
+            if (response.status === 401) onSessionExpired();
+            if (!response.ok) throw new Error("Onboarding completion failed");
+          }
           routerNavigate(`/t/${encodeURIComponent(tenant.key)}/dashboard`, { replace: true });
         } : undefined}
         serviceControls={tenant.status === "ready" && directory ? <ScopedServicesApp inline
@@ -1726,23 +1721,26 @@ async function loadOnboarding(
   fetchImpl: Fetch,
   onSessionExpired: () => void,
   isCurrent: () => boolean,
+  tenantKey?: string,
 ): Promise<OnboardingPageState | undefined> {
-  const tenantResponse = await fetchImpl("/api/onboarding/demo-tenant", {
-    method: "POST",
-    headers: {
-      accept: "application/json",
-      "x-csrf-token": csrfToken,
-    },
-    signal,
-  });
+  const tenantResponse = tenantKey
+    ? await fetchImpl(`/api/onboarding/tenants/${encodeURIComponent(tenantKey)}`, {
+        headers: { accept: "application/json" }, signal,
+      })
+    : await fetchImpl("/api/onboarding/demo-tenant", {
+        method: "POST",
+        headers: { accept: "application/json", "x-csrf-token": csrfToken },
+        signal,
+      });
 
   if (!isCurrent()) return;
   if (tenantResponse.status === 401) {
     onSessionExpired();
     return;
   }
-  if (!tenantResponse.ok) throw new Error("Demo tenant unavailable");
-  const tenant = parseDemoTenant(await tenantResponse.json());
+  if (!tenantResponse.ok) throw new Error("Tenant setup unavailable");
+  const tenant = parseOnboardingTenant(await tenantResponse.json());
+  if (tenantKey && tenant.key !== tenantKey) throw new Error("Unexpected setup tenant");
 
   const serviceResponse = await fetchImpl(
     `/api/tenants/${encodeURIComponent(tenant.key)}/service-bindings`,
@@ -1754,7 +1752,7 @@ async function loadOnboarding(
     onSessionExpired();
     return;
   }
-  if (!serviceResponse.ok) throw new Error("Demo tenant services unavailable");
+  if (!serviceResponse.ok) throw new Error("Tenant services unavailable");
   const directory = parseBindingDirectory(await serviceResponse.json(), {
     kind: "tenant",
     tenantKey: tenant.key,
@@ -1785,6 +1783,7 @@ async function loadOnboarding(
   );
   return {
     tenant: { status: "ready", key: tenant.key, name: tenant.name },
+    namedTenant: !!tenantKey,
     mcpEndpoint: tenant.mcpEndpoint,
     directory,
     providers,
@@ -2244,7 +2243,7 @@ function routeUrl(route: AdminRoute) {
   }
   const suffix = query.size > 0 ? `?${query.toString()}` : "";
 
-  if (route.kind === "onboarding") return "/getting-started";
+  if (route.kind === "onboarding") return route.tenantKey ? `/t/${route.tenantKey}/getting-started` : "/getting-started";
   if (route.kind === "tenants") return `/tenants${suffix}`;
   const tenant = encodeURIComponent(route.tenantKey);
   if (route.kind === "call-details") {

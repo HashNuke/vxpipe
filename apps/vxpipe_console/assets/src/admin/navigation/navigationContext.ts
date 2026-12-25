@@ -24,6 +24,9 @@ export function tenantItems(tenant: NavigationTenant | null): NavigationItem[] {
 
 export function projectionAllowsPath(data: NavigationData, pathname: string): boolean {
   const path = pathname.replace(/\/+$/, "");
+  if (data.tenant && path === `/t/${data.tenant.key}/getting-started`) {
+    return data.tenant.canEdit === true && data.tenant.capabilities.services.read;
+  }
   if (path.startsWith("/t/")) return path === data.tenant?.dashboardPath || tenantItems(data.tenant).some(item => item.href === path || (item.href.endsWith("/services") && path.startsWith(`${item.href}/`)));
   return platformAllowsPath(data.platform, path);
 }
