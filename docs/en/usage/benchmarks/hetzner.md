@@ -1,14 +1,14 @@
 ---
-title: Benchmarks
-description: Compare concurrent WebRTC and Asterisk calls by hosting provider, CPU and memory.
+title: Hetzner Cloud
+description: VxPipe call benchmarks on a Hetzner CPX32 with shared AMD EPYC-Genoa vCPUs.
 sidebar:
-  order: 11
+  order: 2
 ---
 
-Use these results as a starting point for sizing VxPipe. Test your own call
-flows before deciding how much traffic to accept.
+[Compare resource configurations](./index.md)
 
-## Hetzner Cloud CPX32
+## CPX32
+
 
 **VxPipe 0.8.2 · Falkenstein, Germany · 26 December 2026**
 
@@ -51,7 +51,7 @@ reached its CPU limit and peaked at **303 MB** including file cache, or
 **193 MB** excluding inactive file cache. We sampled each container every
 200 ms and measured peak CPU over roughly one second.
 
-[Download all 101 trials with CPU and memory measurements (CSV)](../../assets/benchmarks/hetzner-cpx32-0.8.2.csv)
+[Download all 101 trials with CPU and memory measurements (CSV)](../../../assets/benchmarks/hetzner-cpx32-0.8.2.csv)
 
 ### Test setup
 
@@ -70,4 +70,4 @@ reached its CPU limit and peaked at **303 MB** including file cache, or
 These short calls exclude external provider latency, public phone networks
 and recording uploads. Longer calls and more complex flows can change capacity.
 
-[View Railway sizing recommendations](./install/railway.md#first-time-setup)
+[View Railway sizing recommendations](../install/railway.md#first-time-setup)

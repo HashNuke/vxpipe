@@ -20,7 +20,7 @@ Sign in to Railway, then follow these steps.
    | VxPipe | 1 GB | 1 vCPU |
    | Postgres | 512 MB | 0.5 vCPU |
 
-   [Benchmarks](../benchmarks.md)
+   [Benchmarks](../benchmarks/index.md)
 
 4. Open **VxPipe → Variables**. Copy `VXPIPE_SETUP_TOKEN` for step 6.
 5. Back up `VXPIPE_ENCRYPTION_KEY` and `SECRET_KEY_BASE` securely. Choose **⋯ → Seal** for each key.
