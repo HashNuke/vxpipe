@@ -5,35 +5,42 @@ sidebar:
   order: 2
 ---
 
+<section id="first-time-setup">
+
+**First-time setup**
+
+Sign in to Railway, then follow these steps.
+
+1. Open the template with the button below.
+2. Choose a bucket region and click **Deploy**. VxPipe and Postgres default to the preferred deployment region in your Railway workspace settings.
+3. For each service, open **Settings → Deploy → Replica Limits**. Set these recommended minimums and deploy the changes.
+
+   | Service | Memory | CPU |
+   | --- | --- | --- |
+   | VxPipe | 1 GB | 1 vCPU |
+   | Postgres | 512 MB | 0.5 vCPU |
+
+   [Benchmarks](../benchmarks.md)
+
+4. Open **VxPipe → Variables**. Copy `VXPIPE_SETUP_TOKEN` for step 6.
+5. Back up `VXPIPE_ENCRYPTION_KEY` and `SECRET_KEY_BASE` securely. Choose **⋯ → Seal** for each key.
+6. Open VxPipe’s Railway domain. Paste the token into **Setup token** to create your first account.
+7. Remove only `VXPIPE_SETUP_TOKEN` and redeploy. **VxPipe is ready!**
+
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/vxpipe)
 
-The template provisions VxPipe, PostgreSQL with persistent storage and a
-private [Railway Bucket](https://docs.railway.com/storage-buckets). Choose a
-bucket region near your services and select **Deploy**. Start with one VxPipe
-replica because live calls belong to one process.
+</section>
 
-Once deployment finishes, [back up your installation keys](#first-deployment-secrets)
-and [create your first Superadmin](#create-the-first-superadmin). The template
-already configures the services and variables described below.
+## Upgrade VxPipe
+
+1. In Railway, open **VxPipe → Settings → Source**.
+2. Change only the version after `ghcr.io/vxpipe/vxpipe:` to the [new release version](https://github.com/vxpipe/vxpipe/releases/latest).
+3. Let active calls finish, then review and deploy the change.
 
 ## Optional resource limits
 
-Railway uses your plan’s default limits when you deploy the template. You can
-change the maximum CPU and memory available to each replica after deployment.
-For a small installation, try these starting limits.
-
-| Service | CPU | Memory |
-| --- | ---: | ---: |
-| VxPipe | 1 vCPU | 1 GB |
-| Postgres | 0.5 vCPU | 1 GB |
-
-1. Let active calls finish before applying changes. A redeployment interrupts calls.
-2. Open **VxPipe → Settings → Deploy → Replica Limits** in your Railway project.
-   Set the CPU and memory limits, then repeat for **Postgres**.
-3. Review and deploy the staged changes. Confirm both services are healthy
-   and reopen **Replica Limits** on each service to verify the saved values.
-4. Check each service’s **Metrics** tab during typical call traffic, including
-   concurrent calls. Raise the limits if usage regularly approaches the cap.
+Start with one VxPipe replica. Check each service’s **Metrics** tab during
+typical call traffic. Raise the limits if usage regularly approaches the cap.
 
 See [Railway’s replica limits](https://docs.railway.com/pricing/cost-control#replica-limits)
 and [service metrics](https://docs.railway.com/observability/metrics).
